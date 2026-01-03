@@ -175,7 +175,8 @@ flatpak_run_create_wayland_security_context (FlatpakBwrap *bwrap,
   struct sockaddr_un sockaddr = {0};
   g_autofree char *socket_path = NULL;
   glnx_autofd int listen_fd = -1;
-  int sync_fd, ret;
+  glnx_autofd int sync_fd = -1;
+  int ret;
 
   *available_out = TRUE;
   *socket_path_out = NULL;
@@ -227,8 +228,7 @@ flatpak_run_create_wayland_security_context (FlatpakBwrap *bwrap,
   if (listen (listen_fd, 0) != 0)
     goto out;
 
-  sync_fd = flatpak_bwrap_add_sync_fd (bwrap);
-  if (sync_fd < 0)
+  if (!flatpak_bwrap_add_sync_fd (bwrap, &sync_fd, NULL))
     goto out;
 
   security_context = wp_security_context_manager_v1_create_listener (security_context_manager,
