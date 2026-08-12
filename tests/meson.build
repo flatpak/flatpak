@@ -418,6 +418,10 @@ tests = {
     'user,oldsummary',
     'system,oldsummary',
   ]},
+  'repo-gpg-key-updates': {'timeout': 300, 'wrap': [
+    'user',
+    'system',
+  ]},
   'history': {'is_parallel': false},
   'sideload': {'wrap': ['user', 'system']},
   'default-remotes': {},
@@ -475,6 +479,7 @@ endforeach
 foreach testcase : wrapped_tests
   name = testcase['name']
   script = testcase.get('script', name)
+
 
   if get_option('installed_tests')
     if name == script
