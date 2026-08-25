@@ -796,8 +796,8 @@ push_gpg_homedir () {
     export OLD_FL_GPG_HOMEDIR="${FL_GPG_HOMEDIR}"
     export FL_GPG_HOMEDIR="${TEST_DATA_DIR}/gpghome-pushed"
     mkdir -p "${FL_GPG_HOMEDIR}"
-    cp $(dirname $0)/test-keyring/*.gpg "${FL_GPG_HOMEDIR}"
-    cp -r $(dirname $0)/test-keyring/openpgp-revocs.d/ "${FL_GPG_HOMEDIR}"
+    cp "$(dirname "$0")"/test-keyring/*.gpg "${FL_GPG_HOMEDIR}"
+    cp -r "$(dirname "$0")"/test-keyring/openpgp-revocs.d/ "${FL_GPG_HOMEDIR}"
 
     # Force gpg to update the storage format for secret keys before we end up
     # doing it as part of a random command in a test
