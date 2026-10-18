@@ -170,4 +170,107 @@ else
     ok "xattrs # skip No setfattr or /var/tmp has user no xattr support"
 fi
 
+make_test_tls_certificates >&2
+
+rm -f httpd-port
+httpd http-session-test-server.py \
+    --cert=example.com.crt --key=example.com.key --client-ca=example.com.ca.crt
+first_port=$(cat httpd-port)
+hostdir=$FLATPAK_SYSTEM_CERTS_D/127.0.0.1:${first_port}
+mkdir -p "$hostdir"
+cp example.com.ca.crt client.key client.cert "$hostdir"
+
+rm -f httpd-port
+httpd http-session-test-server.py \
+    --cert=example.com.crt --key=example.com.key --client-ca=example.com.ca.crt
+second_port=$(cat httpd-port)
+hostdir=$FLATPAK_SYSTEM_CERTS_D/127.0.0.1:${second_port}
+mkdir -p "$hostdir"
+cp example.com.ca.crt "$hostdir"
+
+first_url="https://127.0.0.1:${first_port}"
+second_url="https://127.0.0.1:${second_port}"
+http_session="${test_builddir}/http-session"
+export no_proxy=127.0.0.1,localhost
+
+"$http_session" client-cert "$first_url" "$second_url"
+ok 'TLS options reset between requests'
+
+"$http_session" same-origin "$first_url" "$second_url"
+ok 'TLS identity changes on a keep-alive origin'
+
+"$http_session" ca-reset "$first_url" "$second_url"
+ok 'Custom CA trust does not leak to NULL certificates'
+
+# libcurl does not necessarily use SSL_CERT_FILE or CURL_CA_BUNDLE.
+if ca_bundle=$("$http_session" --default-ca-path) &&
+   "${FLATPAK_BWRAP:-bwrap}" --ro-bind / / true; then
+    mkdir default-trust
+    (cd default-trust && make_test_tls_certificates) >&2
+    rm -f httpd-port
+    httpd http-session-test-server.py --cert=default-trust/example.com.crt \
+        --key=default-trust/example.com.key --client-ca=example.com.ca.crt
+    default_url="https://127.0.0.1:$(cat httpd-port)"
+    "${FLATPAK_BWRAP:-bwrap}" --die-with-parent --ro-bind / / \
+        --bind "$test_tmpdir" "$test_tmpdir" \
+        --setenv TMPDIR "$test_tmpdir" \
+        --ro-bind "$test_tmpdir/default-trust/example.com.ca.crt" "$ca_bundle" \
+        "$http_session" default-ca "$first_url" "$default_url"
+    ok 'Default CA bundle restored after custom TLS credentials'
+
+    # Keep CAINFO identical across the identity change so a different CA
+    # filename cannot mask incorrect connection-pool matching of client certs.
+    hostdir="$test_tmpdir/client-only-certs.d/127.0.0.1:${first_port}"
+    mkdir -p "$hostdir"
+    cp client.key client.cert "$hostdir"
+    "${FLATPAK_BWRAP:-bwrap}" --die-with-parent --ro-bind / / \
+        --ro-bind "$test_tmpdir/example.com.ca.crt" "$ca_bundle" \
+        --setenv FLATPAK_SYSTEM_CERTS_D "$test_tmpdir/client-only-certs.d" \
+        "$http_session" same-origin "$first_url" "$second_url"
+    ok 'TLS identity changes with unchanged CA settings'
+
+    locale_ref="runtime/org.test.Http.Locale/$ARCH/master"
+    mkdir -p locale/files/en
+    cat > locale/metadata <<EOF
+[Runtime]
+name=org.test.Http.Locale
+
+[ExtensionOf]
+ref=app/org.test.Http/$ARCH/master
+EOF
+    echo first > locale/files/en/message
+    $FLATPAK build-finish locale >&2
+    $FLATPAK build-export --runtime --timestamp=2000-01-01 \
+        locale-repo locale >&2
+    $FLATPAK --user remote-add --no-gpg-verify tls-test \
+        "file://$test_tmpdir/locale-repo" >&2
+    $FLATPAK --user install --noninteractive --no-deps --no-related \
+        tls-test "$locale_ref" >&2
+
+    echo second > locale/files/en/message
+    $FLATPAK build-export --runtime locale-repo locale >&2
+    expected_commit=$(ostree --repo=locale-repo rev-parse "$locale_ref")
+    rm -f httpd-port
+    httpd http-session-test-server.py --cert=example.com.crt --key=example.com.key \
+        --client-ca=example.com.ca.crt --directory=locale-repo
+    $FLATPAK --user remote-modify --url="https://127.0.0.1:$(cat httpd-port)" \
+        tls-test >&2
+
+    "${FLATPAK_BWRAP:-bwrap}" --die-with-parent --ro-bind / / \
+        --bind "$test_tmpdir" "$test_tmpdir" \
+        --bind "$TEST_DATA_DIR" "$TEST_DATA_DIR" \
+        --setenv TMPDIR "$test_tmpdir" \
+        --ro-bind "$test_tmpdir/example.com.ca.crt" "$ca_bundle" \
+        $FLATPAK --user update --noninteractive --no-deps --no-related \
+        "$locale_ref" > locale-update.log 2>&1
+    cat locale-update.log >&2
+    assert_not_file_has_content locale-update.log 'Treating remote fetch error as non-fatal'
+    assert_streq "$($FLATPAK --user info --show-commit "$locale_ref")" "$expected_commit"
+    ok 'HTTPS Locale update with default CA trust'
+else
+    ok 'Default CA bundle restored # skip Requires libcurl CAINFO and mount namespaces'
+    ok 'TLS identity changes with unchanged CA settings # skip Requires libcurl CAINFO and mount namespaces'
+    ok 'HTTPS Locale update with default CA trust # skip Requires libcurl CAINFO and mount namespaces'
+fi
+
 done_testing
