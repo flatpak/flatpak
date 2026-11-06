@@ -626,6 +626,8 @@ flatpak_builtin_build (int argc, char **argv, GCancellable *cancellable, GError 
                                          instance_id, NULL, cancellable, error))
     return FALSE;
 
+  flatpak_bwrap_populate_runtime_dir (bwrap, NULL);
+
   for (i = 0; opt_bind_mounts != NULL && opt_bind_mounts[i] != NULL; i++)
     {
       char *split = strchr (opt_bind_mounts[i], '=');
@@ -651,8 +653,6 @@ flatpak_builtin_build (int argc, char **argv, GCancellable *cancellable, GError 
                               "--chdir", opt_build_dir,
                               NULL);
     }
-
-  flatpak_bwrap_populate_runtime_dir (bwrap, NULL);
 
   flatpak_bwrap_envp_to_args (bwrap);
 
