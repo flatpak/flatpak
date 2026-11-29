@@ -120,6 +120,9 @@ else
 fi
 
 install_repo local-test-no-gpg
+${FLATPAK} ${U} remote-ls --updates --cached local-test-no-gpg-repo > /dev/null
+${FLATPAK} ${U} remote-ls --cached --columns=ref local-test-no-gpg-repo > refs-log
+assert_file_has_content refs-log 'org\.test\.Hello/'
 ${FLATPAK} ${U} uninstall -y org.test.Platform org.test.Hello >&2
 ${FLATPAK} ${U} update --appstream local-test-no-gpg-repo >&2
 
