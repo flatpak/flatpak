@@ -61,6 +61,11 @@ tap_test = find_program(
 )
 
 if can_run_host_binaries
+  test(
+    'flatpak-coredumpctl',
+    find_program('test-coredumpctl.sh'),
+  )
+
   runtime_repo = custom_target(
     'runtime-repo',
     build_by_default : false,

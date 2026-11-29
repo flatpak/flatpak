@@ -39,7 +39,8 @@ class DebugDumpArgs:
     target: AppId | BuildDir
     coredumpctl_matches: str
     extra_flatpak_args: str
-    gdb_arguments: str
+    debugger: str
+    debugger_arguments: str
 
     def __init__(self, ns: argparse.Namespace) -> None:
         if ns.app is None and ns.build_directory is None:
@@ -52,16 +53,17 @@ class DebugDumpArgs:
             self.target = self.BuildDir(ns.build_directory)
         self.coredumpctl_matches= ns.coredumpctl_matches
         self.extra_flatpak_args = ns.extra_flatpak_args
-        self.gdb_arguments = ns.gdb_arguments
+        self.debugger = ns.debugger
+        self.debugger_arguments = ns.debugger_arguments
 
 def debug_dump(args: DebugDumpArgs) -> int:
     match args.target:
         case DebugDumpArgs.AppId(app_id):
             flatpak_subcommand = "run"
-            target_args = ["--command=gdb", "--devel", app_id]
+            target_args = [f"--command={args.debugger}", "--devel", app_id]
         case DebugDumpArgs.BuildDir(build_dir):
             flatpak_subcommand = "build"
-            target_args = [build_dir, "gdb"]
+            target_args = [build_dir, args.debugger]
 
     # We need access to the host from the sandbox to run.
     flatpak_command = [
@@ -97,8 +99,8 @@ def debug_dump(args: DebugDumpArgs) -> int:
                 file=sys.stderr)
             return 1
         executable = executable.replace("/newroot", "", 1)
-        flatpak_command.extend([executable, coredump.name])
-        flatpak_command.extend(shlex.split(args.gdb_arguments))
+        flatpak_command.extend(["-c", coredump.name, executable])
+        flatpak_command.extend(shlex.split(args.debugger_arguments))
 
         print(f"Running: `{shlex.join(flatpak_command)}`")
         return subprocess.run(flatpak_command).returncode
@@ -283,7 +285,7 @@ def main() -> int:
     subparsers = parser.add_subparsers(dest="command")
 
     debug_parser = subparsers.add_parser("debug", help="Debug coredump inside a flatpak",
-                                         description="Debug in gdb an application that crashed inside a flatpak")
+                                         description="Debug an application that crashed inside a flatpak")
     debug_parser.add_argument("-b", "--build-directory", default=None,
                               help="The build directory to use. It allows you to retrieve a coredump"
                               " for applications being built")
@@ -293,8 +295,10 @@ def main() -> int:
                               help="The flatpak application to use. eg. `org.gnome.Epiphany//3.28`")
     debug_parser.add_argument("-m", "--coredumpctl-matches", default="", metavar="MATCHES",
                               help="Coredumpctl matches, see `man coredumpctl` for more information")
-    debug_parser.add_argument("--gdb-arguments", default="", metavar="ARGS",
-                              help="Arguments to pass to gdb")
+    debug_parser.add_argument("--debugger", default="gdb", metavar="PROGRAM",
+                              help="Debugger to run inside the Flatpak environment (default: gdb)")
+    debug_parser.add_argument("--debugger-arguments", "--gdb-arguments", default="", metavar="ARGS",
+                              help="Arguments to pass to the debugger")
 
     list_parser = subparsers.add_parser("list", help="List available coredumps",
                                         description="List all coredumps from crashes that occurred inside flatpaks")
