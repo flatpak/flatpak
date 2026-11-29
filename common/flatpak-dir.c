@@ -5569,6 +5569,41 @@ remove_old_deploy_tmpdirs (GFile *dir)
     }
 }
 
+static GFile *
+get_removing_marker (GFile      *deploy_base,
+                     const char *name)
+{
+  g_autofree char *marker = g_strconcat (".", name, ".removing", NULL);
+
+  return g_file_get_child (deploy_base, marker);
+}
+
+static gboolean
+deploy_dir_is_removing (GFile      *deploy_base,
+                        const char *name)
+{
+  g_autoptr(GFile) marker = get_removing_marker (deploy_base, name);
+
+  return g_file_query_exists (marker, NULL);
+}
+
+static gboolean
+remove_deploy_dir_in_place (GFile        *deploy_base,
+                            const char   *name,
+                            GCancellable *cancellable,
+                            GError      **error)
+{
+  g_autoptr(GFile) marker = get_removing_marker (deploy_base, name);
+  g_autoptr(GFile) checkoutdir = g_file_get_child (deploy_base, name);
+
+  if (!g_file_replace_contents (marker, "", 0, NULL, FALSE, G_FILE_CREATE_NONE,
+                                NULL, cancellable, error) ||
+      !flatpak_rm_rf (checkoutdir, cancellable, error))
+    return FALSE;
+
+  return g_file_delete (marker, cancellable, error);
+}
+
 gboolean
 flatpak_dir_deploy_appstream (FlatpakDir   *self,
                               const char   *remote,
@@ -10147,6 +10182,10 @@ flatpak_dir_deploy (FlatpakDir          *self,
   checkout_basename = flatpak_dir_get_deploy_subdir (self, checksum, subpaths);
 
   real_checkoutdir = g_file_get_child (deploy_base, checkout_basename);
+  if (deploy_dir_is_removing (deploy_base, checkout_basename) &&
+      !remove_deploy_dir_in_place (deploy_base, checkout_basename, cancellable, error))
+    return FALSE;
+
   if (g_file_query_exists (real_checkoutdir, cancellable))
     return flatpak_fail_error (error, FLATPAK_ERROR_ALREADY_INSTALLED,
                                _("%s commit %s already installed"), flatpak_decomposed_get_ref (ref), checksum);
@@ -12588,7 +12627,8 @@ flatpak_dir_list_deployed (FlatpakDir        *self,
 
       if (g_file_info_get_file_type (child_info) == G_FILE_TYPE_DIRECTORY &&
           name[0] != '.' &&
-          strlen (name) == 64)
+          strlen (name) == 64 &&
+          !deploy_dir_is_removing (deploy_base, name))
         g_ptr_array_add (ids, g_strdup (name));
 
       g_clear_object (&child_info);
@@ -12730,7 +12770,15 @@ flatpak_dir_undeploy (FlatpakDir        *self,
                                cancellable, &local_error))
         break;
 
-      if (!g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_EXISTS) || retry >= 10)
+      if (errno == EXDEV)
+        {
+          if (force_remove || !deploy_dir_is_locked (checkoutdir))
+            return remove_deploy_dir_in_place (deploy_base, active_id, cancellable, error);
+
+          g_propagate_error (error, g_steal_pointer (&local_error));
+          return FALSE;
+        }
+      else if ((errno != EEXIST && errno != ENOTEMPTY) || retry >= 10)
         {
           g_propagate_error (error, g_steal_pointer (&local_error));
           return FALSE;
@@ -13157,7 +13205,8 @@ flatpak_dir_get_if_deployed (FlatpakDir        *self,
       deploy_dir = g_file_get_child (deploy_base, target);
     }
 
-  if (g_file_query_file_type (deploy_dir, G_FILE_QUERY_INFO_NONE, cancellable) == G_FILE_TYPE_DIRECTORY)
+  if (g_file_query_file_type (deploy_dir, G_FILE_QUERY_INFO_NONE, cancellable) == G_FILE_TYPE_DIRECTORY &&
+      (checksum == NULL || !deploy_dir_is_removing (deploy_base, checksum)))
     return g_steal_pointer (&deploy_dir);
 
   /* Maybe it was removed but is still living? */
