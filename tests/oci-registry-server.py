@@ -16,6 +16,7 @@ icons = {}
 signatures = {}
 
 required_token = None
+use_https = False
 
 
 def get_index():
@@ -92,6 +93,18 @@ class RequestHandler(http_server.BaseHTTPRequestHandler):
             return False
         return auth_header[len("Bearer "):] == required_token
 
+    def send_unauthorized(self):
+        """Send a 401 with a Bearer challenge, like public registries do."""
+        scheme = "https" if use_https else "http"
+        realm = f"{scheme}://{self.headers['Host']}/token"
+        self.send_response(401)
+        self.send_header(
+            "WWW-Authenticate",
+            f'Bearer realm="{realm}",service="oci-registry-server"',
+        )
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def do_GET(self):
         response = 404
         response_string = b""
@@ -109,20 +122,24 @@ class RequestHandler(http_server.BaseHTTPRequestHandler):
 
         if self.check_route("/v2/@repo_name/blobs/@digest"):
             if not self.check_auth():
-                self.send_response(401)
-                self.end_headers()
+                self.send_unauthorized()
                 return
             repo_name = self.matches["repo_name"]
             digest = self.matches["digest"]
             response, response_string = get_file_contents(repo_name, "blobs", digest)
         elif self.check_route("/v2/@repo_name/manifests/@ref"):
             if not self.check_auth():
-                self.send_response(401)
-                self.end_headers()
+                self.send_unauthorized()
                 return
             repo_name = self.matches["repo_name"]
             ref = self.matches["ref"]
             response, response_string = get_file_contents(repo_name, "manifests", ref)
+        elif self.check_route("/token"):
+            # Hand out the required token to anyone, like the anonymous
+            # token endpoint of a public registry
+            response = 200
+            response_string = json.dumps({"token": required_token or ""}).encode()
+            response_content_type = "application/json"
         elif self.check_route("/index/static") or self.check_route("/index/dynamic"):
             etag = get_etag()
             add_headers["Etag"] = etag
@@ -314,6 +331,8 @@ def run(args):
     httpd = http_server.HTTPServer(("127.0.0.1", 0), RequestHandler)
 
     if args.cert:
+        global use_https
+        use_https = True
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.options |= ssl.OP_NO_TLSv1 | ssl.OP_NO_TLSv1_1
         context.load_cert_chain(certfile=args.cert, keyfile=args.key)
