@@ -727,7 +727,10 @@ flatpak_download_http_uri_once (FlatpakHttpSession    *session,
 
   data->status = response;
 
-  if ((data->flags & FLATPAK_HTTP_FLAGS_NOCHECK_STATUS) == 0 &&
+  /* With NOCHECK_STATUS the caller handles error statuses, but transient
+   * server errors still fail here so that the request gets retried. */
+  if (((data->flags & FLATPAK_HTTP_FLAGS_NOCHECK_STATUS) == 0 ||
+       data->status == 408 || data->status == 500) &&
       !check_http_status (data->status, error))
     return FALSE;
 
