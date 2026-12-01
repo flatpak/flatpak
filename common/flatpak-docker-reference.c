@@ -86,10 +86,22 @@ flatpak_docker_reference_parse (const char *reference_str,
   {
     g_autofree char *domain = g_match_info_fetch (match_info, 1);
     g_autofree char *uri_str = g_strconcat ("https://", domain, NULL);
-    g_autoptr(GUri) uri = g_uri_parse (uri_str, FLATPAK_HTTP_URI_FLAGS, NULL);
+    /* No scheme normalization, so an explicit default port is kept */
+    g_autoptr(GUri) uri = g_uri_parse (uri_str, G_URI_FLAGS_NONE, NULL);
+    g_autofree char *host_port = NULL;
+
+    /* The domain may include a port, e.g. localhost:5000 */
+    if (uri != NULL)
+      {
+        if (g_uri_get_port (uri) != -1)
+          host_port = g_strdup_printf ("%s:%d", g_uri_get_host (uri),
+                                       g_uri_get_port (uri));
+        else
+          host_port = g_strdup (g_uri_get_host (uri));
+      }
 
     if (uri == NULL ||
-        g_strcmp0 (g_uri_get_host (uri), domain) != 0)
+        g_strcmp0 (host_port, domain) != 0)
       {
         flatpak_fail_error (error, FLATPAK_ERROR_INVALID_DATA,
                             "Invalid registry domain: %s", domain);
