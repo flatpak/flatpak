@@ -41,7 +41,7 @@ else
     cp "$(type -P ldconfig)" "${DIR}/usr/bin"
 fi
 LIBS=$(mktemp)
-BINS=$(mktemp)
+BINS=()
 
 add_bin() {
     local f=$1
@@ -53,12 +53,14 @@ add_bin() {
         exit 1
     fi
 
-    if grep -qFe "${f}" "$BINS"; then
-        # Already handled
-        return 0
-    fi
+    local bin
+    for bin in "${BINS[@]}"; do
+        if [[ "$bin" == "$f" ]]; then
+            return 0
+        fi
+    done
 
-    echo "$f" >> "$BINS"
+    BINS+=("$f")
 
     # Add library dependencies
     (ldd "${f}" | sed "s/.* => //"  | awk '{ print $1}' | grep ^/ | sort -u -o "$LIBS" "$LIBS" -)  || true
@@ -71,13 +73,13 @@ add_bin() {
 }
 
 for i in "$@" bash ls cat echo head readlink socat; do
-    I=$(type -P "$i")
-    add_bin "$I"
+    I=$(type -P -- "$i" && printf .)
+    add_bin "${I%$'\n.'}"
 done
-while IFS= read -r i; do
+for i in "${BINS[@]}"; do
     #echo Adding binary $i 1>&2
     cp "$i" "${DIR}/usr/bin/"
-done < "$BINS"
+done
 while IFS= read -r i; do
     #echo Adding library $i 1>&2
     cp "$i" "${DIR}/usr/lib/"
