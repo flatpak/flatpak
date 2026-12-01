@@ -75,10 +75,9 @@ ensure_extensions (FlatpakDeploy *src_deploy, const char *default_arch, const ch
                    char *src_extensions[], int top_dfd, GCancellable *cancellable, GError **error)
 {
   g_autoptr(GKeyFile) metakey = flatpak_deploy_get_metadata (src_deploy);
-  GList *extensions = NULL, *l;
+  g_autolist(FlatpakExtension) extensions = NULL;
   int i;
 
-  /* We leak this on failure, as we have no autoptr for deep lists.. */
   extensions = flatpak_list_extensions (metakey, default_arch, default_branch);
 
   for (i = 0; src_extensions[i] != NULL; i++)
@@ -92,7 +91,7 @@ ensure_extensions (FlatpakDeploy *src_deploy, const char *default_arch, const ch
                                         &requested_extension_name,
                                         NULL);
 
-      for (l = extensions; l != NULL; l = l->next)
+      for (GList *l = extensions; l != NULL; l = l->next)
         {
           FlatpakExtension *ext = l->data;
 
@@ -167,26 +166,10 @@ ensure_extensions (FlatpakDeploy *src_deploy, const char *default_arch, const ch
         }
 
       if (!found)
-        {
-          g_list_free_full (extensions, (GDestroyNotify) flatpak_extension_free);
-          return flatpak_fail (error, _("Requested extension %s/%s/%s not installed"), requested_extension_name, default_arch, default_branch);
-        }
+        return flatpak_fail (error, _("Requested extension %s/%s/%s not installed"), requested_extension_name, default_arch, default_branch);
     }
-
-  g_list_free_full (extensions, (GDestroyNotify) flatpak_extension_free);
 
   return TRUE;
-}
-
-static char *
-maybe_format_extension_tag (const char *extension_tag)
-{
-  if (extension_tag != NULL)
-    {
-      return g_strdup_printf ("tag=%s\n", extension_tag);
-    }
-
-  return g_strdup ("");
 }
 
 gboolean
@@ -196,7 +179,7 @@ flatpak_builtin_build_init (int argc, char **argv, GCancellable *cancellable, GE
   g_autoptr(GFile) var_deploy_files = NULL;
   g_autoptr(GFile) base = NULL;
   glnx_autofd int base_dfd = -1;
-  g_autoptr(GString) metadata_contents = NULL;
+  const char *metadata_group;
   g_autoptr(FlatpakDeploy) runtime_deploy = NULL;
   g_autoptr(FlatpakDeploy) sdk_deploy = NULL;
   const char *app_id;
@@ -442,61 +425,35 @@ flatpak_builtin_build_init (int argc, char **argv, GCancellable *cancellable, GE
   }
 
 
-  metadata_contents = g_string_new ("");
-  if (is_app)
-    g_string_append (metadata_contents, "[Application]\n");
-  else
-    g_string_append (metadata_contents, "[Runtime]\n");
-
-  g_string_append_printf (metadata_contents,
-                          "name=%s\n",
-                          app_id);
+  metadata_group = is_app ? FLATPAK_METADATA_GROUP_APPLICATION : FLATPAK_METADATA_GROUP_RUNTIME;
+  g_key_file_set_string (keyfile, metadata_group, FLATPAK_METADATA_KEY_NAME, app_id);
 
   /* The "runtime" can be an app in case we're building an extension */
   if (flatpak_decomposed_is_runtime (runtime_ref))
-    g_string_append_printf (metadata_contents,
-                            "runtime=%s\n",
-                            flatpak_decomposed_get_pref (runtime_ref));
+    g_key_file_set_string (keyfile, metadata_group, FLATPAK_METADATA_KEY_RUNTIME,
+                           flatpak_decomposed_get_pref (runtime_ref));
 
   if (flatpak_decomposed_is_runtime (sdk_ref))
-    g_string_append_printf (metadata_contents,
-                            "sdk=%s\n",
-                            flatpak_decomposed_get_pref (sdk_ref));
+    g_key_file_set_string (keyfile, metadata_group, FLATPAK_METADATA_KEY_SDK,
+                           flatpak_decomposed_get_pref (sdk_ref));
 
   if (base_ref)
-    g_string_append_printf (metadata_contents,
-                            "base=%s\n", base_ref);
-
+    g_key_file_set_string (keyfile, metadata_group, "base", base_ref);
 
   if (opt_tags != NULL)
-    {
-      g_string_append (metadata_contents, "tags=");
-      for (i = 0; opt_tags[i] != NULL; i++)
-        {
-          g_string_append (metadata_contents, opt_tags[i]);
-          g_string_append_c (metadata_contents, ';');
-        }
-      g_string_append_c (metadata_contents, '\n');
-    }
+    g_key_file_set_string_list (keyfile, metadata_group, FLATPAK_METADATA_KEY_TAGS,
+                                (const char * const *) opt_tags, g_strv_length (opt_tags));
 
   if (is_extension)
     {
-      g_autofree char *optional_extension_tag = maybe_format_extension_tag (opt_extension_tag);
-      g_string_append_printf (metadata_contents,
-                              "\n"
-                              "[ExtensionOf]\n"
-                              "ref=%s\n"
-                              "runtime=%s\n"
-                              "%s\n",
-                              flatpak_decomposed_get_ref (runtime_ref),
-                              extension_runtime_pref,
-                              optional_extension_tag);
+      g_key_file_set_string (keyfile, FLATPAK_METADATA_GROUP_EXTENSION_OF, FLATPAK_METADATA_KEY_REF,
+                             flatpak_decomposed_get_ref (runtime_ref));
+      g_key_file_set_string (keyfile, FLATPAK_METADATA_GROUP_EXTENSION_OF, FLATPAK_METADATA_KEY_RUNTIME,
+                             extension_runtime_pref);
+      if (opt_extension_tag != NULL)
+        g_key_file_set_string (keyfile, FLATPAK_METADATA_GROUP_EXTENSION_OF, FLATPAK_METADATA_KEY_TAG,
+                               opt_extension_tag);
     }
-
-  /* Do the rest of the work as a keyfile, as we need things like full escaping, etc.
-   * We should probably do everything this way actually...   */
-  if (!g_key_file_load_from_data (keyfile, metadata_contents->str, metadata_contents->len, 0, NULL))
-    return flatpak_fail (error, "Internal error parsing generated keyfile");
 
   for (i = 0; opt_extensions != NULL && opt_extensions[i] != NULL; i++)
     {
