@@ -40,6 +40,7 @@ typedef struct
 } FlatpakExtension;
 
 void flatpak_extension_free (FlatpakExtension *extension);
+G_DEFINE_AUTOPTR_CLEANUP_FUNC (FlatpakExtension, flatpak_extension_free)
 
 FlatpakDecomposed *flatpak_find_current_ref_in (GPtrArray    *dirs,
                                                 const char   *app_id,
