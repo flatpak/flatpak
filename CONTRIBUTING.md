@@ -48,6 +48,25 @@ meson test -C _build
 sudo meson install -C _build
 ```
 
+### On openSUSE
+
+Make sure that a source repository is enabled in zypper, since
+`zypper source-install` needs it. See distribution documentation for details.
+
+Then use commands similar to these:
+
+```
+git clone https://github.com/flatpak/flatpak
+cd flatpak
+sudo zypper source-install --build-deps-only flatpak
+sudo zypper install gettext-tools socat libostree
+git submodule update --init
+meson setup --prefix=/usr --sysconfdir=/etc --localstatedir=/var -Dinstalled_tests=true -Dselinux_module=enabled -Dsystem_bubblewrap=bwrap -Dsystem_dbus_proxy=xdg-dbus-proxy _build
+meson compile -C _build
+meson test -C _build
+sudo meson install -C _build
+```
+
 ## How to run a specified set of tests
 
 Sometimes you don't want to run the whole test suite but just one you're
