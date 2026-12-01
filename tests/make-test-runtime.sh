@@ -70,8 +70,7 @@ add_bin() {
     fi
 }
 
-# shellcheck disable=SC2068
-for i in $@ bash ls cat echo head readlink socat; do
+for i in "$@" bash ls cat echo head readlink socat; do
     I=$(type -P "$i")
     add_bin "$I"
 done
