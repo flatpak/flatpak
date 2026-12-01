@@ -310,12 +310,13 @@ flatpak_run_add_pulseaudio_args (FlatpakBwrap         *bwrap,
       static const char sandbox_socket_path[] = "/run/flatpak/pulse/native";
       static const char pulse_server[] = "unix:/run/flatpak/pulse/native";
       static const char config_path[] = "/run/flatpak/pulse/config";
-      gboolean share_shm = FALSE; /* TODO: When do we add this? */
-      g_autofree char *client_config = g_strdup_printf ("enable-shm=%s\n", share_shm ? "yes" : "no");
+      g_autoptr(GError) error = NULL;
 
-      /* FIXME - error handling */
-      if (!flatpak_bwrap_add_args_data (bwrap, "pulseaudio", client_config, -1, config_path, NULL))
-        return;
+      if (!flatpak_bwrap_add_args_data (bwrap, "pulseaudio", "enable-shm=no\n", -1, config_path, &error))
+        {
+          g_warning ("Unable to set up PulseAudio: %s", error->message);
+          return;
+        }
 
       flatpak_bwrap_add_args (bwrap,
                               "--ro-bind", pulseaudio_socket, sandbox_socket_path,
