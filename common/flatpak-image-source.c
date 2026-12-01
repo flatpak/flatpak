@@ -265,7 +265,9 @@ flatpak_image_source_new_for_location (const char   *location,
       g_autoptr(FlatpakOciRegistry) registry = NULL;
       g_autoptr(FlatpakDockerReference) docker_reference = NULL;
       g_autofree char *local_digest = NULL;
+      g_autofree char *token = NULL;
       const char *repository = NULL;
+      const char *tag = NULL;
 
       if (!g_str_has_prefix (location, "docker://"))
         {
@@ -285,14 +287,28 @@ flatpak_image_source_new_for_location (const char   *location,
       repository = flatpak_docker_reference_get_repository (docker_reference);
 
       local_digest = g_strdup (flatpak_docker_reference_get_digest (docker_reference));
+
+      tag = flatpak_docker_reference_get_tag (docker_reference);
+      if (tag == NULL)
+        tag = "latest";
+
+      /* Public registries such as registry.gitlab.com, ghcr.io and docker.io
+       * answer anonymous requests with 401 and a WWW-Authenticate challenge,
+       * so get an anonymous bearer token first. An empty token means the
+       * registry doesn't require one. */
+      token = flatpak_oci_registry_get_token (registry, repository,
+                                              local_digest ? local_digest : tag,
+                                              NULL, cancellable, error);
+      if (token == NULL)
+        return NULL;
+
+      if (token[0] != '\0')
+        flatpak_oci_registry_set_token (registry, token);
+
       if (local_digest == NULL)
         {
           g_autoptr(GBytes) bytes = NULL;
           g_autoptr(FlatpakOciVersioned) versioned = NULL;
-          const char *tag = flatpak_docker_reference_get_tag (docker_reference);
-
-          if (tag == NULL)
-            tag = "latest";
 
           bytes = flatpak_oci_registry_load_blob (registry, repository, TRUE, tag,
                                                   NULL, NULL, cancellable, error);

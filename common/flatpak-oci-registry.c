@@ -1314,7 +1314,7 @@ get_token_for_www_auth (FlatpakOciRegistry *self,
 char *
 flatpak_oci_registry_get_token (FlatpakOciRegistry *self,
                                 const char         *repository,
-                                const char         *digest,
+                                const char         *digest, /* Note: Can be tag for remote registries */
                                 const char         *basic_auth,
                                 GCancellable       *cancellable,
                                 GError            **error)
@@ -1328,7 +1328,7 @@ flatpak_oci_registry_get_token (FlatpakOciRegistry *self,
 
   g_assert (self->valid);
 
-  subpath = get_digest_subpath (self, repository, TRUE, FALSE, digest, error);
+  subpath = get_digest_subpath (self, repository, TRUE, TRUE, digest, error);
   if (subpath == NULL)
     return NULL;
 
