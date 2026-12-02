@@ -333,7 +333,7 @@ flatpak_builtin_run (int argc, char **argv, GCancellable *cancellable, GError **
           else if (refs->len == 0)
             continue;
 
-          for (int j = 0; j < refs->len; j++)
+          for (size_t j = 0; j < refs->len; j++)
             {
               FlatpakDecomposed *ref = g_ptr_array_index (refs, j);
               RefDirPair *pair = ref_dir_pair_new (ref, dir);
@@ -556,7 +556,7 @@ flatpak_complete_run (FlatpakCompletion *completion)
   g_autoptr(FlatpakDir) user_dir = NULL;
   g_autoptr(GPtrArray) system_dirs = NULL;
   g_autoptr(GError) error = NULL;
-  int i;
+  size_t i;
   g_autoptr(FlatpakContext) arg_context = NULL;
 
   context = g_option_context_new ("");

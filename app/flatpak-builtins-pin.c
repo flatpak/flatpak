@@ -97,7 +97,7 @@ flatpak_builtin_pin (int argc, char **argv, GCancellable *cancellable, GError **
               g_autofree char *filter = g_strdup_printf ("deny %s", pattern);
               g_autoptr(GRegex) allow_refs = NULL;
               g_autoptr(GRegex) deny_refs = NULL;
-              guint matches = 0;
+              size_t matches = 0;
 
               if (!flatpak_parse_filters (filter, &allow_refs, &deny_refs, error))
                 return FALSE;
@@ -112,7 +112,7 @@ flatpak_builtin_pin (int argc, char **argv, GCancellable *cancellable, GError **
                 }
 
               g_print ("  %-*s  ", (int) pattern_width, pattern);
-              g_print (ngettext ("%u match\n", "%u matches\n", matches), matches);
+              g_print (ngettext ("%u match\n", "%u matches\n", matches), (unsigned int) matches);
             }
         }
       else

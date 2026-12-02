@@ -48,7 +48,7 @@ register_portal (const char *path, gboolean opt_verbose, GError **error)
 {
   g_autoptr(GKeyFile) keyfile = g_key_file_new ();
   g_autoptr(PortalImplementation) impl = g_new0 (PortalImplementation, 1);
-  int i;
+  size_t i;
 
   g_info ("loading %s", path);
 
@@ -180,7 +180,7 @@ find_portal_implementation (const char *interface)
 {
   const char *desktops_str = g_getenv ("XDG_CURRENT_DESKTOP");
   g_auto(GStrv) desktops = NULL;
-  int i;
+  size_t i;
   GList *l;
 
   if (desktops_str == NULL)

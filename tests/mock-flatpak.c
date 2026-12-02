@@ -15,6 +15,7 @@
  * License along with this library. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <stdint.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -57,8 +58,8 @@ main (int argc,
           g_autoptr(FlatpakContext) context = flatpak_context_new ();
           const char *value = argv[i] + strlen ("--env-fd=");
           g_autoptr(GError) error = NULL;
-          guint64 fd;
-          gchar *endptr;
+          uint64_t fd;
+          char *endptr;
           GHashTableIter iter;
           gpointer k, v;
 

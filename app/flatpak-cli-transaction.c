@@ -22,6 +22,8 @@
 
 #include "config.h"
 
+#include <stdint.h>
+
 #include "flatpak-cli-transaction.h"
 #include "flatpak-builtins-utils.h"
 #include "flatpak-transaction-private.h"
@@ -293,13 +295,13 @@ progress_changed_cb (FlatpakTransactionProgress *progress,
   };
   const char *full_block = "█";
 
-  guint percent = flatpak_transaction_progress_get_progress (progress);
-  guint64 start_time = flatpak_transaction_progress_get_start_time (progress);
-  guint64 elapsed_time = (g_get_monotonic_time () - start_time) / G_USEC_PER_SEC;
-  guint64 transferred = flatpak_transaction_progress_get_bytes_transferred (progress);
-  guint64 total = flatpak_transaction_progress_get_bytes_total (progress);
-  guint64 bytes_per_second = flatpak_transaction_progress_get_bytes_per_second (progress);
-  guint64 max = flatpak_transaction_operation_get_download_size (op);
+  unsigned int percent = flatpak_transaction_progress_get_progress (progress);
+  uint64_t start_time = flatpak_transaction_progress_get_start_time (progress);
+  uint64_t elapsed_time = (g_get_monotonic_time () - start_time) / G_USEC_PER_SEC;
+  uint64_t transferred = flatpak_transaction_progress_get_bytes_transferred (progress);
+  uint64_t total = flatpak_transaction_progress_get_bytes_total (progress);
+  uint64_t bytes_per_second = flatpak_transaction_progress_get_bytes_per_second (progress);
+  uint64_t max = flatpak_transaction_operation_get_download_size (op);
 
   if (elapsed_time > 0)
     {
@@ -796,7 +798,7 @@ check_current_transaction_for_dependent_apps (GPtrArray          *apps,
   if (related_ops == NULL)
     return;
 
-  for (int i = 0; i < related_ops->len; i++)
+  for (size_t i = 0; i < related_ops->len; i++)
     {
       FlatpakTransactionOperation *related_op = g_ptr_array_index (related_ops, i);
       const char *related_op_ref = flatpak_transaction_operation_get_ref (related_op);
@@ -904,7 +906,7 @@ end_of_lifed_with_rebase (FlatpakTransaction *transaction,
     {
       GLNX_HASH_TABLE_FOREACH_KV (self->eol_actions, FlatpakDecomposed *, eoled_ref, gpointer, value)
         {
-          guint old_eol_action = GPOINTER_TO_UINT (value);
+          unsigned int old_eol_action = GPOINTER_TO_UINT (value);
 
           if (flatpak_decomposed_id_is_subref_of (ref, eoled_ref))
               {
@@ -952,7 +954,7 @@ end_of_lifed_with_rebase (FlatpakTransaction *transaction,
                 g_print (_("Info: applications using this runtime:\n"));
 
               g_print ("   ");
-              for (guint i = 0; i < apps->len; i++)
+              for (size_t i = 0; i < apps->len; i++)
                 {
                   FlatpakDecomposed *app_ref = g_ptr_array_index (apps, i);
                   g_autofree char *id = flatpak_decomposed_dup_id (app_ref);
@@ -1020,7 +1022,7 @@ append_permissions (GPtrArray  *permissions,
 {
   g_auto(GStrv) options = g_key_file_get_string_list (metadata, FLATPAK_METADATA_GROUP_CONTEXT, group, NULL, NULL);
   g_auto(GStrv) old_options = NULL;
-  int i;
+  size_t i;
 
   if (options == NULL)
     return;
@@ -1163,7 +1165,7 @@ print_perm_line (int        idx,
 {
   g_autoptr(GString) res = g_string_new (NULL);
   g_autofree char *escaped_first_perm = NULL;
-  int i;
+  size_t i;
 
   escaped_first_perm = flatpak_escape_string (items->pdata[0], FLATPAK_ESCAPE_DEFAULT);
   g_string_append_printf (res, "    [%d] %s", idx, escaped_first_perm);
@@ -1472,7 +1474,7 @@ transaction_ready_pre_auth (FlatpakTransaction *transaction)
           type == FLATPAK_TRANSACTION_OPERATION_INSTALL_BUNDLE ||
           type == FLATPAK_TRANSACTION_OPERATION_UPDATE)
         {
-          guint64 download_size;
+          uint64_t download_size;
           g_autofree char *formatted = NULL;
           g_autofree char *text = NULL;
           const char *prefix;

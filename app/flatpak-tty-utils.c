@@ -307,7 +307,7 @@ static void
 add_number (GArray *numbers,
             int     num)
 {
-  int i;
+  size_t i;
 
   for (i = 0; i < numbers->len; i++)
     {
@@ -325,7 +325,8 @@ flatpak_parse_numbers (const char *buf,
 {
   g_autoptr(GArray) numbers = g_array_new (FALSE, FALSE, sizeof (int));
   g_auto(GStrv) parts = g_strsplit_set (buf, " ,", 0);
-  int i, j;
+  size_t i;
+  int j;
 
   for (i = 0; parts[i]; i++)
     {
@@ -411,7 +412,7 @@ flatpak_format_choices (const char **choices,
 {
   va_list var_args;
   g_autofree char *s = NULL;
-  int i;
+  size_t i;
 
   va_start (var_args, prompt);
   s = g_strdup_vprintf (prompt, var_args);
@@ -419,7 +420,7 @@ flatpak_format_choices (const char **choices,
 
   g_print ("%s\n\n", s);
   for (i = 0; choices[i]; i++)
-    g_print ("  %2d) %s\n", i + 1, choices[i]);
+    g_print ("  %2zu) %s\n", i + 1, choices[i]);
   g_print ("\n");
 }
 
@@ -577,7 +578,7 @@ flatpak_pty_clear_progress (void)
 }
 
 void
-flatpak_pty_set_progress (guint percent)
+flatpak_pty_set_progress (unsigned int percent)
 {
   if (use_progress_escape_sequence ())
     g_print ("\033]9;4;1;%d\e\\", MIN (percent, 100));

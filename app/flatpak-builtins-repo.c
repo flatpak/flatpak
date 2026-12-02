@@ -173,9 +173,9 @@ print_info (OstreeRepo *repo,
 
   if ((gpg_keys = g_variant_lookup_value (meta, "xa.gpg-keys", G_VARIANT_TYPE_BYTESTRING)) != NULL)
     {
-      const guchar *gpg_data = g_variant_get_data (gpg_keys);
+      const unsigned char *gpg_data = g_variant_get_data (gpg_keys);
       gsize gpg_size = g_variant_get_size (gpg_keys);
-      g_autofree gchar *gpg_data_checksum = g_compute_checksum_for_data (G_CHECKSUM_SHA256, gpg_data, gpg_size);
+      g_autofree char *gpg_data_checksum = g_compute_checksum_for_data (G_CHECKSUM_SHA256, gpg_data, gpg_size);
 
       g_print (_("GPG key hash: %s\n"), gpg_data_checksum);
     }
@@ -351,7 +351,7 @@ print_branches (OstreeRepo *repo,
           const char *name = var_summary_index_subsummaries_entry_get_key (entry);
           VarSubsummaryRef subsummary = var_summary_index_subsummaries_entry_get_value (entry);
           gsize checksum_bytes_len;
-          const guchar *checksum_bytes;
+          const unsigned char *checksum_bytes;
           g_autofree char *digest = NULL;
           g_autoptr(GVariant) subsummary_v = NULL;
           g_autoptr(GError) error = NULL;
@@ -405,7 +405,7 @@ print_subsets (OstreeRepo *repo,
           const char *name = var_summary_index_subsummaries_entry_get_key (entry);
           VarSubsummaryRef subsummary = var_summary_index_subsummaries_entry_get_value (entry);
           gsize checksum_bytes_len;
-          const guchar *checksum_bytes;
+          const unsigned char *checksum_bytes;
           g_autofree char *digest = NULL;
           VarArrayofChecksumRef history = var_subsummary_get_history (subsummary);
           gsize history_len = var_arrayof_checksum_get_length (history);
@@ -463,7 +463,7 @@ print_metadata (OstreeRepo *repo,
               const char *name = var_summary_index_subsummaries_entry_get_key (entry);
               VarSubsummaryRef subsummary = var_summary_index_subsummaries_entry_get_value (entry);
               gsize checksum_bytes_len;
-              const guchar *checksum_bytes;
+              const unsigned char *checksum_bytes;
 
               if (strcmp (name, arch) == 0)
                 {
@@ -538,7 +538,7 @@ static void
 dump_indented_lines (const gchar *data)
 {
   const char * indent = "    ";
-  const gchar *pos;
+  const char *pos;
 
   for (;;)
     {
@@ -561,7 +561,7 @@ static void
 dump_deltas_for_commit (GPtrArray  *deltas,
                         const char *checksum)
 {
-  int i;
+  size_t i;
   gboolean header_printed = FALSE;
 
   if (!deltas)
@@ -606,8 +606,8 @@ dump_commit (const char *commit,
              GPtrArray  *deltas,
              GError    **error)
 {
-  const gchar *subject;
-  const gchar *body;
+  const char *subject;
+  const char *body;
   guint64 timestamp;
   g_autofree char *str = NULL;
 

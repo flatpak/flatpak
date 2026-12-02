@@ -23,7 +23,7 @@ typedef struct FlatpakXml FlatpakXml;
 
 struct FlatpakXml
 {
-  gchar      *element_name; /* NULL == text */
+  char       *element_name; /* NULL == text */
   char      **attribute_names;
   char      **attribute_values;
   char       *text;

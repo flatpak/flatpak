@@ -403,7 +403,7 @@ column_is_unique (FlatpakTablePrinter *printer, int col)
 {
   TableColumn *column = get_table_column (printer, col);
   char *first_row = column->skip_unique_str;
-  int i;
+  size_t i;
 
   for (i = 0; i < printer->rows->len; i++)
     {
@@ -770,7 +770,7 @@ flatpak_table_printer_print_json (FlatpakTablePrinter *printer)
 {
   g_autoptr(JsonArray) json_array = json_array_new ();
   g_autoptr(JsonNode) root_node = NULL;
-  g_autofree gchar *json_string = NULL;
+  g_autofree char *json_string = NULL;
 
   for (size_t i = 0; i < printer->rows->len; i++)
     {
@@ -782,7 +782,7 @@ flatpak_table_printer_print_json (FlatpakTablePrinter *printer)
           Cell *cell = g_ptr_array_index (row->cells, j);
           TableColumn *col = peek_table_column (printer, j);
           const char *title = col && col->title ? col->title : "";
-          g_autofree gchar *normalized_title = g_ascii_strdown (title, -1);
+          g_autofree char *normalized_title = g_ascii_strdown (title, -1);
           g_strdelimit (normalized_title, " ", '_');
           json_object_set_string_member (json_object, normalized_title, cell->text);
         }

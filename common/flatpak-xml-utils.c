@@ -31,7 +31,7 @@ typedef struct
 } XmlData;
 
 static FlatpakXml *
-flatpak_xml_new (const gchar *element_name)
+flatpak_xml_new (const char *element_name)
 {
   FlatpakXml *node = g_new0 (FlatpakXml, 1);
 
@@ -40,7 +40,7 @@ flatpak_xml_new (const gchar *element_name)
 }
 
 static FlatpakXml *
-flatpak_xml_new_text (const gchar *text)
+flatpak_xml_new_text (const char *text)
 {
   FlatpakXml *node = g_new0 (FlatpakXml, 1);
 
@@ -149,7 +149,7 @@ flatpak_xml_free (FlatpakXml *node)
 static void
 flatpak_xml_to_string (FlatpakXml *node, GString *res)
 {
-  int i;
+  size_t i;
   FlatpakXml *child;
 
   if (node->parent == NULL)
@@ -414,7 +414,7 @@ validate_component (FlatpakXml *component,
 {
   FlatpakXml *bundle, *text, *prev, *id_node, *id_text_node, *metadata, *value;
   g_autofree char *id_text = NULL;
-  int i;
+  size_t i;
 
   if (g_strcmp0 (component->element_name, "component") != 0)
     return FALSE;

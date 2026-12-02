@@ -91,7 +91,8 @@ flatpak_builtin_document_export (int argc, char **argv,
   g_autofree char *doc_path = NULL;
   XdpDbusDocuments *documents;
   glnx_autofd int fd = -1;
-  int i, fd_id;
+  size_t i;
+  int fd_id;
   GUnixFDList *fd_list = NULL;
   const char *doc_id;
   struct stat stbuf;
@@ -194,7 +195,7 @@ flatpak_builtin_document_export (int argc, char **argv,
     {
       if (is_directory)
         {
-          guint flags = XDP_ADD_FLAGS_DIRECTORY;
+          unsigned int flags = XDP_ADD_FLAGS_DIRECTORY;
           const char *perms[] = {NULL};
 
           if (!opt_unique)

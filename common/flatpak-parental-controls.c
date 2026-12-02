@@ -92,8 +92,8 @@ flatpak_oars_check_rating (GHashTable   *content_rating,
                            const gchar  *content_rating_type,
                            MctAppFilter *filter)
 {
-  const gchar * const supported_rating_types[] = { "oars-1.0", "oars-1.1", NULL };
-  g_autofree const gchar **oars_sections = mct_app_filter_get_oars_sections (filter);
+  const char * const supported_rating_types[] = { "oars-1.0", "oars-1.1", NULL };
+  g_autofree const char **oars_sections = mct_app_filter_get_oars_sections (filter);
   MctAppFilterOarsValue default_rating_value;
 
   if (content_rating_type != NULL &&
@@ -113,7 +113,7 @@ flatpak_oars_check_rating (GHashTable   *content_rating,
       MctAppFilterOarsValue rating_value;
       MctAppFilterOarsValue filter_value = mct_app_filter_get_oars_value (filter,
                                                                           oars_sections[i]);
-      const gchar *appdata_value = NULL;
+      const char *appdata_value = NULL;
 
       if (content_rating != NULL)
         appdata_value = g_hash_table_lookup (content_rating, oars_sections[i]);

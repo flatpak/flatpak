@@ -148,7 +148,7 @@ GVariant *flatpak_repo_get_extra_data_sources (OstreeRepo   *repo,
                                                GCancellable *cancellable,
                                                GError      **error);
 void flatpak_repo_parse_extra_data_sources (GVariant      *extra_data_sources,
-                                            int            index,
+                                            size_t         index,
                                             const char   **name,
                                             guint64       *download_size,
                                             guint64       *installed_size,

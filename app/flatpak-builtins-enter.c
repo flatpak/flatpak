@@ -83,7 +83,7 @@ flatpak_builtin_enter (int           argc,
   uid_t uid;
   gid_t gid;
   g_autoptr(GPtrArray) instances = NULL;
-  int j;
+  size_t j;
 
   context = g_option_context_new (_("INSTANCE COMMAND [ARGUMENT…] - Run a command inside a running sandbox"));
   g_option_context_set_translation_domain (context, GETTEXT_PACKAGE);
@@ -318,7 +318,7 @@ flatpak_complete_enter (FlatpakCompletion *completion)
 {
   g_autoptr(GOptionContext) context = NULL;
   g_autoptr(GPtrArray) instances = NULL;
-  int i;
+  size_t i;
 
   context = g_option_context_new ("");
   if (!flatpak_option_context_parse (context, options, &completion->argc, &completion->argv, FLATPAK_BUILTIN_FLAG_NO_DIR, NULL, NULL, NULL))

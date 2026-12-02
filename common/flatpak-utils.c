@@ -23,6 +23,7 @@
 
 #include <glib/gi18n-lib.h>
 
+#include <stdint.h>
 #include <string.h>
 #include <stdlib.h>
 #include <ctype.h>
@@ -411,7 +412,7 @@ static struct
 const char *
 flatpak_get_compat_arch (const char *kernel_arch)
 {
-  int i;
+  size_t i;
 
   /* Also add all other arches that are compatible with the kernel arch */
   for (i = 0; i < G_N_ELEMENTS (compat_arches); i++)
@@ -426,7 +427,7 @@ flatpak_get_compat_arch (const char *kernel_arch)
 const char *
 flatpak_get_compat_arch_reverse (const char *compat_arch)
 {
-  int i;
+  size_t i;
 
   /* Also add all other arches that are compatible with the kernel arch */
   for (i = 0; i < G_N_ELEMENTS (compat_arches); i++)
@@ -1141,7 +1142,7 @@ flatpak_build_file_va (GFile  *base,
                        va_list args)
 {
   g_autoptr(GFile) res = g_object_ref (base);
-  const gchar *arg;
+  const char *arg;
 
   while ((arg = va_arg (args, const gchar *)))
     {
@@ -1972,7 +1973,7 @@ char **
 flatpak_strv_sort_by_length (const char * const *strv)
 {
   GPtrArray *array;
-  int i;
+  size_t i;
 
   if (strv == NULL)
     return NULL;
@@ -1994,7 +1995,7 @@ flatpak_strv_merge (char   **strv1,
                     char   **strv2)
 {
   GPtrArray *array;
-  int i;
+  size_t i;
 
   /* Maybe either (or both) is unspecified */
   if (strv1 == NULL)
@@ -2044,7 +2045,7 @@ flatpak_subpaths_merge (char **subpaths1,
 gboolean
 flatpak_g_ptr_array_contains_string (GPtrArray *array, const char *str)
 {
-  int i;
+  size_t i;
 
   for (i = 0; i < array->len; i++)
     {
@@ -2063,7 +2064,7 @@ flatpak_check_required_version (const char *ref,
   const char *group;
   int max_required_major = 0, max_required_minor = 0;
   const char *max_required_version = "0.0";
-  int i;
+  size_t i;
 
   if (g_str_has_prefix (ref, "app/"))
     group = "Application";
@@ -2221,7 +2222,7 @@ gboolean
 flatpak_dconf_path_is_similar (const char *path1,
                                const char *path2)
 {
-  int i1, i2;
+  size_t i1, i2;
   int num_components = -1;
 
   for (i1 = i2 = 0; path1[i1] != '\0'; i1++, i2++)
@@ -2646,7 +2647,7 @@ int
 flatpak_parse_fd (const char  *fd_string,
                   GError     **error)
 {
-  guint64 parsed;
+  uint64_t parsed;
   char *endptr;
   int fd;
   struct stat stbuf;

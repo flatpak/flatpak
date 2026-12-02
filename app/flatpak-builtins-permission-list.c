@@ -66,7 +66,7 @@ list_table (XdpDbusPermissionStore *store,
   const char *one_id[2];
   g_auto(GStrv) store_ids = NULL;
   char **ids;
-  int i;
+  size_t i;
 
   if (id)
     {
@@ -213,7 +213,7 @@ flatpak_complete_permission_list (FlatpakCompletion *completion)
   g_autoptr(GOptionContext) context = NULL;
   g_autoptr(GDBusConnection) session_bus = NULL;
   XdpDbusPermissionStore *store = NULL;
-  int i;
+  size_t i;
 
   context = g_option_context_new ("");
 

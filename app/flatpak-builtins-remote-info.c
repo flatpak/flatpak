@@ -20,6 +20,7 @@
 
 #include "config.h"
 
+#include <stdint.h>
 #include <locale.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -106,8 +107,8 @@ flatpak_builtin_remote_info (int argc, char **argv, GCancellable *cancellable, G
   guint64 download_size = 0;
   g_autofree char *formatted_installed_size = NULL;
   g_autofree char *formatted_download_size = NULL;
-  const gchar *subject = NULL;
-  guint64 timestamp;
+  const char *subject = NULL;
+  uint64_t timestamp;
   g_autofree char *formatted_timestamp = NULL;
   VarMetadataRef sparse_cache;
 
@@ -338,8 +339,8 @@ flatpak_builtin_remote_info (int argc, char **argv, GCancellable *cancellable, G
           while (p)
             {
               g_autofree char *p_parent = NULL;
-              const gchar *p_subject;
-              guint64 p_timestamp;
+              const char *p_subject;
+              uint64_t p_timestamp;
               g_autofree char *p_formatted_timestamp = NULL;
               g_autoptr(GVariant) p_commit_v = NULL;
               VarCommitRef p_commit;
@@ -475,7 +476,7 @@ flatpak_complete_remote_info (FlatpakCompletion *completion)
   g_autoptr(GOptionContext) context = NULL;
   g_autoptr(GPtrArray) dirs = NULL;
   FlatpakKinds kinds;
-  int i;
+  size_t i;
 
   context = g_option_context_new ("");
 
@@ -496,7 +497,7 @@ flatpak_complete_remote_info (FlatpakCompletion *completion)
       for (i = 0; i < dirs->len; i++)
         {
           FlatpakDir *dir = g_ptr_array_index (dirs, i);
-          int j;
+          size_t j;
           g_auto(GStrv) remotes = flatpak_dir_list_remotes (dir, NULL, NULL);
           if (remotes == NULL)
             return FALSE;

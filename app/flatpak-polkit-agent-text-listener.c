@@ -128,7 +128,7 @@ initable_init (GInitable     *initable,
 {
   FlatpakPolkitAgentTextListener *listener = FLATPAK_POLKIT_AGENT_TEXT_LISTENER (initable);
   gboolean ret;
-  const gchar *tty_name;
+  const char *tty_name;
 
   ret = FALSE;
 
@@ -217,7 +217,7 @@ on_request (PolkitAgentSession *session,
   str = g_string_new (NULL);
   while (TRUE)
     {
-      gint c;
+      int c;
       c = getc (listener->tty);
       if (c == '\n')
         {
@@ -277,7 +277,7 @@ on_cancelled (GCancellable *cancellable,
 static gchar *
 identity_to_human_readable_string (PolkitIdentity *identity)
 {
-  gchar *ret;
+  char *ret;
 
   g_return_val_if_fail (POLKIT_IS_IDENTITY (identity), NULL);
 
@@ -320,12 +320,12 @@ choose_identity (FlatpakPolkitAgentTextListener *listener,
                  GList                   *identities)
 {
   GList *l;
-  guint n;
-  guint num_identities;
+  size_t n;
+  size_t num_identities;
   GString *str;
   PolkitIdentity *ret;
-  guint num;
-  gchar *endp;
+  unsigned int num;
+  char *endp;
 
   ret = NULL;
 
@@ -333,19 +333,19 @@ choose_identity (FlatpakPolkitAgentTextListener *listener,
   for (l = identities, n = 0; l != NULL; l = l->next, n++)
     {
       PolkitIdentity *identity = POLKIT_IDENTITY (l->data);
-      gchar *s;
+      char *s;
       s = identity_to_human_readable_string (identity);
-      fprintf (listener->tty, " %d.  %s\n", n + 1, s);
+      fprintf (listener->tty, " %zu.  %s\n", n + 1, s);
       g_free (s);
     }
   num_identities = n;
-  fprintf (listener->tty, "Choose identity to authenticate as (1-%d): ", num_identities);
+  fprintf (listener->tty, "Choose identity to authenticate as (1-%zu): ", num_identities);
   fflush (listener->tty);
 
   str = g_string_new (NULL);
   while (TRUE)
     {
-      gint c;
+      int c;
       c = getc (listener->tty);
       if (c == '\n')
         {
@@ -443,7 +443,7 @@ flatpak_polkit_agent_text_listener_initiate_authentication (PolkitAgentListener 
     }
   else
     {
-      gchar *s;
+      char *s;
       identity = identities->data;
       s = identity_to_human_readable_string (identity);
       fprintf (listener->tty,

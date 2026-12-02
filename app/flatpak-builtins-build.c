@@ -62,7 +62,7 @@ static GOptionEntry options[] = {
 static gboolean
 has_bind_mount_for_path (FlatpakBwrap *bwrap, const char *dest_path)
 {
-  guint i;
+  size_t i;
 
   for (i = 0; i < bwrap->argv->len; i++)
     {
@@ -114,7 +114,7 @@ static void
 child_setup (gpointer user_data)
 {
   GArray *fd_array = user_data;
-  int i;
+  size_t i;
 
   /* If no fd_array was specified, don't care. */
   if (fd_array == NULL)
@@ -135,7 +135,7 @@ find_matching_extension_group_in_metakey (GKeyFile   *metakey,
   g_auto(GStrv) groups = NULL;
   g_autofree char *extension_prefix = NULL;
   const char *last_seen_group = NULL;
-  guint n_extension_groups = 0;
+  size_t n_extension_groups = 0;
   GStrv iter = NULL;
 
   g_return_val_if_fail (out_extension_group != NULL, FALSE);

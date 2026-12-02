@@ -63,7 +63,7 @@ remove_for_app (XdpDbusPermissionStore *store,
                 GError                **error)
 {
   g_auto(GStrv) ids = NULL;
-  int i;
+  size_t i;
 
   /* FIXME some portals cache their permission tables and assume that they're
    * the only writers, so they may miss these changes.
@@ -123,7 +123,7 @@ flatpak_reset_permissions_for_app (const char   *app_id,
 {
   g_autoptr(GDBusConnection) session_bus = NULL;
   g_autoptr(XdpDbusPermissionStore) store = NULL;
-  int i;
+  size_t i;
   g_auto(GStrv) tables = NULL;
 
   tables = get_permission_tables (error);

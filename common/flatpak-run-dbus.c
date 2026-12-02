@@ -83,7 +83,7 @@ add_bwrap_wrapper (FlatpakBwrap *bwrap,
         }
       else if (dent->d_type == DT_LNK)
         {
-          g_autofree gchar *target = NULL;
+          g_autofree char *target = NULL;
 
           target = glnx_readlinkat_malloc (dir_iter.fd, dent->d_name,
                                            NULL, error);

@@ -166,7 +166,7 @@ flatpak_complete_permission_set (FlatpakCompletion *completion)
   g_autoptr(GOptionContext) context = NULL;
   g_autoptr(GDBusConnection) session_bus = NULL;
   XdpDbusPermissionStore *store = NULL;
-  int i;
+  size_t i;
 
   context = g_option_context_new ("");
 

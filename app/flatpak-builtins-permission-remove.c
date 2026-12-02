@@ -80,7 +80,7 @@ remove_item (XdpDbusPermissionStore *store,
       GVariant *perms = NULL;
       GVariant *data = NULL;
       GVariantBuilder builder;
-      int i;
+      size_t i;
 
       if (!xdp_dbus_permission_store_call_lookup_sync (store, table, id, &perms, &data, NULL, error))
         return FALSE;
@@ -159,7 +159,7 @@ flatpak_complete_permission_remove (FlatpakCompletion *completion)
   g_autoptr(GOptionContext) context = NULL;
   g_autoptr(GDBusConnection) session_bus = NULL;
   XdpDbusPermissionStore *store = NULL;
-  int i;
+  size_t i;
 
   context = g_option_context_new ("");
 

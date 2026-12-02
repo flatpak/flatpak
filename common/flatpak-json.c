@@ -19,6 +19,8 @@
  */
 
 #include "config.h"
+
+#include <stdint.h>
 #include "string.h"
 
 #include "flatpak-json-private.h"
@@ -104,7 +106,7 @@ demarshal (JsonNode            *parent_node,
                        "Expecting int64 for property %s", name);
           return FALSE;
         }
-      *(gint64 *) dest = json_node_get_int (node);
+      *(int64_t *) dest = json_node_get_int (node);
       break;
 
     case FLATPAK_JSON_PROP_TYPE_BOOL:
@@ -127,7 +129,7 @@ demarshal (JsonNode            *parent_node,
         }
       {
         JsonArray *array = json_node_get_array (node);
-        guint i, array_len = json_array_get_length (array);
+        size_t i, array_len = json_array_get_length (array);
         g_autoptr(GPtrArray) str_array = g_ptr_array_sized_new (array_len + 1);
 
         for (i = 0; i < array_len; i++)
@@ -157,7 +159,7 @@ demarshal (JsonNode            *parent_node,
         }
       {
         FlatpakJsonProp *struct_props = type_data;
-        int i;
+        size_t i;
 
         if ((flags & FLATPAK_JSON_PROP_FLAGS_STRICT) != 0)
           {
@@ -199,10 +201,10 @@ demarshal (JsonNode            *parent_node,
         }
       {
         JsonArray *array = json_node_get_array (node);
-        guint array_len = json_array_get_length (array);
+        size_t array_len = json_array_get_length (array);
         FlatpakJsonProp *struct_props = type_data;
         g_autoptr(GPtrArray) obj_array = g_ptr_array_sized_new (array_len + 1);
-        int i, j;
+        size_t i, j;
         gboolean res = TRUE;
 
         for (j = 0; res && j < array_len; j++)
@@ -322,7 +324,7 @@ flatpak_json_from_node (JsonNode *node, GType type, GError **error)
   g_autoptr(FlatpakJson) json = NULL;
   FlatpakJsonProp *props = NULL;
   gpointer class;
-  int i;
+  size_t i;
 
   /* We should handle these before we get here */
   g_assert (node != NULL);
@@ -419,7 +421,7 @@ marshal (JsonObject          *parent,
 
     case FLATPAK_JSON_PROP_TYPE_INT64:
       {
-        retval = json_node_init_int (json_node_alloc (), *(gint64 *) src);
+        retval = json_node_init_int (json_node_alloc (), *(int64_t *) src);
         break;
       }
 
@@ -434,7 +436,7 @@ marshal (JsonObject          *parent,
     case FLATPAK_JSON_PROP_TYPE_STRV:
       {
         char **strv = *(char ***) src;
-        int i;
+        size_t i;
         JsonArray *array;
 
         if (strv != NULL && strv[0] != NULL)
@@ -459,7 +461,7 @@ marshal (JsonObject          *parent,
       {
         FlatpakJsonProp *struct_props = type_data;
         JsonObject *obj;
-        int i;
+        size_t i;
         gboolean empty = TRUE;
 
         if (type == FLATPAK_JSON_PROP_TYPE_PARENT)
@@ -497,7 +499,7 @@ marshal (JsonObject          *parent,
       {
         FlatpakJsonProp *struct_props = type_data;
         gpointer *structv = *(gpointer **) src;
-        int i, j;
+        size_t i, j;
         JsonArray *array;
 
         if (structv != NULL && structv[0] != NULL)
@@ -571,7 +573,7 @@ marshal (JsonObject          *parent,
         if (map != NULL && map[0] != NULL)
           {
             JsonObject *object;
-            int i;
+            size_t i;
 
             object = json_object_new ();
 
@@ -604,7 +606,7 @@ marshal_props_for_class (FlatpakJson      *self,
                          JsonObject       *obj)
 {
   FlatpakJsonProp *props = NULL;
-  int i;
+  size_t i;
   gpointer parent_class;
 
   parent_class = g_type_class_peek_parent (class);

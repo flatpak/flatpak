@@ -76,13 +76,13 @@ read_gpg_data (GCancellable *cancellable,
                GError      **error)
 {
   g_autoptr(GInputStream) source_stream = NULL;
-  guint n_keyrings = 0;
+  size_t n_keyrings = 0;
   g_autoptr(GPtrArray) streams = NULL;
 
   if (opt_gpg_file != NULL)
     n_keyrings = g_strv_length (opt_gpg_file);
 
-  guint ii;
+  size_t ii;
 
   streams = g_ptr_array_new_with_free_func (g_object_unref);
 
@@ -183,7 +183,7 @@ iterate_bundle_icons (GFile                     *root,
   const char *icon_sizes[] = { "64x64", "128x128" };
   const char *icon_sizes_key[] = { "icon-64", "icon-128" };
   g_autofree char *icon_name = g_strconcat (name, ".png", NULL);
-  gint i;
+  size_t i;
 
   for (i = 0; i < G_N_ELEMENTS (icon_sizes); i++)
     {
@@ -489,7 +489,7 @@ build_oci (OstreeRepo                 *repo,
   g_autoptr(GHashTable) flatpak_labels = NULL;
   g_autoptr(FlatpakDecomposed) ref = NULL;
   g_autofree char *arch = NULL;
-  int history_index;
+  size_t history_index;
   GTimeVal tv;
 
   if (!ostree_repo_read_commit (repo, commit_checksum, &root, NULL, NULL, error))

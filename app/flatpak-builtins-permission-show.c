@@ -53,7 +53,7 @@ list_for_app (XdpDbusPermissionStore *store,
               GError                **error)
 {
   char **ids;
-  int i;
+  size_t i;
 
   if (!xdp_dbus_permission_store_call_list_sync (store, table, &ids, NULL, error))
     return FALSE;

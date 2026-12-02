@@ -20,6 +20,8 @@
  */
 
 #include "config.h"
+
+#include <stdint.h>
 #include "flatpak-repo-utils-private.h"
 
 #include <gio/gunixinputstream.h>
@@ -366,7 +368,7 @@ flatpak_repo_get_extra_data_sources (OstreeRepo   *repo,
 
 void
 flatpak_repo_parse_extra_data_sources (GVariant      *extra_data_sources,
-                                       int            index,
+                                       size_t         index,
                                        const char   **name,
                                        guint64       *download_size,
                                        guint64       *installed_size,
@@ -411,7 +413,7 @@ _flatpak_repo_collect_sizes (OstreeRepo   *repo,
     {
       const char *checksum = ostree_repo_file_get_checksum (OSTREE_REPO_FILE (file));
       guint64 obj_size;
-      guint64 file_size = g_file_info_get_size (file_info);
+      uint64_t file_size = g_file_info_get_size (file_info);
 
       if (installed_size)
         *installed_size += ((file_size + 511) / 512) * 512;
@@ -504,7 +506,7 @@ flatpak_commit_add_extra_data_sizes (GVariant *commitv,
 {
   g_autoptr(GVariant) extra_data_sources = NULL;
   gsize n_extra_data;
-  int i;
+  size_t i;
 
   extra_data_sources = flatpak_commit_get_extra_data_sources (commitv, NULL);
   if (extra_data_sources == NULL)
@@ -885,7 +887,7 @@ populate_commit_data_cache (OstreeRepo *repo,
   VarMetadataRef index_metadata = var_summary_index_get_metadata (index);
   VarSummaryIndexSubsummariesRef subsummaries = var_summary_index_get_subsummaries (index);
   gsize n_subsummaries = var_summary_index_subsummaries_get_length (subsummaries);
-  guint32 cache_version;
+  uint32_t cache_version;
   g_autoptr(GHashTable) commit_data_cache = commit_data_cache_new ();
 
   cache_version = GUINT32_FROM_LE (var_metadata_lookup_uint32 (index_metadata, "xa.cache-version", 0));
@@ -904,7 +906,7 @@ populate_commit_data_cache (OstreeRepo *repo,
       g_autofree char *subset = NULL;
       VarSubsummaryRef subsummary = var_summary_index_subsummaries_entry_get_value (entry);
       gsize checksum_bytes_len;
-      const guchar *checksum_bytes;
+      const unsigned char *checksum_bytes;
       g_autofree char *digest = NULL;
       g_autoptr(GVariant) summary_v = NULL;
       VarSummaryRef summary;
@@ -942,8 +944,8 @@ populate_commit_data_cache (OstreeRepo *repo,
           const char *ref = var_ref_map_entry_get_ref (e);
           VarRefInfoRef info = var_ref_map_entry_get_info (e);
           VarMetadataRef commit_metadata = var_ref_info_get_metadata (info);
-          guint64 commit_size = var_ref_info_get_commit_size (info);
-          const guchar *commit_bytes;
+          uint64_t commit_size = var_ref_info_get_commit_size (info);
+          const unsigned char *commit_bytes;
           gsize commit_bytes_len;
           g_autofree char *rev = NULL;
           CommitData *rev_data;
@@ -1040,8 +1042,8 @@ read_commit_data (OstreeRepo   *repo,
   const char *eol_rebase = NULL;
   int token_type = -1;
   g_autoptr(GVariant) extra_data_sources = NULL;
-  guint32 n_extra_data = 0;
-  guint64 total_extra_data_download_size = 0;
+  uint32_t n_extra_data = 0;
+  uint64_t total_extra_data_download_size = 0;
   g_autoptr(GVariantIter) subsets_iter = NULL;
 
   if (!ostree_repo_read_commit (repo, rev, &root, &commit, NULL, error))
@@ -1097,7 +1099,7 @@ read_commit_data (OstreeRepo   *repo,
   if (extra_data_sources)
     {
       n_extra_data = g_variant_n_children (extra_data_sources);
-      for (int i = 0; i < n_extra_data; i++)
+      for (size_t i = 0; i < n_extra_data; i++)
         {
           guint64 extra_download_size;
           flatpak_repo_parse_extra_data_sources (extra_data_sources, i,
@@ -1154,9 +1156,9 @@ static_delta_path_base (const char *dir,
                         const char *from,
                         const char *to)
 {
-  guint8 csum_to[OSTREE_SHA256_DIGEST_LEN];
+  uint8_t csum_to[OSTREE_SHA256_DIGEST_LEN];
   char to_b64[44];
-  guint8 csum_to_copy[OSTREE_SHA256_DIGEST_LEN];
+  uint8_t csum_to_copy[OSTREE_SHA256_DIGEST_LEN];
   GString *ret = g_string_new (dir);
 
   ostree_checksum_inplace_to_bytes (to, csum_to);
@@ -1167,7 +1169,7 @@ static_delta_path_base (const char *dir,
 
   if (from != NULL)
     {
-      guint8 csum_from[OSTREE_SHA256_DIGEST_LEN];
+      uint8_t csum_from[OSTREE_SHA256_DIGEST_LEN];
       char from_b64[44];
 
       ostree_checksum_inplace_to_bytes (from, csum_from);
@@ -1221,7 +1223,7 @@ _ostree_repo_static_delta_superblock_digest (OstreeRepo    *repo,
 {
   g_autofree char *superblock = _ostree_get_relative_static_delta_superblock_path ((from && from[0]) ? from : NULL, to);
   glnx_autofd int fd = -1;
-  guint8 digest[OSTREE_SHA256_DIGEST_LEN];
+  uint8_t digest[OSTREE_SHA256_DIGEST_LEN];
   gsize len;
   gpointer data = NULL;
 
@@ -1382,7 +1384,7 @@ diff_encode (DiffData *data, GError **error)
       while (size > 0)
         {
           /* We leave a nibble at the top for the op */
-          guint32 opdata = (guint64)size & 0x0fffffff;
+          uint32_t opdata = (uint64_t)size & 0x0fffffff;
           size -= opdata;
 
           opdata = opdata | ((0xf & op->kind) << 28);
@@ -1485,14 +1487,14 @@ flatpak_summary_apply_diff (GBytes *old,
                             GError **error)
 {
   g_autoptr(GBytes) uncompressed = NULL;
-  const guchar *diffdata;
+  const unsigned char *diffdata;
   gsize diff_size;
-  guint32 *ops;
-  guint32 n_ops;
+  uint32_t *ops;
+  uint32_t n_ops;
   gsize data_offset;
   gsize data_size;
-  const guchar *data;
-  const guchar *old_data = g_bytes_get_data (old, NULL);
+  const unsigned char *data;
+  const unsigned char *old_data = g_bytes_get_data (old, NULL);
   gsize old_size = g_bytes_get_size (old);
   g_autoptr(GByteArray) res = g_byte_array_new ();
 
@@ -1513,8 +1515,8 @@ flatpak_summary_apply_diff (GBytes *old,
       return NULL;
     }
 
-  n_ops = GUINT32_FROM_LE (*(guint32 *)(diffdata+4));
-  ops = (guint32 *)(diffdata+8);
+  n_ops = GUINT32_FROM_LE (*(uint32_t *)(diffdata+4));
+  ops = (uint32_t *)(diffdata+8);
 
   data_offset = 4 + 4 + 4 * n_ops;
 
@@ -1531,9 +1533,9 @@ flatpak_summary_apply_diff (GBytes *old,
 
   for (gsize i = 0; i < n_ops; i++)
     {
-      guint32 opdata = GUINT32_FROM_LE (ops[i]);
-      guint32 kind = (opdata & 0xf0000000) >> 28;
-      guint32 size = opdata & 0x0fffffff;
+      uint32_t opdata = GUINT32_FROM_LE (ops[i]);
+      uint32_t kind = (opdata & 0xf0000000) >> 28;
+      uint32_t size = opdata & 0x0fffffff;
 
       switch (kind)
         {
@@ -1674,7 +1676,7 @@ variant_dict_merge (GVariantDict *dict,
                     GVariant *to_merge)
 {
   GVariantIter iter;
-  gchar *key;
+  char *key;
   GVariant *value;
 
   if (to_merge)
@@ -1800,7 +1802,7 @@ add_summary_metadata (OstreeRepo   *repo,
 
   if (config_keys != NULL)
     {
-      for (int i = 0; config_keys[i] != NULL; i++)
+      for (size_t i = 0; config_keys[i] != NULL; i++)
         {
           const char *key = config_keys[i];
           g_autofree char *xa_key = NULL;
@@ -1821,7 +1823,7 @@ add_summary_metadata (OstreeRepo   *repo,
 
   if (gpg_keys)
     {
-      guchar *decoded;
+      unsigned char *decoded;
       gsize decoded_len;
 
       gpg_keys = g_strstrip (gpg_keys);
@@ -1878,7 +1880,7 @@ generate_summary (OstreeRepo   *repo,
   if (summary_arches)
     {
       summary_arches_ht = g_hash_table_new_full (g_str_hash, g_str_equal, NULL, NULL);
-      for (int i = 0; summary_arches[i] != NULL; i++)
+      for (size_t i = 0; summary_arches[i] != NULL; i++)
         {
           const char *arch = summary_arches[i];
 
@@ -1949,8 +1951,8 @@ generate_summary (OstreeRepo   *repo,
       const char *rev = g_hash_table_lookup (refs, ref);
       const CommitData *rev_data = NULL;
       g_auto(GVariantDict) commit_metadata_builder = FLATPAK_VARIANT_BUILDER_INITIALIZER;
-      guint64 commit_size;
-      guint64 commit_timestamp;
+      uint64_t commit_size;
+      uint64_t commit_timestamp;
 
       if (!g_hash_table_contains (commits, rev))
         continue; /* Filter out commit (by arch & subset) */
@@ -2011,7 +2013,7 @@ generate_summary (OstreeRepo   *repo,
       g_auto(GVariantDict) deltas_builder = FLATPAK_VARIANT_BUILDER_INITIALIZER;
 
       g_variant_dict_init (&deltas_builder, NULL);
-      for (guint i = 0; i < delta_names->len; i++)
+      for (size_t i = 0; i < delta_names->len; i++)
         {
           g_autofree char *from = NULL;
           g_autofree char *to = NULL;
@@ -2148,7 +2150,7 @@ generate_summary_index (OstreeRepo   *repo,
   g_autoptr(GVariantBuilder) index_builder = g_variant_builder_new (FLATPAK_SUMMARY_INDEX_GVARIANT_FORMAT);
   g_autoptr(GVariant) index = NULL;
   g_autoptr(GList) ordered_summaries = NULL;
-  guint max_history_length = flatpak_repo_get_summary_history_length (repo);
+  unsigned int max_history_length = flatpak_repo_get_summary_history_length (repo);
   GList *l;
 
   add_summary_metadata (repo, metadata_builder);
@@ -2407,7 +2409,7 @@ flatpak_repo_update (OstreeRepo   *repo,
               g_hash_table_insert (commit_data_cache, g_strdup (rev), (CommitData *)rev_data);
             }
 
-          for (int i = 0; rev_data->subsets != NULL && i < rev_data->subsets->len; i++)
+          for (size_t i = 0; rev_data->subsets != NULL && i < rev_data->subsets->len; i++)
             {
               const char *subset = g_ptr_array_index (rev_data->subsets, i);
               if (!g_hash_table_contains (subsets, subset))
@@ -2759,7 +2761,7 @@ flatpak_summary_lookup_ref (GVariant      *summary_v,
   VarSummaryRef summary;
   VarRefMapRef ref_map;
   VarRefInfoRef info;
-  const guchar *checksum_bytes;
+  const unsigned char *checksum_bytes;
   gsize checksum_bytes_len;
 
   summary = var_summary_from_gvariant (summary_v);
@@ -2871,7 +2873,7 @@ flatpak_parse_repofile (const char   *remote_name,
                                    FLATPAK_REPO_GPGKEY_KEY, NULL);
   if (gpg_key != NULL)
     {
-      guchar *decoded;
+      unsigned char *decoded;
       gsize decoded_len;
 
       gpg_key = g_strstrip (gpg_key);
@@ -3002,7 +3004,7 @@ flatpak_mtree_create_symlink (OstreeRepo         *repo,
 {
   g_autoptr(GFileInfo) file_info = g_file_info_new ();
   g_autoptr(GInputStream) content_stream = NULL;
-  g_autofree guchar *raw_checksum = NULL;
+  g_autofree unsigned char *raw_checksum = NULL;
   g_autofree char *checksum = NULL;
   guint64 length;
 
@@ -3044,7 +3046,7 @@ flatpak_mtree_add_file_from_bytes (OstreeRepo *repo,
   g_autoptr(GFileInfo) info = g_file_info_new ();
   g_autoptr(GInputStream) memstream = NULL;
   g_autoptr(GInputStream) content_stream = NULL;
-  g_autofree guchar *raw_checksum = NULL;
+  g_autofree unsigned char *raw_checksum = NULL;
   g_autofree char *checksum = NULL;
   guint64 length;
 
@@ -3081,7 +3083,7 @@ flatpak_mtree_ensure_dir_metadata (OstreeRepo        *repo,
 {
   g_autoptr(GVariant) dirmeta = NULL;
   g_autoptr(GFileInfo) file_info = g_file_info_new ();
-  g_autofree guchar *csum = NULL;
+  g_autofree unsigned char *csum = NULL;
   g_autofree char *checksum = NULL;
 
   g_file_info_set_name (file_info, "/");
@@ -3336,7 +3338,7 @@ _flatpak_repo_generate_appstream (OstreeRepo   *repo,
 
   appstream_root = flatpak_appstream_xml_new ();
 
-  for (int i = 0; i < n_keys; i++)
+  for (size_t i = 0; i < n_keys; i++)
     {
       FlatpakDecomposed *ref = all_refs_keys[i];
       GVariant *commit_v = NULL;
@@ -3408,7 +3410,7 @@ _flatpak_repo_generate_appstream (OstreeRepo   *repo,
   if (!flatpak_appstream_xml_root_to_data (appstream_root, &xml_data, &xml_gz_data, error))
     return FALSE;
 
-  for (int i = 0; i < G_N_ELEMENTS (branch_names); i++)
+  for (size_t i = 0; i < G_N_ELEMENTS (branch_names); i++)
     {
       gboolean skip_commit = FALSE;
       const char *branch_prefix = branch_names[i];
@@ -3472,7 +3474,7 @@ _flatpak_repo_generate_appstream (OstreeRepo   *repo,
           g_variant_dict_insert (metadata_dict, "ostree.collection-binding",
                                  "s", (collection_id != NULL) ? collection_id : "");
           g_variant_dict_insert_value (metadata_dict, "ostree.ref-binding",
-                                       g_variant_new_strv ((const gchar * const *) &branch, 1));
+                                       g_variant_new_strv ((const char * const *) &branch, 1));
           metadata = g_variant_ref_sink (g_variant_dict_end (metadata_dict));
 
           if (timestamp > 0)
@@ -3494,7 +3496,7 @@ _flatpak_repo_generate_appstream (OstreeRepo   *repo,
 
           if (gpg_key_ids)
             {
-              for (int j = 0; gpg_key_ids[j] != NULL; j++)
+              for (size_t j = 0; gpg_key_ids[j] != NULL; j++)
                 {
                   const char *keyid = gpg_key_ids[j];
 
@@ -3610,11 +3612,11 @@ flatpak_repo_generate_appstream (OstreeRepo   *repo,
   if (transaction == NULL)
     return FALSE;
 
-  for (int l = 0; l < subsets->len; l++)
+  for (size_t l = 0; l < subsets->len; l++)
     {
       const char *subset = g_ptr_array_index (subsets, l);
 
-      for (int k = 0; k < arches->len; k++)
+      for (size_t k = 0; k < arches->len; k++)
         {
           const char *arch = g_ptr_array_index (arches, k);
 
@@ -3655,9 +3657,9 @@ maybe_swap_endian_u64 (gboolean swap,
 static guint64
 flatpak_bundle_get_installed_size (GVariant *bundle, gboolean byte_swap)
 {
-  guint64 total_usize = 0;
+  uint64_t total_usize = 0;
   g_autoptr(GVariant) meta_entries = NULL;
-  guint i, n_parts;
+  size_t i, n_parts;
 
   g_variant_get_child (bundle, 6, "@a" OSTREE_STATIC_DELTA_META_ENTRY_FORMAT, &meta_entries);
   n_parts = g_variant_n_children (meta_entries);

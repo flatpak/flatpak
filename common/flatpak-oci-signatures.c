@@ -321,9 +321,9 @@ flatpak_oci_signatures_save_to_dfd (FlatpakOciSignatures *self,
                                     GCancellable         *cancellable,
                                     GError              **error)
 {
-  for (guint i = 0; i < self->signatures->len; i++)
+  for (size_t i = 0; i < self->signatures->len; i++)
     {
-      g_autofree char *filename = g_strdup_printf ("signature-%u", i + 1);
+      g_autofree char *filename = g_strdup_printf ("signature-%zu", i + 1);
       GBytes *signature = g_ptr_array_index (self->signatures, i);
       gconstpointer data;
       gsize size;
@@ -411,7 +411,7 @@ flatpak_oci_signatures_verify (FlatpakOciSignatures *self,
                                        port_prefix ? port_prefix : "",
                                        repository_name);
 
-  for (guint i = 0; i < self->signatures->len; i++)
+  for (size_t i = 0; i < self->signatures->len; i++)
     {
       g_autoptr(FlatpakOciSignature) signature = NULL;
       g_autoptr(GError) local_error = NULL;

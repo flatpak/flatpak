@@ -131,7 +131,7 @@ flatpak_find_installed_pref (const char *pref, FlatpakKinds kinds, const char *d
 
   if (ref == NULL && search_all)
     {
-      int i;
+      size_t i;
 
       system_dirs = flatpak_dir_get_system_list (cancellable, error);
       if (system_dirs == NULL)
@@ -164,7 +164,7 @@ flatpak_find_installed_pref (const char *pref, FlatpakKinds kinds, const char *d
     {
       if (ref == NULL && search_installations != NULL)
         {
-          int i = 0;
+          size_t i = 0;
 
           for (i = 0; search_installations[i] != NULL; i++)
             {
@@ -231,13 +231,13 @@ open_source_stream (char         **gpg_import,
                     GError       **error)
 {
   g_autoptr(GInputStream) source_stream = NULL;
-  guint n_keyrings = 0;
+  size_t n_keyrings = 0;
   g_autoptr(GPtrArray) streams = NULL;
 
   if (gpg_import != NULL)
     n_keyrings = g_strv_length (gpg_import);
 
-  guint ii;
+  size_t ii;
 
   streams = g_ptr_array_new_with_free_func (g_object_unref);
 
@@ -307,14 +307,14 @@ flatpak_resolve_duplicate_remotes (GPtrArray    *dirs,
 {
   g_autoptr(GPtrArray) dirs_with_remote = NULL;
   int chosen = 0;
-  int i;
+  size_t i;
 
   dirs_with_remote = g_ptr_array_new ();
   for (i = 0; i < dirs->len; i++)
     {
       FlatpakDir *dir = g_ptr_array_index (dirs, i);
       g_auto(GStrv) remotes = NULL;
-      int j = 0;
+      size_t j = 0;
 
       remotes = flatpak_dir_list_remotes (dir, cancellable, error);
       if (remotes == NULL)
@@ -411,7 +411,7 @@ static char **
 decomposed_refs_to_strv (GPtrArray *decomposed)
 {
   GPtrArray *res = g_ptr_array_new ();
-  for (int i = 0; i < decomposed->len; i++)
+  for (size_t i = 0; i < decomposed->len; i++)
     {
       FlatpakDecomposed *ref = g_ptr_array_index (decomposed, i);
       g_ptr_array_add (res, flatpak_decomposed_dup_ref (ref));
@@ -431,7 +431,7 @@ flatpak_resolve_matching_refs (const char *remote_name,
                                char      **out_ref,
                                GError    **error)
 {
-  guint chosen = 0;
+  unsigned int chosen = 0;
 
   g_assert (refs->len > 0);
 
@@ -518,7 +518,7 @@ flatpak_resolve_matching_installed_refs (gboolean    assume_yes,
 {
   guint chosen = 0;
   g_autofree int *choices = NULL;
-  guint i, k;
+  size_t i, k;
 
   g_assert (ref_dir_pairs->len > 0);
 
@@ -609,7 +609,7 @@ flatpak_resolve_matching_remotes (GPtrArray      *remote_dir_pairs,
                                   RemoteDirPair **out_pair,
                                   GError        **error)
 {
-  guint chosen = 0; /* 1 indexed */
+  unsigned int chosen = 0; /* 1 indexed */
 
   g_assert (remote_dir_pairs->len > 0);
 
@@ -627,7 +627,7 @@ flatpak_resolve_matching_remotes (GPtrArray      *remote_dir_pairs,
   else
     {
       g_auto(GStrv) names = g_new0 (char *, remote_dir_pairs->len + 1);
-      for (guint i = 0; i < remote_dir_pairs->len; i++)
+      for (size_t i = 0; i < remote_dir_pairs->len; i++)
         {
           RemoteDirPair *pair = g_ptr_array_index (remote_dir_pairs, i);
           names[i] = g_strdup_printf ("‘%s’ (%s)", pair->remote_name, flatpak_dir_get_name_cached (pair->dir));
@@ -645,11 +645,11 @@ flatpak_resolve_matching_remotes (GPtrArray      *remote_dir_pairs,
 }
 
 /* Returns: the time in seconds since the file was modified, or %G_MAXUINT64 on error */
-static guint64
+static uint64_t
 get_file_age (GFile *file)
 {
-  guint64 now;
-  guint64 mtime;
+  uint64_t now;
+  uint64_t mtime;
   g_autoptr(GFileInfo) info = NULL;
 
   info = g_file_query_info (file,
@@ -661,14 +661,14 @@ get_file_age (GFile *file)
     return G_MAXUINT64;
 
   mtime = g_file_info_get_attribute_uint64 (info, G_FILE_ATTRIBUTE_TIME_MODIFIED);
-  now = (guint64) g_get_real_time () / G_USEC_PER_SEC;
+  now = (uint64_t) g_get_real_time () / G_USEC_PER_SEC;
   if (mtime > now)
     return G_MAXUINT64;
 
-  return (guint64) (now - mtime);
+  return (uint64_t) (now - mtime);
 }
 
-static guint64
+static uint64_t
 get_appstream_timestamp (FlatpakDir *dir,
                          const char *remote,
                          const char *arch)
@@ -686,13 +686,13 @@ gboolean
 update_appstream (GPtrArray    *dirs,
                   const char   *remote,
                   const char   *arch,
-                  guint64       ttl,
+                  uint64_t      ttl,
                   gboolean      quiet,
                   GCancellable *cancellable,
                   GError      **error)
 {
   gboolean changed;
-  int i, j;
+  size_t i, j;
 
   g_return_val_if_fail (dirs != NULL, FALSE);
 
@@ -713,7 +713,7 @@ update_appstream (GPtrArray    *dirs,
           for (i = 0; remotes[i] != NULL; i++)
             {
               g_autoptr(GError) local_error = NULL;
-              guint64 ts_file_age;
+              uint64_t ts_file_age;
 
               ts_file_age = get_appstream_timestamp (dir, remotes[i], arch);
               if (ts_file_age < ttl)
@@ -769,7 +769,7 @@ update_appstream (GPtrArray    *dirs,
 
           if (flatpak_dir_has_remote (dir, remote, NULL))
             {
-              guint64 ts_file_age;
+              uint64_t ts_file_age;
 
               found = TRUE;
 
@@ -878,9 +878,9 @@ column_filter (Column     *columns,
                GError    **error)
 {
   g_auto(GStrv) cols = g_strsplit (col_arg, ",", 0);
-  int n_cols = g_strv_length (cols);
+  size_t n_cols = g_strv_length (cols);
   g_autofree Column *result = g_new0 (Column, n_cols + 1);
-  int i;
+  size_t i;
 
   for (i = 0; i < n_cols; i++)
     {
@@ -898,7 +898,7 @@ list_has (const char *list,
           const char *term)
 {
   const char *p;
-  int len;
+  size_t len;
 
   p = list;
   while (p)
@@ -924,7 +924,7 @@ column_help (Column *columns)
 {
   GString *s = g_string_new ("");
   int len;
-  int i;
+  size_t i;
 
   g_string_append (s, _("Available columns:\n"));
 
@@ -960,7 +960,7 @@ handle_column_args (Column      *all_columns,
 
   if (opt_cols)
     {
-      int i;
+      size_t i;
 
       for (i = 0; opt_cols[i]; i++)
         {
@@ -983,7 +983,7 @@ handle_column_args (Column      *all_columns,
   else
     {
       GString *s;
-      int i;
+      size_t i;
 
       s = g_string_new ("");
       for (i = 0; all_columns[i].name; i++)
@@ -998,7 +998,7 @@ handle_column_args (Column      *all_columns,
 }
 
 char *
-format_timestamp (guint64 timestamp)
+format_timestamp (uint64_t timestamp)
 {
   GDateTime *dt;
   char *str;
@@ -1014,7 +1014,7 @@ format_timestamp (guint64 timestamp)
 }
 
 static char *
-format_duration (guint64 duration)
+format_duration (uint64_t duration)
 {
   int h, m, s;
 
@@ -1030,12 +1030,12 @@ format_duration (guint64 duration)
 }
 
 char *
-format_progress_remaining_time (guint64 bytes_transferred,
-                                guint64 bytes_total,
-                                guint64 bytes_per_second,
+format_progress_remaining_time (uint64_t bytes_transferred,
+                                uint64_t bytes_total,
+                                uint64_t bytes_per_second,
                                 gboolean estimating)
 {
-  guint64 bytes_remaining;
+  uint64_t bytes_remaining;
   double remaining_seconds;
 
   if (estimating || bytes_total == 0 || bytes_per_second == 0 || bytes_transferred >= bytes_total)
@@ -1047,7 +1047,7 @@ format_progress_remaining_time (guint64 bytes_transferred,
   if (remaining_seconds < 1.0)
     return NULL;
 
-  return format_duration ((guint64) remaining_seconds);
+  return format_duration ((uint64_t) remaining_seconds);
 }
 
 char *
@@ -1185,8 +1185,8 @@ metadata_find_component (AsMetadata *mdata,
  */
 gboolean
 flatpak_dir_load_appstream_data (FlatpakDir   *self,
-                                 const gchar  *remote_name,
-                                 const gchar  *arch,
+                                 const char   *remote_name,
+                                 const char   *arch,
                                  AsMetadata   *mdata,
                                  GCancellable *cancellable,
                                  GError      **error)
@@ -1359,7 +1359,7 @@ static void
 print_line_wrapped (int cols, const char *line)
 {
   g_auto(GStrv) words = g_strsplit (line, " ", 0);
-  int i;
+  size_t i;
   int col = 0;
 
   for (i = 0; words[i]; i++)
@@ -1388,7 +1388,7 @@ print_wrapped (int         cols,
   va_list args;
   g_autofree char *msg = NULL;
   g_auto(GStrv) lines = NULL;
-  int i;
+  size_t i;
 
   va_start (args, text);
   g_vasprintf (&msg, text, args);
@@ -1441,7 +1441,7 @@ get_remote_state (FlatpakDir   *dir,
       !ensure_remote_state_arch (dir, state, opt_arch, cached, only_sideloaded, cancellable, &local_error))
     return NULL;
 
-  for (int i = 0; opt_sideload_repos != NULL && opt_sideload_repos[i] != NULL; i++)
+  for (size_t i = 0; opt_sideload_repos != NULL && opt_sideload_repos[i] != NULL; i++)
      {
       g_autoptr(GFile) f = g_file_new_for_path (opt_sideload_repos[i]);
       flatpak_remote_state_add_sideload_dir (state, f);
@@ -1509,7 +1509,7 @@ setup_sideload_repositories (FlatpakTransaction *transaction,
                              GCancellable       *cancellable,
                              GError            **error)
 {
-  for (int i = 0; opt_sideload_repos != NULL && opt_sideload_repos[i] != NULL; i++)
+  for (size_t i = 0; opt_sideload_repos != NULL && opt_sideload_repos[i] != NULL; i++)
     {
       const char *repo = opt_sideload_repos[i];
       if (g_str_has_prefix (repo, "oci:") || g_str_has_prefix (repo, "oci-archive:"))

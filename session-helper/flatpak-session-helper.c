@@ -20,6 +20,7 @@
 
 #include "config.h"
 
+#include <stdint.h>
 #include <errno.h>
 #include <locale.h>
 #include <stdlib.h>
@@ -219,7 +220,7 @@ handle_host_command (FlatpakDevelopment    *object,
   g_autoptr(FlatpakUniqueFDList) unique_fds = NULL;
   g_autofree FdMapEntry *fd_map = NULL;
   g_auto(GStrv) env = NULL;
-  gint32 max_fd;
+  int32_t max_fd;
 
   if (*arg_cwd_path == 0)
     arg_cwd_path = NULL;
@@ -354,7 +355,7 @@ handle_host_command (FlatpakDevelopment    *object,
                                  NULL,
                                  &error))
     {
-      gint code = G_DBUS_ERROR_FAILED;
+      int code = G_DBUS_ERROR_FAILED;
       if (g_error_matches (error, G_SPAWN_ERROR, G_SPAWN_ERROR_ACCES))
         code = G_DBUS_ERROR_ACCESS_DENIED;
       else if (g_error_matches (error, G_SPAWN_ERROR, G_SPAWN_ERROR_NOENT))
@@ -563,7 +564,7 @@ copy_file (const char *source,
 {
   char *basename = g_path_get_basename (source);
   char *dest = g_build_filename (target_dir, basename, NULL);
-  gchar *contents = NULL;
+  char *contents = NULL;
   gsize len;
 
   if (g_file_get_contents (source, &contents, &len, NULL))
@@ -719,7 +720,7 @@ start_p11_kit_server (const char *flatpak_dir)
   gint exit_status;
   g_autoptr(GError) local_error = NULL;
   g_auto(GStrv) stdout_lines = NULL;
-  int i;
+  size_t i;
   const char * const p11_argv[] = {
     "p11-kit", "server",
     /* We explicitly request --sh here, because we then fail on earlier versions that doesn't support
