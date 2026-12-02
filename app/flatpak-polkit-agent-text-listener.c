@@ -324,7 +324,7 @@ choose_identity (FlatpakPolkitAgentTextListener *listener,
   size_t num_identities;
   GString *str;
   PolkitIdentity *ret;
-  unsigned int num;
+  long num;
   char *endp;
 
   ret = NULL;
@@ -364,14 +364,17 @@ choose_identity (FlatpakPolkitAgentTextListener *listener,
         }
     }
 
+  errno = 0;
   num = strtol (str->str, &endp, 10);
-  if (str->len == 0 || *endp != '\0' || (num < 1 || num > num_identities))
+  if (errno == ERANGE || endp != str->str + str->len ||
+      num < 1 || (unsigned long) num > num_identities ||
+      (unsigned long) (num - 1) > G_MAXUINT)
     {
       fprintf (listener->tty, "Invalid response `%s'.\n", str->str);
       goto out;
     }
 
-  ret = g_list_nth_data (identities, num-1);
+  ret = g_list_nth_data (identities, (guint) (num - 1));
 
  out:
   g_string_free (str, TRUE);

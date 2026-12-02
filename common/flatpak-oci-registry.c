@@ -2005,7 +2005,6 @@ delta_add_data (GInputStream   *in1,
 {
   while (size > 0)
     {
-      gssize i;
       gssize n_read = g_input_stream_read (in1, buffer1, MIN(size, DELTA_BUFFER_SIZE), cancellable, error);
 
       if (n_read == -1)
@@ -2016,7 +2015,7 @@ delta_add_data (GInputStream   *in1,
       if (!g_input_stream_read_all (in2, buffer2, n_read, NULL, cancellable, error))
         return FALSE;
 
-      for (i = 0; i < n_read; i++)
+      for (size_t i = 0; i < (size_t) n_read; i++)
         buffer1[i] = ((uint32_t)buffer1[i] + (uint32_t)buffer2[i]) & 0xff;
 
       if (!g_output_stream_write_all (out, buffer1, n_read, NULL, cancellable, error))
@@ -3603,4 +3602,3 @@ error:
   ostree_repo_abort_transaction (repo, cancellable, NULL);
   return NULL;
 }
-

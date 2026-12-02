@@ -512,9 +512,9 @@ flatpak_builtin_repair (int argc, char **argv, GCancellable *cancellable, GError
   flatpak_transaction_set_reinstall (transaction, TRUE);
   flatpak_transaction_set_disable_auto_pin (transaction, TRUE);
 
-  for (i = 0; i < refs->len; i++)
+  for (size_t ref_index = 0; ref_index < refs->len; ref_index++)
     {
-      FlatpakDecomposed *ref = g_ptr_array_index (refs, i);
+      FlatpakDecomposed *ref = g_ptr_array_index (refs, ref_index);
       transaction_add_local_ref (dir, transaction, ref);
     }
 

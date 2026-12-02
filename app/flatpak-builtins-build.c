@@ -231,7 +231,6 @@ flatpak_builtin_build (int argc, char **argv, GCancellable *cancellable, GError 
   const char *directory = NULL;
   const char *command = "/bin/sh";
   g_autofree char *id = NULL;
-  int i;
   int rest_argv_start, rest_argc;
   g_autoptr(FlatpakContext) arg_context = NULL;
   g_autoptr(FlatpakContext) app_context = NULL;
@@ -263,7 +262,7 @@ flatpak_builtin_build (int argc, char **argv, GCancellable *cancellable, GError 
   g_option_context_set_translation_domain (context, GETTEXT_PACKAGE);
 
   rest_argc = 0;
-  for (i = 1; i < argc; i++)
+  for (int i = 1; i < argc; i++)
     {
       /* The non-option is the directory, take it out of the arguments */
       if (argv[i][0] != '-')
@@ -626,7 +625,7 @@ flatpak_builtin_build (int argc, char **argv, GCancellable *cancellable, GError 
                                          instance_id, NULL, cancellable, error))
     return FALSE;
 
-  for (i = 0; opt_bind_mounts != NULL && opt_bind_mounts[i] != NULL; i++)
+  for (size_t i = 0; opt_bind_mounts != NULL && opt_bind_mounts[i] != NULL; i++)
     {
       char *split = strchr (opt_bind_mounts[i], '=');
       if (split == NULL)

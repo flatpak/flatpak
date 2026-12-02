@@ -63,7 +63,7 @@ flatpak_builtin_enter (int           argc,
   int ns_fd[G_N_ELEMENTS (ns_name)];
   ino_t user_base_ino = 0;
   char *pid_s;
-  int pid, i;
+  int pid;
   g_autofree char *environment_path = NULL;
   g_autoptr(GPtrArray) argv_array = NULL;
   g_autoptr(GPtrArray) envp_array = NULL;
@@ -91,7 +91,7 @@ flatpak_builtin_enter (int           argc,
   rest_argc = 0;
   rest_argv_start = 0;
 
-  for (i = 1; i < argc; i++)
+  for (int i = 1; i < argc; i++)
     {
       /* The non-option is the command, take it out of the arguments */
       if (argv[i][0] != '-')
@@ -177,7 +177,7 @@ flatpak_builtin_enter (int           argc,
   if (root_link == NULL)
     return glnx_prefix_error (error, _("Can't read root"));
 
-  for (i = 0; i < G_N_ELEMENTS (ns_name); i++)
+  for (size_t i = 0; i < G_N_ELEMENTS (ns_name); i++)
     {
       g_autofree char *path = NULL;
       g_autofree char *self_path = NULL;
@@ -231,7 +231,7 @@ flatpak_builtin_enter (int           argc,
         return flatpak_fail (error, _("Can't open %s namespace: %s"), ns_name[i], g_strerror (errno));
     }
 
-  for (i = 0; i < G_N_ELEMENTS (ns_fd); i++)
+  for (size_t i = 0; i < G_N_ELEMENTS (ns_fd); i++)
     {
       if (ns_fd[i] != -1)
         {
@@ -298,7 +298,7 @@ flatpak_builtin_enter (int           argc,
   g_ptr_array_add (envp_array, NULL);
 
   argv_array = g_ptr_array_new_with_free_func (g_free);
-  for (i = 1; i < rest_argc; i++)
+  for (int i = 1; i < rest_argc; i++)
     g_ptr_array_add (argv_array, g_strdup (argv[rest_argv_start + i]));
   g_ptr_array_add (argv_array, NULL);
 

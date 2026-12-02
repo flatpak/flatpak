@@ -928,7 +928,7 @@ do_writer (int basefd_arg,
           response_data_size = handle_access (request, data_size, response);
           break;
         default:
-          g_printerr ("Invalid request op %d", (unsigned int) request->op);
+          g_printerr ("Invalid request op %u", (unsigned int) request->op);
           exit (1);
         }
 

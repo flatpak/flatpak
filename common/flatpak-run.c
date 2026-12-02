@@ -3258,7 +3258,6 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
   g_autoptr(FlatpakBwrap) bwrap = NULL;
   const char *command = "/bin/sh";
   g_autoptr(GError) my_error = NULL;
-  int i;
   g_autoptr(GPtrArray) previous_app_id_dirs = NULL;
   g_autofree char *app_id = NULL;
   g_autofree char *app_arch = NULL;
@@ -3465,13 +3464,13 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
        * actually be a symlink for other reasons. Imagine for instance that you want to put the
        * steam games somewhere else so you leave the app dir as a symlink to /mnt/steam.
        */
-      for (i = len - 1; i >= 0; i--)
+      for (size_t i = len; i > 0; i--)
         {
           g_autoptr(GFile) previous_app_id_dir = NULL;
           g_autoptr(GFileInfo) previous_app_id_dir_info = NULL;
           g_autoptr(GError) local_error = NULL;
 
-          previous_app_id_dir = flatpak_get_data_dir (previous_ids[i]);
+          previous_app_id_dir = flatpak_get_data_dir (previous_ids[i - 1]);
           previous_app_id_dir_info = g_file_query_info (previous_app_id_dir,
                                                         G_FILE_ATTRIBUTE_STANDARD_IS_SYMLINK ","
                                                         G_FILE_ATTRIBUTE_STANDARD_SYMLINK_TARGET,
@@ -3840,9 +3839,9 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
                           "--symlink", "/usr/lib/debug/source", "/run/build-runtime",
                           NULL);
 
-  for (i = 0; bind_fds && i < bind_fds->len; i++)
+  for (size_t fd_index = 0; bind_fds && fd_index < bind_fds->len; fd_index++)
     {
-      int fd = g_array_index (bind_fds, int, i);
+      int fd = g_array_index (bind_fds, int, fd_index);
       g_autofree char *path = NULL;
 
       /* We get the path the fd refers to, to determine to mount point
@@ -3857,9 +3856,9 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
         return FALSE;
     }
 
-  for (i = 0; ro_bind_fds && i < ro_bind_fds->len; i++)
+  for (size_t fd_index = 0; ro_bind_fds && fd_index < ro_bind_fds->len; fd_index++)
     {
-      int fd = g_array_index (ro_bind_fds, int, i);
+      int fd = g_array_index (ro_bind_fds, int, fd_index);
       g_autofree char *path = NULL;
 
       /* We get the path the fd refers to, to determine to mount point
