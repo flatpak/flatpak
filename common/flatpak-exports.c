@@ -308,7 +308,7 @@ flatpak_exports_free (FlatpakExports *exports)
    is not visible due to parents being exported */
 static gboolean
 path_parent_is_mapped (const char **keys,
-                       guint        n_keys,
+                       size_t       n_keys,
                        GHashTable  *hash_table,
                        const char  *path)
 {
@@ -339,7 +339,7 @@ path_parent_is_mapped (const char **keys,
 
 static gboolean
 path_is_mapped (const char **keys,
-                guint        n_keys,
+                size_t       n_keys,
                 GHashTable  *hash_table,
                 const char  *path,
                 gboolean    *is_readonly_out)

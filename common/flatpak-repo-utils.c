@@ -1042,7 +1042,7 @@ read_commit_data (OstreeRepo   *repo,
   const char *eol_rebase = NULL;
   int token_type = -1;
   g_autoptr(GVariant) extra_data_sources = NULL;
-  uint32_t n_extra_data = 0;
+  size_t n_extra_data = 0;
   uint64_t total_extra_data_download_size = 0;
   g_autoptr(GVariantIter) subsets_iter = NULL;
 
@@ -1080,6 +1080,17 @@ read_commit_data (OstreeRepo   *repo,
         g_ptr_array_add (subsets, g_strdup (subset));
     }
 
+  extra_data_sources = flatpak_commit_get_extra_data_sources (commit_v, NULL);
+  if (extra_data_sources != NULL)
+    n_extra_data = g_variant_n_children (extra_data_sources);
+
+  if (n_extra_data > G_MAXUINT32)
+    {
+      flatpak_fail_error (error, FLATPAK_ERROR_INVALID_DATA,
+                          _("Too many extra data sources in commit %s"), rev);
+      return NULL;
+    }
+
   flatpak_repo_collect_extra_data_sizes (repo, rev, &installed_size, &download_size);
 
   rev_data = g_new0 (CommitData, 1);
@@ -1095,21 +1106,16 @@ read_commit_data (OstreeRepo   *repo,
   if (g_variant_lookup (commit_metadata, "xa.token-type", "i", &token_type))
     token_type = GINT32_FROM_LE(token_type);
 
-  extra_data_sources = flatpak_commit_get_extra_data_sources (commit_v, NULL);
-  if (extra_data_sources)
+  for (size_t i = 0; i < n_extra_data; i++)
     {
-      n_extra_data = g_variant_n_children (extra_data_sources);
-      for (size_t i = 0; i < n_extra_data; i++)
-        {
-          guint64 extra_download_size;
-          flatpak_repo_parse_extra_data_sources (extra_data_sources, i,
-                                                 NULL,
-                                                 &extra_download_size,
-                                                 NULL,
-                                                 NULL,
-                                                 NULL);
-          total_extra_data_download_size += extra_download_size;
-        }
+      guint64 extra_download_size;
+      flatpak_repo_parse_extra_data_sources (extra_data_sources, i,
+                                             NULL,
+                                             &extra_download_size,
+                                             NULL,
+                                             NULL,
+                                             NULL);
+      total_extra_data_download_size += extra_download_size;
     }
 
   if (eol || eol_rebase || token_type >= 0 || n_extra_data > 0)
@@ -1124,7 +1130,7 @@ read_commit_data (OstreeRepo   *repo,
         g_variant_builder_add (&sparse_builder, "{sv}", FLATPAK_SPARSE_CACHE_KEY_TOKEN_TYPE, g_variant_new_int32 (GINT32_TO_LE(token_type)));
       if (n_extra_data > 0)
         g_variant_builder_add (&sparse_builder, "{sv}", FLATPAK_SPARSE_CACHE_KEY_EXTRA_DATA_SIZE,
-                               g_variant_new ("(ut)", GUINT32_TO_LE(n_extra_data), GUINT64_TO_LE(total_extra_data_download_size)));
+                               g_variant_new ("(ut)", GUINT32_TO_LE((uint32_t) n_extra_data), GUINT64_TO_LE(total_extra_data_download_size)));
 
       rev_data->sparse_data = g_variant_ref_sink (g_variant_builder_end (&sparse_builder));
     }
@@ -3283,7 +3289,7 @@ _flatpak_repo_generate_appstream (OstreeRepo   *repo,
                                   const char  **gpg_key_ids,
                                   const char   *gpg_homedir,
                                   FlatpakDecomposed **all_refs_keys,
-                                  guint         n_keys,
+                                  size_t        n_keys,
                                   GHashTable   *all_commits,
                                   const char   *arch,
                                   const char   *subset,

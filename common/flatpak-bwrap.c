@@ -173,7 +173,7 @@ flatpak_bwrap_add_args (FlatpakBwrap *bwrap, ...)
   const char *arg;
 
   va_start (args, bwrap);
-  while ((arg = va_arg (args, const gchar *)))
+  while ((arg = va_arg (args, const char *)))
     flatpak_bwrap_add_arg (bwrap, arg);
   va_end (args);
 }
