@@ -59,6 +59,9 @@ RemoteDirPair * remote_dir_pair_new (const char *remote_name,
 
 gboolean    looks_like_branch (const char *branch);
 
+GBytes * flatpak_read_gpg_data (char        **files,
+                                GCancellable *cancellable,
+                                GError      **error);
 GBytes * flatpak_load_gpg_keys (char        **gpg_import,
                                 GCancellable *cancellable,
                                 GError      **error);
