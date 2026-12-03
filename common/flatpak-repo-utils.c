@@ -921,13 +921,13 @@ flatpak_repo_save_digested_summary_delta (OstreeRepo   *repo,
 
 typedef struct
 {
-  guint64    installed_size;
-  guint64    download_size;
+  uint64_t   installed_size;
+  uint64_t   download_size;
   char      *metadata_contents;
   GPtrArray *subsets;
   GVariant  *sparse_data;
   gsize      commit_size;
-  guint64    commit_timestamp;
+  uint64_t   commit_timestamp;
 } CommitData;
 
 static void
