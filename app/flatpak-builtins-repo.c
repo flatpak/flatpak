@@ -539,7 +539,7 @@ print_metadata (OstreeRepo *repo,
 }
 
 static void
-dump_indented_lines (const gchar *data)
+dump_indented_lines (const char *data)
 {
   const char * indent = "    ";
   const char *pos;

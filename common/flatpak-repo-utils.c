@@ -1570,7 +1570,7 @@ flatpak_summary_generate_diff (GVariant *old_v,
   VarSummaryRef new, old;
   VarRefMapRef new_refs, old_refs;
   gsize new_len, old_len;
-  int new_i, old_i;
+  size_t new_i, old_i;
   g_autoptr(GArray) ops = g_array_new (FALSE, TRUE, sizeof (DiffOp));
   g_autoptr(GArray) data_bytes = g_array_new (FALSE, TRUE, 1);
   g_autoptr(GBytes) diff_uncompressed = NULL;

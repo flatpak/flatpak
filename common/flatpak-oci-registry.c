@@ -2027,7 +2027,7 @@ delta_add_data (GInputStream   *in1,
   return TRUE;
 }
 
-static guchar *
+static unsigned char *
 delta_read_data (GInputStream   *in,
                  gsize           size,
                  GCancellable   *cancellable,
