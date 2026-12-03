@@ -21,6 +21,7 @@
 
 #include "config.h"
 #include "flatpak-tty-utils-private.h"
+#include "flatpak-glib-backports-private.h"
 
 #include <sys/ioctl.h>
 #include <termios.h>
@@ -224,18 +225,14 @@ flatpak_yes_no_prompt (gboolean default_yes, const char *prompt, ...)
 }
 
 static gboolean
-is_number (const char *s)
+parse_number (const char *s, int *out)
 {
-  if (*s == '\0')
+  guint64 value;
+
+  if (!g_ascii_string_to_unsigned (s, 10, 0, G_MAXINT, &value, NULL))
     return FALSE;
 
-  while (*s != 0)
-    {
-      if (!g_ascii_isdigit (*s))
-        return FALSE;
-      s++;
-    }
-
+  *out = (int) value;
   return TRUE;
 }
 
@@ -269,38 +266,10 @@ flatpak_number_prompt (gboolean default_yes, int min, int max, const char *promp
           max - min == 1 && min == 0)
         return 1;
 
-      if (is_number (buf))
-        {
-          long res = strtol (buf, NULL, 10);
-
-          if (res >= min && res <= max)
-            return res;
-        }
+      int res;
+      if (parse_number (buf, &res) && res >= min && res <= max)
+        return res;
     }
-}
-
-static gboolean
-parse_range (char *s, int *a, int *b)
-{
-  char *p;
-
-  p = strchr (s, '-');
-  if (!p)
-    return FALSE;
-
-  p++;
-  p[-1] = '\0';
-
-  if (is_number (s) && is_number (p))
-    {
-      *a = (int) strtol (s, NULL, 10);
-      *b = (int) strtol (p, NULL, 10);
-      p[-1] = '-';
-      return TRUE;
-    }
-
-  p[-1] = '-';
-  return FALSE;
 }
 
 static void
@@ -326,35 +295,29 @@ flatpak_parse_numbers (const char *buf,
   g_autoptr(GArray) numbers = g_array_new (FALSE, FALSE, sizeof (int));
   g_auto(GStrv) parts = g_strsplit_set (buf, " ,", 0);
   size_t i;
-  int j;
+  int terminator = 0;
 
   for (i = 0; parts[i]; i++)
     {
       int a, b;
+      char *dash;
 
       g_strstrip (parts[i]);
+      dash = strchr (parts[i], '-');
+      if (dash != NULL)
+        *dash = '\0';
 
-      if (parse_range (parts[i], &a, &b) &&
-          min <= a && a <= max &&
-          min <= b && b <= max)
-        {
-          for (j = a; j <= b; j++)
-            add_number (numbers, j);
-        }
-      else if (is_number (parts[i]))
-        {
-          int res = (int) strtol (parts[i], NULL, 10);
-          if (min <= res && res <= max)
-            add_number (numbers, res);
-          else
-            return NULL;
-        }
-      else
+      if (!parse_number (parts[i], &a) || a < min || a > max)
         return NULL;
+      b = a;
+      if (dash != NULL && (!parse_number (dash + 1, &b) || b < min || b > max))
+        return NULL;
+
+      for (unsigned int j = a; j <= (unsigned int) b; j++)
+        add_number (numbers, (int) j);
     }
 
-  j = 0;
-  g_array_append_val (numbers, j);
+  g_array_append_val (numbers, terminator);
 
   return (int *) g_array_free (g_steal_pointer (&numbers), FALSE);
 }

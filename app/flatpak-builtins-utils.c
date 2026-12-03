@@ -336,6 +336,9 @@ flatpak_resolve_duplicate_remotes (GPtrArray    *dirs,
       if (opt_noninteractive)
         return flatpak_fail (error, _("Remote ‘%s’ found in multiple installations, unable to proceed in non-interactive mode"), remote_name);
 
+      if (dirs_with_remote->len > G_MAXINT)
+        return flatpak_fail (error, _("Too many choices to display"));
+
       g_auto(GStrv) names = g_new0 (char *, dirs_with_remote->len + 1);
       for (i = 0; i < dirs_with_remote->len; i++)
         {
@@ -472,6 +475,9 @@ flatpak_resolve_matching_refs (const char *remote_name,
         {
           g_auto(GStrv) refs_str = NULL;
 
+          if (refs->len > G_MAXINT)
+            return flatpak_fail (error, _("Too many choices to display"));
+
           g_ptr_array_sort (refs, compare_install_choices);
           refs_str = decomposed_refs_to_strv (refs);
           flatpak_format_choices ((const char **) refs_str,
@@ -561,7 +567,12 @@ flatpak_resolve_matching_installed_refs (gboolean    assume_yes,
         }
       else
         {
-          int len = ref_dir_pairs->len + (only_one ? 0 : 1);
+          size_t len = ref_dir_pairs->len;
+          if (len > (size_t) G_MAXINT - (only_one ? 0 : 1))
+            return flatpak_fail (error, _("Too many choices to display"));
+          if (!only_one)
+            len++;
+
           g_auto(GStrv) names = g_new0 (char *, len + 1);
           for (i = 0; i < ref_dir_pairs->len; i++)
             {
@@ -573,9 +584,9 @@ flatpak_resolve_matching_installed_refs (gboolean    assume_yes,
           flatpak_format_choices ((const char **) names, _("Similar installed refs found for ‘%s’:"), opt_search_ref);
 
           if (only_one)
-            chosen = flatpak_number_prompt (TRUE, 0, len, _("Which do you want to use (0 to abort)?"));
+            chosen = flatpak_number_prompt (TRUE, 0, (int) len, _("Which do you want to use (0 to abort)?"));
           else
-            choices = flatpak_numbers_prompt (TRUE, 0, len, _("Which do you want to use (0 to abort)?"));
+            choices = flatpak_numbers_prompt (TRUE, 0, (int) len, _("Which do you want to use (0 to abort)?"));
 
           if ((only_one && chosen == 0) || (!only_one && choices[0] == 0))
             return flatpak_fail (error, _("No ref chosen to resolve matches for ‘%s’"), opt_search_ref);
@@ -626,6 +637,9 @@ flatpak_resolve_matching_remotes (GPtrArray      *remote_dir_pairs,
     }
   else
     {
+      if (remote_dir_pairs->len > G_MAXINT)
+        return flatpak_fail (error, _("Too many choices to display"));
+
       g_auto(GStrv) names = g_new0 (char *, remote_dir_pairs->len + 1);
       for (size_t i = 0; i < remote_dir_pairs->len; i++)
         {

@@ -192,6 +192,19 @@ test_parse_numbers (void)
 
   numbers = flatpak_parse_numbers ("-1", 1, 4);
   g_assert_null (numbers);
+
+  numbers = flatpak_parse_numbers ("4294967297", 1, 4);
+  g_assert_null (numbers);
+
+  numbers = flatpak_parse_numbers ("4294967297-2", 1, 4);
+  g_assert_null (numbers);
+
+  numbers = flatpak_parse_numbers ("1-4294967298", 1, 4);
+  g_assert_null (numbers);
+
+  g_autofree char *last_choice = g_strdup_printf ("%d-%d", G_MAXINT, G_MAXINT);
+  numbers = flatpak_parse_numbers (last_choice, 1, G_MAXINT);
+  assert_numbers (numbers, G_MAXINT, 0);
 }
 
 static void
