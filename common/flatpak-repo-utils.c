@@ -3190,7 +3190,7 @@ extract_appstream (OstreeRepo        *repo,
 
       while (component != NULL)
         {
-          FlatpakXml *component_id, *component_id_text_node;
+          FlatpakXml *component_id;
           g_autofree char *component_id_text = NULL;
           char *component_id_suffix;
 
@@ -3200,10 +3200,8 @@ extract_appstream (OstreeRepo        *repo,
               continue;
             }
 
-          component_id = flatpak_xml_find (component, "id", NULL);
-          component_id_text_node = flatpak_xml_find (component_id, NULL, NULL);
-
-          component_id_text = g_strstrip (g_strdup (component_id_text_node->text));
+          component_id = flatpak_xml_find_element (component, "id", NULL);
+          component_id_text = g_strstrip (g_strdup (flatpak_xml_find_text (component_id)));
 
           /* We're looking for a component that matches the app-id (id), but it
              may have some further elements (separated by dot) and can also have
