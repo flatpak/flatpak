@@ -79,9 +79,8 @@ int
 main (int argc, char **argv)
 {
   int errsv = 0;
-  int i;
 
-  for (i = 1; i < argc; i++)
+  for (size_t i = 1; i < (size_t) argc; i++)
     {
       const char *arg = argv[i];
 

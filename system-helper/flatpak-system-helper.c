@@ -195,7 +195,7 @@ static gboolean
 idle_timeout_cb (gpointer user_data)
 {
   G_LOCK (cache_dirs_in_use);
-  guint ongoing_pulls_len = g_hash_table_size (cache_dirs_in_use);
+  size_t ongoing_pulls_len = g_hash_table_size (cache_dirs_in_use);
   G_UNLOCK (cache_dirs_in_use);
   if (ongoing_pulls_len != 0)
     return G_SOURCE_CONTINUE;
@@ -287,7 +287,7 @@ static gboolean
 get_connection_uid (GDBusMethodInvocation *invocation, uid_t *out_uid, GError **error)
 {
   GDBusConnection *connection = g_dbus_method_invocation_get_connection (invocation);
-  const gchar *sender = g_dbus_method_invocation_get_sender (invocation);
+  const char *sender = g_dbus_method_invocation_get_sender (invocation);
   g_autoptr(GVariant) dict = NULL;
   g_autoptr(GVariant) credentials = NULL;
 
@@ -372,7 +372,7 @@ handle_deploy (FlatpakSystemHelper   *object,
   gboolean allow_downgrade;
   g_autofree char *url = NULL;
   g_autoptr(OngoingPull) ongoing_pull = NULL;
-  g_autofree gchar *src_dir = NULL;
+  g_autofree char *src_dir = NULL;
   g_autoptr(FlatpakDecomposed) ref = NULL;
 
   g_info ("Deploy %s %u %s %s %s", arg_repo_path, arg_flags, arg_ref, arg_origin, arg_installation);
@@ -1436,7 +1436,7 @@ check_for_system_helper_user (struct passwd  *passwd,
                               GError        **error)
 {
   struct passwd *result = NULL;
-  g_autofree gchar *buf = NULL;
+  g_autofree char *buf = NULL;
   size_t bufsize;
   int err;
 
@@ -1511,7 +1511,7 @@ revokefs_fuse_backend_child_setup (gpointer user_data)
 static void
 name_vanished_cb (GDBusConnection *connection, const gchar *name, gpointer user_data)
 {
-  const gchar *unique_name = (const gchar *) user_data;
+  const char *unique_name = (const char *) user_data;
   g_autoptr(GPtrArray) cleanup_pulls = NULL;
   GHashTableIter iter;
   gpointer value;
@@ -1617,7 +1617,7 @@ reuse_cache_dir_if_available (const gchar    *repo_tmp,
   g_autoptr(GFile) repo_tmpfile = NULL;
   GFileInfo *file_info = NULL;
   g_autoptr(GError) error = NULL;
-  const gchar *name;
+  const char *name;
   gboolean res = FALSE;
 
   g_info ("Checking for any temporary cache directory available to reuse");
@@ -1649,7 +1649,7 @@ reuse_cache_dir_if_available (const gchar    *repo_tmp,
           g_str_has_prefix (name, "flatpak-cache-"))
         {
           g_autoptr(GFile) cache_dir_file = g_file_get_child (repo_tmpfile, name);
-          g_autofree gchar *cache_dir_name = g_file_get_path (cache_dir_file);
+          g_autofree char *cache_dir_name = g_file_get_path (cache_dir_file);
 
           G_LOCK (cache_dirs_in_use);
           if (!g_hash_table_contains (cache_dirs_in_use, cache_dir_name))
@@ -1686,10 +1686,10 @@ handle_get_revokefs_fd (FlatpakSystemHelper   *object,
   g_autoptr(FlatpakDir) system = NULL;
   g_autoptr(GUnixFDList) fd_list = NULL;
   g_autoptr(GError) error = NULL;
-  g_autofree gchar *src_dir = NULL;
-  g_autofree gchar *flatpak_dir = NULL;
-  g_autofree gchar *repo_tmp = NULL;
-  g_autofree gchar *passwd_buf = NULL;
+  g_autofree char *src_dir = NULL;
+  g_autofree char *flatpak_dir = NULL;
+  g_autofree char *repo_tmp = NULL;
+  g_autofree char *passwd_buf = NULL;
   struct passwd passwd = { NULL };
   OngoingPull *new_pull;
   uid_t uid;
@@ -1911,12 +1911,12 @@ flatpak_authorize_method_handler (GDBusInterfaceSkeleton *interface,
                                   GDBusMethodInvocation  *invocation,
                                   gpointer                user_data)
 {
-  const gchar *method_name = g_dbus_method_invocation_get_method_name (invocation);
-  const gchar *sender = g_dbus_method_invocation_get_sender (invocation);
+  const char *method_name = g_dbus_method_invocation_get_method_name (invocation);
+  const char *sender = g_dbus_method_invocation_get_sender (invocation);
   GVariant *parameters = g_dbus_method_invocation_get_parameters (invocation);
   g_autoptr(AutoPolkitSubject) subject = polkit_system_bus_name_new (sender);
   g_autoptr(AutoPolkitDetails) details = polkit_details_new ();
-  const gchar *action = NULL;
+  const char *action = NULL;
   gboolean authorized = FALSE;
   gboolean no_interaction = FALSE;
 
@@ -2335,7 +2335,7 @@ int
 main (int    argc,
       char **argv)
 {
-  gchar exe_path[PATH_MAX + 1];
+  char exe_path[PATH_MAX + 1];
   ssize_t exe_path_len;
   gboolean replace;
   gboolean show_version;

@@ -51,7 +51,6 @@ flatpak_builtin_pin (int argc, char **argv, GCancellable *cancellable, GError **
   g_autoptr(GOptionContext) context = NULL;
   g_autoptr(GPtrArray) dirs = NULL;
   FlatpakDir *dir;
-  int i;
 
   context = g_option_context_new (_("[PATTERN…] - disable automatic removal of runtimes matching patterns"));
   g_option_context_set_translation_domain (context, GETTEXT_PACKAGE);
@@ -97,7 +96,7 @@ flatpak_builtin_pin (int argc, char **argv, GCancellable *cancellable, GError **
               g_autofree char *filter = g_strdup_printf ("deny %s", pattern);
               g_autoptr(GRegex) allow_refs = NULL;
               g_autoptr(GRegex) deny_refs = NULL;
-              guint matches = 0;
+              size_t matches = 0;
 
               if (!flatpak_parse_filters (filter, &allow_refs, &deny_refs, error))
                 return FALSE;
@@ -112,7 +111,7 @@ flatpak_builtin_pin (int argc, char **argv, GCancellable *cancellable, GError **
                 }
 
               g_print ("  %-*s  ", (int) pattern_width, pattern);
-              g_print (ngettext ("%u match\n", "%u matches\n", matches), matches);
+              g_print (ngettext ("%u match\n", "%u matches\n", matches), (unsigned int) matches);
             }
         }
       else
@@ -126,7 +125,7 @@ flatpak_builtin_pin (int argc, char **argv, GCancellable *cancellable, GError **
     }
   else
     {
-      for (i = 1; i < argc; i++)
+      for (size_t i = 1; i < (size_t) argc; i++)
         {
           const char *pattern = argv[i];
 

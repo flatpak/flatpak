@@ -67,7 +67,7 @@ static gboolean
 list_remotes (GPtrArray *dirs, Column *columns, GCancellable *cancellable, GError **error)
 {
   g_autoptr(FlatpakTablePrinter) printer = NULL;
-  int i, j, k;
+  size_t i, j, k;
 
   if (columns[0].name == NULL)
     return TRUE;

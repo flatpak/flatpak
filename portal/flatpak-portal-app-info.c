@@ -20,6 +20,8 @@
 
 #include "config.h"
 
+#include <stdint.h>
+
 #include <gio/gio.h>
 #include "libglnx.h"
 #include "flatpak-portal-app-info.h"
@@ -136,7 +138,7 @@ flatpak_invocation_lookup_app_info (GDBusMethodInvocation *invocation,
                                     GError               **error)
 {
   GDBusConnection *connection = g_dbus_method_invocation_get_connection (invocation);
-  const gchar *sender = g_dbus_method_invocation_get_sender (invocation);
+  const char *sender = g_dbus_method_invocation_get_sender (invocation);
   g_autoptr(GDBusMessage) msg = NULL;
   g_autoptr(GDBusMessage) reply = NULL;
   g_autoptr(GVariantIter) iter = NULL;
@@ -172,7 +174,7 @@ flatpak_invocation_lookup_app_info (GDBusMethodInvocation *invocation,
         {
           if (strcmp (key, "ProcessID") == 0)
             {
-              guint32 pid = g_variant_get_uint32 (value);
+              uint32_t pid = g_variant_get_uint32 (value);
               g_variant_unref (value);
               keyfile = parse_app_id_from_fileinfo (pid);
               break;

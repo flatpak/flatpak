@@ -21,6 +21,8 @@
 #ifndef __FLATPAK_BUILTINS_UTILS_H__
 #define __FLATPAK_BUILTINS_UTILS_H__
 
+#include <stdint.h>
+
 #include <glib.h>
 #include <appstream.h>
 #include "libglnx.h"
@@ -39,7 +41,7 @@
 
 typedef struct RemoteDirPair
 {
-  gchar      *remote_name;
+  char       *remote_name;
   FlatpakDir *dir;
 } RemoteDirPair;
 
@@ -108,7 +110,7 @@ gboolean flatpak_resolve_matching_remotes (GPtrArray      *remote_dir_pairs,
 gboolean update_appstream (GPtrArray    *dirs,
                            const char   *remote,
                            const char   *arch,
-                           guint64       ttl,
+                           uint64_t      ttl,
                            gboolean      quiet,
                            GCancellable *cancellable,
                            GError      **error);
@@ -143,10 +145,10 @@ Column *handle_column_args (Column      *all_columns,
                             const char **opt_cols,
                             GError     **error);
 
-char *  format_timestamp (guint64 timestamp);
-char *  format_progress_remaining_time (guint64 bytes_transferred,
-                                        guint64 bytes_total,
-                                        guint64 bytes_per_second,
+char *  format_timestamp (uint64_t timestamp);
+char *  format_progress_remaining_time (uint64_t bytes_transferred,
+                                        uint64_t bytes_total,
+                                        uint64_t bytes_per_second,
                                         gboolean estimating);
 
 
@@ -168,8 +170,8 @@ AsComponent *metadata_find_component (AsMetadata *mdata,
 const char *component_get_version_latest (AsComponent *component);
 
 gboolean    flatpak_dir_load_appstream_data (FlatpakDir   *self,
-                                             const gchar  *remote_name,
-                                             const gchar  *arch,
+                                             const char   *remote_name,
+                                             const char   *arch,
                                              AsMetadata   *mdata,
                                              GCancellable *cancellable,
                                              GError      **error);

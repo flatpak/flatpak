@@ -20,6 +20,7 @@
 
 #include "config.h"
 
+#include <stdint.h>
 #include <locale.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -173,9 +174,9 @@ flatpak_builtin_info (int argc, char **argv, GCancellable *cancellable, GError *
     {
       g_autoptr(GVariant) commit_v = NULL;
       VarMetadataRef commit_metadata;
-      guint64 timestamp;
+      uint64_t timestamp;
       g_autofree char *formatted_timestamp = NULL;
-      const gchar *subject = NULL;
+      const char *subject = NULL;
       g_autofree char *parent = NULL;
       g_autofree char *latest = NULL;
       const char *xa_metadata = NULL;
@@ -409,7 +410,7 @@ flatpak_builtin_info (int argc, char **argv, GCancellable *cancellable, GError *
         {
           g_autoptr(FlatpakContext) app_context = NULL;
           g_autoptr(GKeyFile) keyfile = NULL;
-          g_autofree gchar *contents = NULL;
+          g_autofree char *contents = NULL;
 
           app_context = flatpak_context_load_for_deploy (deploy, error);
           if (app_context == NULL)
@@ -536,7 +537,7 @@ flatpak_complete_info (FlatpakCompletion *completion)
   g_autoptr(GPtrArray) dirs = NULL;
   g_autoptr(GError) error = NULL;
   FlatpakKinds kinds;
-  int i;
+  size_t i;
 
   context = g_option_context_new ("");
   if (!flatpak_option_context_parse (context, options, &completion->argc, &completion->argv,

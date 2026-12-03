@@ -216,7 +216,7 @@ get_config_from_opts (GKeyFile *config,
 
   if (opt_authenticator_options)
     {
-      for (int i = 0; opt_authenticator_options[i] != NULL; i++)
+      for (size_t i = 0; opt_authenticator_options[i] != NULL; i++)
         {
           g_auto(GStrv) split = g_strsplit (opt_authenticator_options[i], "=", 2);
           g_autofree char *key = g_strdup_printf ("xa.authenticator-options.%s", split[0]);

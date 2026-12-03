@@ -20,6 +20,7 @@
 
 #include "config.h"
 
+#include <stdint.h>
 #include <locale.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -122,9 +123,9 @@ _ostree_get_relative_static_delta_path (const char *from,
                                         const char *to,
                                         const char *target)
 {
-  guint8 csum_to[OSTREE_SHA256_DIGEST_LEN];
+  uint8_t csum_to[OSTREE_SHA256_DIGEST_LEN];
   char to_b64[44];
-  guint8 csum_to_copy[OSTREE_SHA256_DIGEST_LEN];
+  uint8_t csum_to_copy[OSTREE_SHA256_DIGEST_LEN];
   GString *ret = g_string_new ("deltas/");
 
   ostree_checksum_inplace_to_bytes (to, csum_to);
@@ -135,7 +136,7 @@ _ostree_get_relative_static_delta_path (const char *from,
 
   if (from != NULL)
     {
-      guint8 csum_from[OSTREE_SHA256_DIGEST_LEN];
+      uint8_t csum_from[OSTREE_SHA256_DIGEST_LEN];
       char from_b64[44];
 
       ostree_checksum_inplace_to_bytes (from, csum_from);
@@ -273,7 +274,7 @@ spawn_delta_generation (GMainContext *context,
     to,
     NULL, NULL, NULL, NULL
   };
-  int i = 6;
+  size_t i = 6;
   g_autofree char *exe = NULL;
 
   exe = flatpak_readlink ("/proc/self/exe", NULL);
@@ -315,7 +316,7 @@ generate_all_deltas (OstreeRepo   *repo,
   g_autoptr(GHashTable) all_deltas_hash = NULL;
   g_autoptr(GHashTable) wanted_deltas_hash = NULL;
   g_autoptr(GPtrArray) all_deltas = NULL;
-  int i;
+  size_t i;
   GHashTableIter iter;
   gpointer key, value;
   g_autoptr(GVariantBuilder) parambuilder = NULL;
@@ -554,7 +555,7 @@ flatpak_builtin_build_update_repo (int argc, char **argv,
 
   if (opt_authenticator_options)
     {
-      for (int i = 0; opt_authenticator_options[i] != NULL; i++)
+      for (size_t i = 0; opt_authenticator_options[i] != NULL; i++)
         {
           g_auto(GStrv) split = g_strsplit (opt_authenticator_options[i], "=", 2);
           const char *key = split[0];
@@ -617,7 +618,7 @@ flatpak_builtin_build_update_repo (int argc, char **argv,
 
   if (unwanted_deltas != NULL)
     {
-      int i;
+      size_t i;
       for (i = 0; i < unwanted_deltas->len; i++)
         {
           const char *delta = g_ptr_array_index (unwanted_deltas, i);
@@ -642,8 +643,8 @@ flatpak_builtin_build_update_repo (int argc, char **argv,
 
   if (opt_prune || opt_prune_dry_run)
     {
-      gint n_objects_total;
-      gint n_objects_pruned;
+      size_t n_objects_total;
+      size_t n_objects_pruned;
       guint64 objsize_total;
       g_autofree char *formatted_freed_size = NULL;
 
@@ -661,11 +662,11 @@ flatpak_builtin_build_update_repo (int argc, char **argv,
         {
           formatted_freed_size = g_format_size_full (objsize_total, 0);
 
-          g_print (_("Total objects: %u\n"), n_objects_total);
+          g_print (_("Total objects: %zu\n"), n_objects_total);
           if (n_objects_pruned == 0)
             g_print (_("No unreachable objects\n"));
           else
-            g_print (_("Deleted %u objects, %s freed\n"),
+            g_print (_("Deleted %zu objects, %s freed\n"),
                     n_objects_pruned, formatted_freed_size);
       }
     }

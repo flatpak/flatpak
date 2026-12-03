@@ -53,9 +53,9 @@ flatpak_unique_fd_list_new (GUnixFDList *fd_list,
   g_assert (self->n >= 0);
   self->fds = g_new0 (int, self->n);
 
-  for (int i = 0; i < self->n; i++)
+  for (size_t i = 0; i < (size_t) self->n; i++)
     {
-      for (int j = i + 1; j < self->n; j++)
+      for (size_t j = i + 1; j < (size_t) self->n; j++)
         {
           /* This probably can't actually happen: fd-passing the same fd
            * more than once results in two distinct fds at the destination,
@@ -63,7 +63,7 @@ flatpak_unique_fd_list_new (GUnixFDList *fd_list,
           if (fds[i] == fds[j])
             {
               g_set_error (error, G_DBUS_ERROR, G_DBUS_ERROR_INVALID_ARGS,
-                           "Duplicate file descriptor for handle %d and %d",
+                           "Duplicate file descriptor for handle %zu and %zu",
                            i, j);
               return NULL;
             }

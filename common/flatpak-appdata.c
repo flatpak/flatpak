@@ -23,6 +23,7 @@
 #include "flatpak-appdata-private.h"
 #include "flatpak-utils-private.h"
 #include <gio/gio.h>
+#include <stdint.h>
 #include <stdio.h>
 
 typedef struct
@@ -168,7 +169,7 @@ start_element (GMarkupParseContext *context,
                                        G_MARKUP_COLLECT_STRING | G_MARKUP_COLLECT_OPTIONAL, "type", NULL,
                                        G_MARKUP_COLLECT_INVALID))
         {
-          guint64 ts = 0;
+          uint64_t ts = 0;
 
           if (timestamp)
             ts = g_ascii_strtoull (timestamp, NULL, 10);
@@ -209,7 +210,7 @@ start_element (GMarkupParseContext *context,
 
       if (component->content_rating == NULL)
         {
-          const gchar *type = NULL;
+          const char *type = NULL;
 
           if (g_markup_collect_attributes (element_name,
                                                  attribute_names,
@@ -236,7 +237,7 @@ start_element (GMarkupParseContext *context,
     {
       /* https://www.freedesktop.org/software/appstream/docs/chap-Metadata.html#tag-content_rating */
       Component *component = NULL;
-      const gchar *id = NULL;
+      const char *id = NULL;
 
       if (data->components->len == 0)
         return;
@@ -358,7 +359,7 @@ flatpak_parse_appdata (const char  *appdata_xml,
   };
   g_autoptr(ParserData) data = parser_data_new ();
   g_autoptr(GError) error = NULL;
-  int i;
+  size_t i;
   g_autofree char *legacy_id = NULL;
 
   context = g_markup_parse_context_new (&parser, G_MARKUP_TREAT_CDATA_AS_TEXT, data, NULL);

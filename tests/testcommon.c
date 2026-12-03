@@ -274,7 +274,7 @@ test_decompose (void)
 
   {
     FlatpakDecomposed *old = app_ref;
-    g_autofree gchar *new_id = NULL;
+    g_autofree char *new_id = NULL;
 
     g_autoptr(FlatpakDecomposed) new = flatpak_decomposed_new_from_decomposed (old, FLATPAK_KINDS_RUNTIME, "org.new.app", NULL, NULL, &error);
     g_assert (new != NULL);
@@ -294,11 +294,11 @@ test_decompose (void)
 
   {
     FlatpakDecomposed *old = app_ref;
-    g_autofree gchar *old_id = NULL;
-    g_autofree gchar *new_id = NULL;
-    g_autofree gchar *new_arch = NULL;
-    g_autofree gchar *old_branch = NULL;
-    g_autofree gchar *new_branch = NULL;
+    g_autofree char *old_id = NULL;
+    g_autofree char *new_id = NULL;
+    g_autofree char *new_arch = NULL;
+    g_autofree char *old_branch = NULL;
+    g_autofree char *new_branch = NULL;
 
     g_autoptr(FlatpakDecomposed) new = flatpak_decomposed_new_from_decomposed (old, 0, NULL, "m68k", NULL, &error);
     g_assert (new != NULL);
@@ -322,11 +322,11 @@ test_decompose (void)
 
   {
     FlatpakDecomposed *old = app_ref;
-    g_autofree gchar *old_id = NULL;
-    g_autofree gchar *new_id = NULL;
-    g_autofree gchar *new_arch = NULL;
-    g_autofree gchar *old_arch = NULL;
-    g_autofree gchar *new_branch = NULL;
+    g_autofree char *old_id = NULL;
+    g_autofree char *new_id = NULL;
+    g_autofree char *new_arch = NULL;
+    g_autofree char *old_arch = NULL;
+    g_autofree char *new_branch = NULL;
 
     g_autoptr(FlatpakDecomposed) new = flatpak_decomposed_new_from_decomposed (old, 0, NULL, NULL, "beta", &error);
     g_assert (new != NULL);
@@ -350,9 +350,9 @@ test_decompose (void)
 
   {
     FlatpakDecomposed *old = app_ref;
-    g_autofree gchar *new_id = NULL;
-    g_autofree gchar *new_arch = NULL;
-    g_autofree gchar *new_branch = NULL;
+    g_autofree char *new_id = NULL;
+    g_autofree char *new_arch = NULL;
+    g_autofree char *new_branch = NULL;
 
     g_autoptr(FlatpakDecomposed) new = flatpak_decomposed_new_from_decomposed (old, FLATPAK_KINDS_RUNTIME, "org.new.app", "m68k", "beta", &error);
     g_assert (new != NULL);
@@ -371,9 +371,9 @@ test_decompose (void)
 
   {
     g_autoptr(FlatpakDecomposed) pref = NULL;
-    g_autofree gchar *id = NULL;
-    g_autofree gchar *arch = NULL;
-    g_autofree gchar *branch = NULL;
+    g_autofree char *id = NULL;
+    g_autofree char *arch = NULL;
+    g_autofree char *branch = NULL;
 
     pref = flatpak_decomposed_new_from_pref (FLATPAK_KINDS_RUNTIME, "org.the.@pp.Locale/mips64/master", &error);
     g_assert_null (pref);
@@ -527,7 +527,7 @@ test_string_to_unsigned (void)
       GError *error = NULL;
       const TestData *data = &test_data[idx];
       gboolean result;
-      gint value;
+      int value;
       guint64 value64 = 0;
       result = g_ascii_string_to_unsigned (data->str,
                                            data->base,
@@ -895,7 +895,7 @@ test_filter_parser (void)
     }
   };
   gboolean ret;
-  int i;
+  size_t i;
 
   for (i = 0; i < G_N_ELEMENTS(filters); i++)
     {
@@ -921,7 +921,7 @@ test_filter (void)
   g_autoptr(GRegex) allow_refs = NULL;
   g_autoptr(GRegex) deny_refs = NULL;
   gboolean ret;
-  int i;
+  size_t i;
   const char *filter =
     " # This is a comment\n"
     "\tallow\t org.foo.*#comment\n"
@@ -1010,7 +1010,7 @@ test_dconf_app_id (void)
     { "org.gnome.builder", "/org/gnome/builder/" },
     { "org.gnome.builder-2", "/org/gnome/builder-2/" },
   };
-  int i;
+  size_t i;
 
   for (i = 0; i < G_N_ELEMENTS (tests); i++)
     {
@@ -1033,6 +1033,7 @@ test_dconf_paths (void)
     { "/org/gnome/Builder-2/", "/org/gnome/Builder_2/", 1 },
     { "/org/gnome/Builder/", "/org/gnome/Builder", 0 },
     { "/org/gnome/Builder/", "/org/gnome/Buildex/", 0 },
+    { "/org/Builder2/", "/org/Builder/", 0 },
     { "/org/gnome/Rhythmbox3/", "/org/gnome/rhythmbox/", 1 },
     { "/org/gnome/Rhythmbox3/", "/org/gnome/rhythmbox", 0 },
     { "/org/gnome1/Rhythmbox/", "/org/gnome/rhythmbox", 0 },
@@ -1044,7 +1045,7 @@ test_dconf_paths (void)
     { "/org/gnome/Soundjuicer/", "/org/gnome/soundjuicer/", 1 },
     { "/org/gnome/sound-juicer/", "/org/gnome/SoundJuicer/", 1 },
   };
-  int i;
+  size_t i;
 
   for (i = 0; i < G_N_ELEMENTS (tests); i++)
     {
@@ -1125,7 +1126,7 @@ test_envp_cmp (void)
 
   for (i = 0; i < G_N_ELEMENTS (sorted); i++)
     {
-      g_autofree gchar *copy = g_strdup (sorted[i]);
+      g_autofree char *copy = g_strdup (sorted[i]);
 
       g_test_message ("%s == %s", copy, sorted[i]);
       g_assert_cmpint (flatpak_envp_cmp (&copy, &sorted[i]), ==, 0);

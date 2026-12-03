@@ -123,7 +123,7 @@ FlatpakImageSource *
 flatpak_image_collection_lookup_ref (FlatpakImageCollection *self,
                                      const char             *ref)
 {
-  for (guint i = 0; i < self->sources->len; i++)
+  for (size_t i = 0; i < self->sources->len; i++)
     {
       FlatpakImageSource *source = g_ptr_array_index (self->sources, i);
       if (strcmp (flatpak_image_source_get_ref (source), ref) == 0)
@@ -137,7 +137,7 @@ FlatpakImageSource *
 flatpak_image_collection_lookup_digest (FlatpakImageCollection *self,
                                         const char             *digest)
 {
-  for (guint i = 0; i < self->sources->len; i++)
+  for (size_t i = 0; i < self->sources->len; i++)
     {
       FlatpakImageSource *source = g_ptr_array_index (self->sources, i);
       if (strcmp (flatpak_image_source_get_digest (source), digest) == 0)

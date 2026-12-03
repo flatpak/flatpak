@@ -507,7 +507,7 @@ normalize_port (const char *scheme,
                 int         port)
 {
   const char *default_schemes[3] = { NULL };
-  int i;
+  size_t i;
 
   switch (port)
     {
@@ -1548,13 +1548,13 @@ parse_day (int *day, const char **date_string)
 static inline gboolean
 parse_month (int *month, const char **date_string)
 {
-  int i;
+  size_t i;
 
   for (i = 0; i < G_N_ELEMENTS (months); i++)
     {
       if (!g_ascii_strncasecmp (*date_string, months[i], 3))
         {
-          *month = i + 1;
+          *month = (int) i + 1;
           *date_string += 3;
           while (**date_string == ' ' || **date_string == '-')
             (*date_string)++;

@@ -20,6 +20,7 @@
 
 #include "config.h"
 
+#include <stdint.h>
 #include <locale.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -85,9 +86,9 @@ _ostree_get_relative_static_delta_path (const char *from,
                                         const char *to,
                                         const char *target)
 {
-  guint8 csum_to[OSTREE_SHA256_DIGEST_LEN];
+  uint8_t csum_to[OSTREE_SHA256_DIGEST_LEN];
   char to_b64[44];
-  guint8 csum_to_copy[OSTREE_SHA256_DIGEST_LEN];
+  uint8_t csum_to_copy[OSTREE_SHA256_DIGEST_LEN];
   GString *ret = g_string_new ("deltas/");
 
   ostree_checksum_inplace_to_bytes (to, csum_to);
@@ -98,7 +99,7 @@ _ostree_get_relative_static_delta_path (const char *from,
 
   if (from != NULL)
     {
-      guint8 csum_from[OSTREE_SHA256_DIGEST_LEN];
+      uint8_t csum_from[OSTREE_SHA256_DIGEST_LEN];
       char from_b64[44];
 
       ostree_checksum_inplace_to_bytes (from, csum_from);
@@ -164,7 +165,7 @@ rewrite_delta (OstreeRepo *src_repo,
   g_autoptr(GVariant) src_recurse = NULL;
   g_autoptr(GVariant) src_parts = NULL;
   g_auto(GVariantDict) dst_metadata_dict = FLATPAK_VARIANT_DICT_INITIALIZER;
-  int i;
+  size_t i;
 
   src_delta_file = g_file_resolve_relative_path (ostree_repo_get_path (src_repo), src_superblock_path);
   mfile = g_mapped_file_new (flatpak_file_get_path_cached (src_delta_file), FALSE, NULL);
@@ -207,8 +208,8 @@ rewrite_delta (OstreeRepo *src_repo,
 
   for (i = 0; i < g_variant_n_children (src_parts); i++)
     {
-      g_autofree char *src_part_path = g_strdup_printf ("%s/%d", src_delta_dir, i);
-      g_autofree char *dst_part_path = g_strdup_printf ("%s/%d", dst_delta_dir, i);
+      g_autofree char *src_part_path = g_strdup_printf ("%s/%zu", src_delta_dir, i);
+      g_autofree char *dst_part_path = g_strdup_printf ("%s/%zu", dst_delta_dir, i);
 
       if (!glnx_file_copy_at (ostree_repo_get_dfd (src_repo),
                               src_part_path,
@@ -236,7 +237,7 @@ get_subsets (char **subsets, GVariant **out)
   if (subsets == NULL)
     return FALSE;
 
-  for (int i = 0; subsets[i] != NULL; i++)
+  for (size_t i = 0; subsets[i] != NULL; i++)
     {
       const char *subset = subsets[i];
       if (*subset != 0)
@@ -265,14 +266,14 @@ flatpak_builtin_build_commit_from (int argc, char **argv, GCancellable *cancella
   g_autofree char *src_repo_uri = NULL;
   const char *dst_repo_arg;
   const char **dst_refs;
-  int n_dst_refs = 0;
+  size_t n_dst_refs = 0;
   g_autoptr(FlatpakRepoTransaction) transaction = NULL;
   g_autoptr(GPtrArray) src_refs = NULL;
   g_autoptr(GPtrArray) resolved_src_refs = NULL;
   OstreeRepoCommitState src_commit_state;
   struct timespec ts;
-  guint64 timestamp;
-  int i;
+  uint64_t timestamp;
+  size_t i;
   const char *src_collection_id;
 
   context = g_option_context_new (_("DST-REPO [DST-REF…] - Make a new commit from existing commits"));
@@ -473,7 +474,7 @@ flatpak_builtin_build_commit_from (int argc, char **argv, GCancellable *cancella
       const char *body;
       g_autofree char *commit_checksum = NULL;
       GVariantBuilder metadata_builder;
-      gint j;
+      size_t j;
       const char *dst_collection_id = NULL;
       const char *main_collection_id = NULL;
       g_autoptr(GPtrArray) collection_ids = NULL;

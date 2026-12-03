@@ -191,7 +191,7 @@ confirm_runtime_removal (gboolean           yes_opt,
     return TRUE;
 
   /* Exclude any apps that will be removed by the current transaction */
-  for (guint i = 0; i < udir->refs->len; i++)
+  for (size_t i = 0; i < udir->refs->len; i++)
     {
       FlatpakDecomposed *uninstall_ref = g_ptr_array_index (udir->refs, i);
       guint j;
@@ -218,7 +218,7 @@ confirm_runtime_removal (gboolean           yes_opt,
              on, ref_name, off, on, ref_branch, off);
 
   g_print ("   ");
-  for (guint i = 0; i < apps->len; i++)
+  for (size_t i = 0; i < apps->len; i++)
     {
       FlatpakDecomposed *app_ref = g_ptr_array_index (apps, i);
       g_autofree char *id = flatpak_decomposed_dup_id (app_ref);
@@ -241,7 +241,7 @@ flatpak_builtin_uninstall (int argc, char **argv, GCancellable *cancellable, GEr
   g_autoptr(GOptionContext) context = NULL;
   g_autoptr(GPtrArray) dirs = NULL;
   char **prefs = NULL;
-  int i, j, k, n_prefs;
+  size_t i, j, k, n_prefs;
   const char *default_branch = NULL;
   FlatpakKinds kinds;
   g_autoptr(GHashTable) uninstall_dirs = NULL;
@@ -417,7 +417,7 @@ flatpak_builtin_uninstall (int argc, char **argv, GCancellable *cancellable, GEr
               else if (refs->len == 0)
                 continue;
 
-              for (int m = 0; m < refs->len; m++)
+              for (size_t m = 0; m < refs->len; m++)
                 {
                   FlatpakDecomposed *ref = g_ptr_array_index (refs, m);
                   RefDirPair *pair;
@@ -604,7 +604,7 @@ flatpak_complete_uninstall (FlatpakCompletion *completion)
 {
   g_autoptr(GOptionContext) context = NULL;
   g_autoptr(GPtrArray) dirs = NULL;
-  int i;
+  size_t i;
   FlatpakKinds kinds;
 
   context = g_option_context_new ("");

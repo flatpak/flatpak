@@ -122,11 +122,11 @@ assert_next_is_symlink (FlatpakBwrap *bwrap,
                       const char *path)
 {
   const char *got_target;
-  g_autofree gchar *dir = NULL;
-  g_autofree gchar *resolved = NULL;
-  g_autofree gchar *canon = NULL;
-  g_autofree gchar *resolved_target = NULL;
-  g_autofree gchar *expected = NULL;
+  g_autofree char *dir = NULL;
+  g_autofree char *resolved = NULL;
+  g_autofree char *canon = NULL;
+  g_autofree char *resolved_target = NULL;
+  g_autofree char *expected = NULL;
 
   g_assert_cmpuint (i, <, bwrap->argv->len);
   g_assert_cmpstr (bwrap->argv->pdata[i++], ==, "--symlink");
@@ -158,7 +158,7 @@ assert_next_is_symlink (FlatpakBwrap *bwrap,
 static void
 print_bwrap (FlatpakBwrap *bwrap)
 {
-  guint i;
+  size_t i;
 
   for (i = 0; i < bwrap->argv->len && bwrap->argv->pdata[i] != NULL; i++)
     g_test_message ("%s", (const char *) bwrap->argv->pdata[i]);
@@ -211,7 +211,7 @@ test_full_context (void)
   g_autoptr(FlatpakExports) exports = NULL;
   g_autoptr(GError) error = NULL;
   g_autoptr(GKeyFile) keyfile = g_key_file_new ();
-  g_autofree gchar *text = NULL;
+  g_autofree char *text = NULL;
   g_autofree char *xdg_dirs_conf = NULL;
   g_auto(GStrv) strv = NULL;
   gsize i, n;
@@ -688,36 +688,36 @@ test_full (void)
   g_autoptr(GError) error = NULL;
   g_autoptr(FlatpakBwrap) bwrap = flatpak_bwrap_new (NULL);
   g_autoptr(FlatpakExports) exports = flatpak_exports_new ();
-  g_autofree gchar *subdir = g_build_filename (isolated_test_dir, "test_full", NULL);
-  g_autofree gchar *expose_rw = g_build_filename (subdir, "expose-rw", NULL);
-  g_autofree gchar *in_expose_rw = g_build_filename (subdir, "expose-rw",
+  g_autofree char *subdir = g_build_filename (isolated_test_dir, "test_full", NULL);
+  g_autofree char *expose_rw = g_build_filename (subdir, "expose-rw", NULL);
+  g_autofree char *in_expose_rw = g_build_filename (subdir, "expose-rw",
                                                      "file", NULL);
-  g_autofree gchar *dangling_link_in_expose_rw = g_build_filename (subdir,
+  g_autofree char *dangling_link_in_expose_rw = g_build_filename (subdir,
                                                                    "expose-rw",
                                                                    "dangling",
                                                                    NULL);
-  g_autofree gchar *expose_ro = g_build_filename (subdir, "expose-ro", NULL);
-  g_autofree gchar *in_expose_ro = g_build_filename (subdir, "expose-ro",
+  g_autofree char *expose_ro = g_build_filename (subdir, "expose-ro", NULL);
+  g_autofree char *in_expose_ro = g_build_filename (subdir, "expose-ro",
                                                      "file", NULL);
-  g_autofree gchar *hide = g_build_filename (subdir, "hide", NULL);
-  g_autofree gchar *dont_hide = g_build_filename (subdir, "dont-hide", NULL);
-  g_autofree gchar *hide_below_expose = g_build_filename (subdir,
+  g_autofree char *hide = g_build_filename (subdir, "hide", NULL);
+  g_autofree char *dont_hide = g_build_filename (subdir, "dont-hide", NULL);
+  g_autofree char *hide_below_expose = g_build_filename (subdir,
                                                           "expose-ro",
                                                           "hide-me",
                                                           NULL);
-  g_autofree gchar *enoent = g_build_filename (subdir, "ENOENT", NULL);
-  g_autofree gchar *one = g_build_filename (subdir, "1", NULL);
-  g_autofree gchar *rel_link = g_build_filename (subdir, "1", "rel-link", NULL);
-  g_autofree gchar *abs_link = g_build_filename (subdir, "1", "abs-link", NULL);
-  g_autofree gchar *in_abs_link = g_build_filename (subdir, "1", "abs-link",
+  g_autofree char *enoent = g_build_filename (subdir, "ENOENT", NULL);
+  g_autofree char *one = g_build_filename (subdir, "1", NULL);
+  g_autofree char *rel_link = g_build_filename (subdir, "1", "rel-link", NULL);
+  g_autofree char *abs_link = g_build_filename (subdir, "1", "abs-link", NULL);
+  g_autofree char *in_abs_link = g_build_filename (subdir, "1", "abs-link",
                                                     "file", NULL);
-  g_autofree gchar *dangling = g_build_filename (subdir, "1", "dangling", NULL);
-  g_autofree gchar *in_dangling = g_build_filename (subdir, "1", "dangling",
+  g_autofree char *dangling = g_build_filename (subdir, "1", "dangling", NULL);
+  g_autofree char *in_dangling = g_build_filename (subdir, "1", "dangling",
                                                     "file", NULL);
-  g_autofree gchar *abs_target = g_build_filename (subdir, "2", "abs-target", NULL);
-  g_autofree gchar *target = g_build_filename (subdir, "2", "target", NULL);
-  g_autofree gchar *create_dir = g_build_filename (subdir, "create-dir", NULL);
-  g_autofree gchar *create_dir2 = g_build_filename (subdir, "create-dir2", NULL);
+  g_autofree char *abs_target = g_build_filename (subdir, "2", "abs-target", NULL);
+  g_autofree char *target = g_build_filename (subdir, "2", "target", NULL);
+  g_autofree char *create_dir = g_build_filename (subdir, "create-dir", NULL);
+  g_autofree char *create_dir2 = g_build_filename (subdir, "create-dir2", NULL);
   gsize i;
   gboolean ok;
 
@@ -933,7 +933,7 @@ create_fake_files (const FakeFile *files)
   for (i = 0; files[i].name != NULL; i++)
     {
       g_autoptr(GError) error = NULL;
-      g_autofree gchar *path = g_build_filename (isolated_test_dir, "host",
+      g_autofree char *path = g_build_filename (isolated_test_dir, "host",
                                                  files[i].name, NULL);
 
       g_assert (files[i].name[0] != '/');
@@ -974,7 +974,7 @@ test_host_exports_setup (const FakeFile *files,
 {
   g_autoptr(FlatpakExports) exports = flatpak_exports_new ();
   g_autoptr(GError) error = NULL;
-  g_autofree gchar *host = g_build_filename (isolated_test_dir, "host", NULL);
+  g_autofree char *host = g_build_filename (isolated_test_dir, "host", NULL);
   glnx_autofd int fd = -1;
 
   glnx_shutil_rm_rf_at (-1, host, NULL, &error);
@@ -1004,7 +1004,7 @@ static void
 test_host_exports_finish (FlatpakExports *exports,
                           FlatpakBwrap *bwrap)
 {
-  g_autofree gchar *host = g_build_filename (isolated_test_dir, "host", NULL);
+  g_autofree char *host = g_build_filename (isolated_test_dir, "host", NULL);
   g_autoptr(GError) error = NULL;
 
   flatpak_bwrap_add_arg (bwrap, "bwrap");
