@@ -59,7 +59,7 @@ void                flatpak_table_printer_set_key (FlatpakTablePrinter *printer,
 void                flatpak_table_printer_finish_row (FlatpakTablePrinter *printer);
 void                flatpak_table_printer_sort (FlatpakTablePrinter *printer,
                                                 GCompareFunc         cmp);
-int                 flatpak_table_printer_lookup_row (FlatpakTablePrinter *printer, const char *key);
+gboolean            flatpak_table_printer_lookup_row (FlatpakTablePrinter *printer, const char *key, size_t *row_out);
 void                flatpak_table_printer_print (FlatpakTablePrinter *printer);
 void                flatpak_table_printer_print_json (FlatpakTablePrinter *printer);
 void                flatpak_table_printer_print_full (FlatpakTablePrinter *printer,
@@ -73,25 +73,25 @@ void                flatpak_table_printer_print_full_to_string (FlatpakTablePrin
                                                                 int                 *table_height,
                                                                 int                 *table_width,
                                                                 GString             *out);
-int                 flatpak_table_printer_get_current_row (FlatpakTablePrinter *printer);
+size_t              flatpak_table_printer_get_current_row (FlatpakTablePrinter *printer);
 void                flatpak_table_printer_set_cell (FlatpakTablePrinter *printer,
-                                                    int                  row,
+                                                    size_t               row,
                                                     int                  col,
                                                     const char          *cell);
 void                flatpak_table_printer_append_cell (FlatpakTablePrinter *printer,
-                                                       int                  row,
+                                                       size_t               row,
                                                        int                  col,
                                                        const char          *cell);
 void                flatpak_table_printer_append_cell_with_comma (FlatpakTablePrinter *printer,
-                                                                  int                  row,
+                                                                  size_t               row,
                                                                   int                  col,
                                                                   const char          *cell);
 void                flatpak_table_printer_append_cell_with_comma_unique (FlatpakTablePrinter *printer,
-                                                                         int                  row,
+                                                                         size_t               row,
                                                                          int                  col,
                                                                          const char          *cell);
 void                flatpak_table_printer_set_decimal_cell (FlatpakTablePrinter *printer,
-                                                            int                  row,
+                                                            size_t               row,
                                                             int                  col,
                                                             const char          *cell);
 void               flatpak_table_printer_set_column_expand (FlatpakTablePrinter *printer,
