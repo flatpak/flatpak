@@ -1066,9 +1066,9 @@ format_duration (uint64_t duration)
 }
 
 int
-progress_bar_length (int table_width, int label_width, int speed_width)
+progress_bar_length (int columns, int table_width, int label_width, int speed_width)
 {
-  int64_t available = (int64_t) table_width - label_width - speed_width - 6;
+  int64_t available = (int64_t) MIN (columns, table_width) - label_width - speed_width - 6;
   return CLAMP (available, 0, 20);
 }
 

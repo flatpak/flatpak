@@ -329,7 +329,7 @@ progress_changed_cb (FlatpakTransactionProgress *progress,
 
   spin_op_progress (cli, op);
 
-  bar_length = progress_bar_length (cli->table_width, cell_width (cli->progress_msg), cli->speed_len);
+  bar_length = progress_bar_length (cli->cols, cli->table_width, cell_width (cli->progress_msg), cli->speed_len);
 
   n_full = (bar_length * percent) / 100;
   partial = (((bar_length * percent) % 100) * G_N_ELEMENTS (partial_blocks)) / 100;
