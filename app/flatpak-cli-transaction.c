@@ -56,7 +56,7 @@ struct _FlatpakCliTransaction
 
   size_t               n_ops;
   size_t               op;
-  int                  op_progress;
+  size_t               op_progress;
 
   gboolean             installing;
   gboolean             updating;
