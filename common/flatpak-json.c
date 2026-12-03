@@ -51,7 +51,11 @@ flatpak_json_init (FlatpakJson *self)
 static GPtrArray *
 new_array_with_terminator_space (size_t length, const char *name, GError **error)
 {
-  if (length >= G_MAXUINT)
+  /* Older GLib rounds the slot count up to a power of two in a guint
+   * before multiplying by the pointer size. Leave one slot for NULL. */
+  const size_t max_slots = MIN ((size_t) G_MAXINT32 + 1,
+                                (G_MAXSIZE / 2 + 1) / sizeof (gpointer));
+  if (length >= max_slots)
     {
       g_set_error (error, G_IO_ERROR, G_IO_ERROR_FAILED,
                    "Too many elements for property %s", name);
