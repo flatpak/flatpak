@@ -788,6 +788,7 @@ static char *
 flatpak_repo_save_digested_summary (OstreeRepo   *repo,
                                     const char   *name,
                                     GVariant     *summary,
+                                    GHashTable   *verified_digests,
                                     GCancellable *cancellable,
                                     GError      **error)
 {
@@ -811,9 +812,7 @@ flatpak_repo_save_digested_summary (OstreeRepo   *repo,
 
   path = g_build_filename ("summaries", filename, NULL);
 
-  /* Older publishers passed the whole input to zlib in one write.
-   * A nonempty gzip file can be incomplete above zlib's per-call limit. */
-  if (g_bytes_get_size (data) <= G_MAXUINT32 &&
+  if (g_hash_table_contains (verified_digests, digest) &&
       fstatat (repo_dfd, path, &stbuf, 0) == 0 &&
       stbuf.st_size != 0)
     {
@@ -833,6 +832,7 @@ flatpak_repo_save_digested_summary (OstreeRepo   *repo,
     return NULL;
 
   g_info ("Wrote digested summary at %s for %s", path, name);
+  g_hash_table_add (verified_digests, g_strdup (digest));
   return g_steal_pointer (&digest);
 }
 
@@ -910,7 +910,8 @@ commit_data_cache_new (void)
 
 static GHashTable *
 populate_commit_data_cache (OstreeRepo *repo,
-                            GVariant *index_v)
+                            GVariant *index_v,
+                            GHashTable *verified_digests)
 {
 
   VarSummaryIndexRef index = var_summary_index_from_gvariant (index_v);
@@ -963,6 +964,7 @@ populate_commit_data_cache (OstreeRepo *repo,
           g_info ("Failed to load digested summary %s, not using cache", digest);
           return NULL;
         }
+      g_hash_table_add (verified_digests, g_strdup (digest));
 
       /* Note that all summaries referred to by the index is in new format */
       summary = var_summary_from_gvariant (summary_v);
@@ -2358,6 +2360,7 @@ flatpak_repo_update (OstreeRepo   *repo,
                      GError      **error)
 {
   g_autoptr(GHashTable) commit_data_cache = NULL;
+  g_autoptr(GHashTable) verified_digests = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
   g_autoptr(GVariant) compat_summary = NULL;
   g_autoptr(GVariant) summary_index = NULL;
   g_autoptr(GVariant) old_index = NULL;
@@ -2385,7 +2388,7 @@ flatpak_repo_update (OstreeRepo   *repo,
 
   old_index = flatpak_repo_load_summary_index (repo, NULL);
   if (old_index)
-    commit_data_cache = populate_commit_data_cache (repo, old_index);
+    commit_data_cache = populate_commit_data_cache (repo, old_index, verified_digests);
 
   if (commit_data_cache == NULL) /* No index or failed to load it */
     commit_data_cache = commit_data_cache_new ();
@@ -2463,7 +2466,8 @@ flatpak_repo_update (OstreeRepo   *repo,
               if (arch_summary == NULL)
                 return FALSE;
 
-              digest = flatpak_repo_save_digested_summary (repo, name, arch_summary, cancellable, error);
+              digest = flatpak_repo_save_digested_summary (repo, name, arch_summary, verified_digests,
+                                                          cancellable, error);
               if (digest == NULL)
                 return FALSE;
 
