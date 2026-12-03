@@ -107,12 +107,30 @@ flatpak_fail_error (GError **error, FlatpakError code, const char *fmt, ...)
 static GBytes *
 convert_bytes (GBytes *bytes, GConverter *converter, GError **error)
 {
-  g_autoptr(GInputStream) in = g_memory_input_stream_new_from_bytes (bytes);
   g_autoptr(GOutputStream) mem = g_memory_output_stream_new_resizable ();
   g_autoptr(GOutputStream) out = g_converter_output_stream_new (mem, converter);
+  size_t remaining;
+  const unsigned char *data = g_bytes_get_data (bytes, &remaining);
 
   /* Stream in chunks: zlib's per-call byte counts are unsigned ints. */
-  if (g_output_stream_splice (out, in, G_OUTPUT_STREAM_SPLICE_CLOSE_TARGET, NULL, error) < 0)
+  while (remaining > 0)
+    {
+      size_t chunk = MIN (remaining, 64 * 1024);
+      gssize written = g_output_stream_write (out, data, chunk, NULL, error);
+      if (written < 0)
+        return NULL;
+      if (written == 0)
+        {
+          g_set_error_literal (error, G_IO_ERROR, G_IO_ERROR_INVALID_DATA,
+                               "Gzip converter stopped before consuming all input");
+          return NULL;
+        }
+
+      data += written;
+      remaining -= written;
+    }
+
+  if (!g_output_stream_close (out, NULL, error))
     return NULL;
 
   return g_memory_output_stream_steal_as_bytes (G_MEMORY_OUTPUT_STREAM (mem));
