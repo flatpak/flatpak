@@ -1,5 +1,7 @@
 #include "config.h"
 
+#include <fcntl.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -135,6 +137,45 @@ test_number_prompt (void)
 }
 
 static void
+test_number_prompt_long_line (void)
+{
+  if (g_test_subprocess ())
+    {
+      glnx_autofd int master = posix_openpt (O_RDWR | O_NOCTTY);
+      glnx_autofd int slave = -1;
+      g_autofree char *digits = g_strnfill (511, '9');
+      g_autofree char *input = g_strdup_printf ("%s1\n2\n%s1\n3-4\n\n\n", digits, digits);
+      g_autofree int *choices = NULL;
+
+      g_assert_cmpint (master, >=, 0);
+      g_assert_cmpint (grantpt (master), ==, 0);
+      g_assert_cmpint (unlockpt (master), ==, 0);
+      slave = open (ptsname (master), O_RDWR | O_NOCTTY);
+      g_assert_cmpint (slave, >=, 0);
+      g_assert_cmpint (dup2 (slave, STDIN_FILENO), ==, STDIN_FILENO);
+      g_assert_cmpint (dup2 (slave, STDOUT_FILENO), ==, STDOUT_FILENO);
+      g_assert_cmpint (write (master, input, strlen (input)), ==, strlen (input));
+
+      g_assert_cmpint (flatpak_number_prompt (FALSE, 1, 4, "Single"), ==, 2);
+      choices = flatpak_numbers_prompt (FALSE, 1, 4, "Multiple");
+      g_assert_nonnull (choices);
+      g_assert_cmpint (choices[0], ==, 3);
+      g_assert_cmpint (choices[1], ==, 4);
+      g_assert_cmpint (choices[2], ==, 0);
+
+      g_assert_cmpint (flatpak_number_prompt (TRUE, 0, 1, "Single"), ==, 1);
+      g_clear_pointer (&choices, g_free);
+      choices = flatpak_numbers_prompt (TRUE, 0, 1, "Multiple");
+      g_assert_nonnull (choices);
+      g_assert_cmpint (choices[0], ==, 0);
+      return;
+    }
+
+  g_test_trap_subprocess (NULL, 5 * G_USEC_PER_SEC, 0);
+  g_test_trap_assert_passed ();
+}
+
+static void
 assert_numbers (int *num, ...)
 {
   va_list args;
@@ -153,6 +194,23 @@ assert_numbers (int *num, ...)
   n = va_arg (args, int);
   g_assert_true (n == 0);
   va_end (args);
+}
+
+static void
+test_choice_count (void)
+{
+  int count;
+  g_autoptr(GError) error = NULL;
+
+  g_assert_true (flatpak_get_choice_count (G_MAXINT, FALSE, &count, &error));
+  g_assert_cmpint (count, ==, G_MAXINT);
+  g_assert_true (flatpak_get_choice_count (G_MAXINT - 1, TRUE, &count, &error));
+  g_assert_cmpint (count, ==, G_MAXINT);
+  g_assert_false (flatpak_get_choice_count (G_MAXINT, TRUE, &count, &error));
+  g_assert_nonnull (error);
+  g_clear_error (&error);
+  g_assert_false (flatpak_get_choice_count ((size_t) G_MAXINT + 1, FALSE, &count, &error));
+  g_assert_nonnull (error);
 }
 
 static void
@@ -192,6 +250,19 @@ test_parse_numbers (void)
 
   numbers = flatpak_parse_numbers ("-1", 1, 4);
   g_assert_null (numbers);
+
+  numbers = flatpak_parse_numbers ("4294967297", 1, 4);
+  g_assert_null (numbers);
+
+  numbers = flatpak_parse_numbers ("4294967297-2", 1, 4);
+  g_assert_null (numbers);
+
+  numbers = flatpak_parse_numbers ("1-4294967298", 1, 4);
+  g_assert_null (numbers);
+
+  g_autofree char *last_choice = g_strdup_printf ("%d-%d", G_MAXINT, G_MAXINT);
+  numbers = flatpak_parse_numbers (last_choice, 1, G_MAXINT);
+  assert_numbers (numbers, G_MAXINT, 0);
 }
 
 static void
@@ -690,11 +761,13 @@ main (int argc, char *argv[])
   g_test_init (&argc, &argv, NULL);
 
   g_test_add_func ("/app/columns", test_columns);
+  g_test_add_func ("/app/choice-count", test_choice_count);
   g_test_add_func ("/app/fancy-output", test_fancy_output);
   g_test_add_func ("/app/format-choices", test_format_choices);
   g_test_add_func ("/app/format-progress-remaining-time", test_format_progress_remaining_time);
   g_test_add_func ("/app/looks-like-branch", test_looks_like_branch);
   g_test_add_func ("/app/number-prompt", test_number_prompt);
+  g_test_add_func ("/app/number-prompt-long-line", test_number_prompt_long_line);
   g_test_add_func ("/app/parse-datetime", test_parse_datetime);
   g_test_add_func ("/app/parse-numbers", test_parse_numbers);
   g_test_add_func ("/app/string-ellipsize", test_string_ellipsize);

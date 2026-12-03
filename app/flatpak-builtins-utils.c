@@ -298,6 +298,32 @@ flatpak_load_gpg_keys (char        **gpg_import,
 }
 
 gboolean
+flatpak_get_choice_count (size_t   count,
+                          gboolean include_all,
+                          int     *out_count,
+                          GError **error)
+{
+  int extra = include_all ? 1 : 0;
+  if (count > (size_t) (G_MAXINT - extra))
+    return flatpak_fail (error, _("Too many choices to display"));
+
+  *out_count = (int) count + extra;
+  return TRUE;
+}
+
+static char **
+allocate_choice_names (size_t   count,
+                       gboolean include_all,
+                       int     *out_count,
+                       GError **error)
+{
+  if (!flatpak_get_choice_count (count, include_all, out_count, error))
+    return NULL;
+
+  return g_new0 (char *, (size_t) *out_count + 1);
+}
+
+gboolean
 flatpak_resolve_duplicate_remotes (GPtrArray    *dirs,
                                    const char   *remote_name,
                                    gboolean      opt_noninteractive,
@@ -307,14 +333,14 @@ flatpak_resolve_duplicate_remotes (GPtrArray    *dirs,
 {
   g_autoptr(GPtrArray) dirs_with_remote = NULL;
   int chosen = 0;
-  int i;
+  size_t i;
 
   dirs_with_remote = g_ptr_array_new ();
   for (i = 0; i < dirs->len; i++)
     {
       FlatpakDir *dir = g_ptr_array_index (dirs, i);
       g_auto(GStrv) remotes = NULL;
-      int j = 0;
+      size_t j = 0;
 
       remotes = flatpak_dir_list_remotes (dir, cancellable, error);
       if (remotes == NULL)
@@ -336,7 +362,11 @@ flatpak_resolve_duplicate_remotes (GPtrArray    *dirs,
       if (opt_noninteractive)
         return flatpak_fail (error, _("Remote ‘%s’ found in multiple installations, unable to proceed in non-interactive mode"), remote_name);
 
-      g_auto(GStrv) names = g_new0 (char *, dirs_with_remote->len + 1);
+      int n_choices;
+      g_auto(GStrv) names = allocate_choice_names (dirs_with_remote->len, FALSE, &n_choices, error);
+      if (names == NULL)
+        return FALSE;
+
       for (i = 0; i < dirs_with_remote->len; i++)
         {
           FlatpakDir *dir = g_ptr_array_index (dirs_with_remote, i);
@@ -344,7 +374,7 @@ flatpak_resolve_duplicate_remotes (GPtrArray    *dirs,
         }
       flatpak_format_choices ((const char **) names,
                               _("Remote ‘%s’ found in multiple installations:"), remote_name);
-      chosen = flatpak_number_prompt (TRUE, 0, dirs_with_remote->len, _("Which do you want to use (0 to abort)?"));
+      chosen = flatpak_number_prompt (TRUE, 0, n_choices, _("Which do you want to use (0 to abort)?"));
       if (chosen == 0)
         return flatpak_fail (error, _("No remote chosen to resolve ‘%s’ which exists in multiple installations"), remote_name);
     }
@@ -472,12 +502,16 @@ flatpak_resolve_matching_refs (const char *remote_name,
         {
           g_auto(GStrv) refs_str = NULL;
 
+          int n_choices;
+          if (!flatpak_get_choice_count (refs->len, FALSE, &n_choices, error))
+            return FALSE;
+
           g_ptr_array_sort (refs, compare_install_choices);
           refs_str = decomposed_refs_to_strv (refs);
           flatpak_format_choices ((const char **) refs_str,
                                   _("Similar refs found for ‘%s’ in remote ‘%s’ (%s):"),
                                   opt_search_ref, remote_name, dir_name);
-          chosen = flatpak_number_prompt (TRUE, 0, refs->len, _("Which do you want to use (0 to abort)?"));
+          chosen = flatpak_number_prompt (TRUE, 0, n_choices, _("Which do you want to use (0 to abort)?"));
           if (chosen == 0)
             return flatpak_fail (error, _("No ref chosen to resolve matches for ‘%s’"), opt_search_ref);
         }
@@ -561,8 +595,11 @@ flatpak_resolve_matching_installed_refs (gboolean    assume_yes,
         }
       else
         {
-          int len = ref_dir_pairs->len + (only_one ? 0 : 1);
-          g_auto(GStrv) names = g_new0 (char *, len + 1);
+          int n_choices;
+          g_auto(GStrv) names = allocate_choice_names (ref_dir_pairs->len, !only_one, &n_choices, error);
+          if (names == NULL)
+            return FALSE;
+
           for (i = 0; i < ref_dir_pairs->len; i++)
             {
               RefDirPair *pair = g_ptr_array_index (ref_dir_pairs, i);
@@ -573,9 +610,9 @@ flatpak_resolve_matching_installed_refs (gboolean    assume_yes,
           flatpak_format_choices ((const char **) names, _("Similar installed refs found for ‘%s’:"), opt_search_ref);
 
           if (only_one)
-            chosen = flatpak_number_prompt (TRUE, 0, len, _("Which do you want to use (0 to abort)?"));
+            chosen = flatpak_number_prompt (TRUE, 0, n_choices, _("Which do you want to use (0 to abort)?"));
           else
-            choices = flatpak_numbers_prompt (TRUE, 0, len, _("Which do you want to use (0 to abort)?"));
+            choices = flatpak_numbers_prompt (TRUE, 0, n_choices, _("Which do you want to use (0 to abort)?"));
 
           if ((only_one && chosen == 0) || (!only_one && choices[0] == 0))
             return flatpak_fail (error, _("No ref chosen to resolve matches for ‘%s’"), opt_search_ref);
@@ -626,14 +663,18 @@ flatpak_resolve_matching_remotes (GPtrArray      *remote_dir_pairs,
     }
   else
     {
-      g_auto(GStrv) names = g_new0 (char *, remote_dir_pairs->len + 1);
+      int n_choices;
+      g_auto(GStrv) names = allocate_choice_names (remote_dir_pairs->len, FALSE, &n_choices, error);
+      if (names == NULL)
+        return FALSE;
+
       for (guint i = 0; i < remote_dir_pairs->len; i++)
         {
           RemoteDirPair *pair = g_ptr_array_index (remote_dir_pairs, i);
           names[i] = g_strdup_printf ("‘%s’ (%s)", pair->remote_name, flatpak_dir_get_name_cached (pair->dir));
         }
       flatpak_format_choices ((const char **) names, _("Remotes found with refs similar to ‘%s’:"), opt_search_ref);
-      chosen = flatpak_number_prompt (TRUE, 0, remote_dir_pairs->len, _("Which do you want to use (0 to abort)?"));
+      chosen = flatpak_number_prompt (TRUE, 0, n_choices, _("Which do you want to use (0 to abort)?"));
       if (chosen == 0)
         return flatpak_fail (error, _("No remote chosen to resolve matches for ‘%s’"), opt_search_ref);
     }

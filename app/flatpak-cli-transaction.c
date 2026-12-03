@@ -84,7 +84,7 @@ choose_remote_for_ref (FlatpakTransaction *transaction,
                        const char * const *remotes)
 {
   FlatpakCliTransaction *self = FLATPAK_CLI_TRANSACTION (transaction);
-  int n_remotes = g_strv_length ((char **) remotes);
+  size_t n_remotes = g_strv_length ((char **) remotes);
   int chosen = -1;
   const char *pref;
 
@@ -107,10 +107,19 @@ choose_remote_for_ref (FlatpakTransaction *transaction,
     }
   else
     {
+      g_autoptr(GError) error = NULL;
+      int n_choices;
+
+      if (!flatpak_get_choice_count (n_remotes, FALSE, &n_choices, &error))
+        {
+          g_printerr ("%s\n", error->message);
+          return -1;
+        }
+
       flatpak_format_choices ((const char **) remotes,
                               _("Required runtime for %s (%s) found in remotes:"),
                               pref, runtime_ref);
-      chosen = flatpak_number_prompt (TRUE, 0, n_remotes, _("Which do you want to install (0 to abort)?"));
+      chosen = flatpak_number_prompt (TRUE, 0, n_choices, _("Which do you want to install (0 to abort)?"));
       chosen -= 1; /* convert from base-1 to base-0 (and -1 to abort) */
     }
 
