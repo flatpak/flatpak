@@ -23,7 +23,7 @@ typedef struct FlatpakXml FlatpakXml;
 
 struct FlatpakXml
 {
-  gchar      *element_name; /* NULL == text */
+  char       *element_name;
   char      **attribute_names;
   char      **attribute_values;
   char       *text;
@@ -42,9 +42,10 @@ FlatpakXml *flatpak_xml_parse (GInputStream * in,
                                GError      **error);
 FlatpakXml *flatpak_xml_unlink (FlatpakXml *node,
                                 FlatpakXml *prev_sibling);
-FlatpakXml *flatpak_xml_find (FlatpakXml  *node,
-                              const char  *type,
-                              FlatpakXml **prev_child_out);
+FlatpakXml *flatpak_xml_find_element (FlatpakXml  *node,
+                                      const char  *element_name,
+                                      FlatpakXml **prev_child_out);
+const char *flatpak_xml_find_text (const FlatpakXml *node);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC (FlatpakXml, flatpak_xml_free);
 

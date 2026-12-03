@@ -12,6 +12,7 @@
 #include "flatpak-progress-private.h"
 #include "flatpak-run-private.h"
 #include "flatpak-run-x11-private.h"
+#include "flatpak-xml-utils-private.h"
 
 static void
 test_has_path_prefix (void)
@@ -1000,6 +1001,32 @@ test_filter (void)
 }
 
 static void
+test_appstream_filter_bundle_text (void)
+{
+  const char xml[] = "<components><component><bundle/></component></components>";
+  g_autoptr(GRegex) allow = g_regex_new ("^app/org\\.test\\.Hello/x86_64/stable$", 0, 0, NULL);
+  g_autoptr(GRegex) deny = g_regex_new (".*", 0, 0, NULL);
+  g_autoptr(GInputStream) stream = g_memory_input_stream_new_from_data (xml, -1, NULL);
+  g_autoptr(GError) error = NULL;
+  g_autoptr(FlatpakXml) root = flatpak_xml_parse (stream, FALSE, NULL, &error);
+  FlatpakXml *components, *component, *bundle;
+  FlatpakXml *element = g_new0 (FlatpakXml, 1);
+  FlatpakXml *text = g_new0 (FlatpakXml, 1);
+
+  g_assert_no_error (error);
+  components = flatpak_xml_find_element (root, "components", NULL);
+  component = flatpak_xml_find_element (components, "component", NULL);
+  bundle = flatpak_xml_find_element (component, "bundle", NULL);
+  element->element_name = g_strdup ("extra");
+  text->text = g_strdup ("app/org.test.Hello/x86_64/stable");
+  flatpak_xml_add (bundle, element);
+  flatpak_xml_add (bundle, text);
+
+  flatpak_appstream_xml_filter (root, allow, deny);
+  g_assert_nonnull (flatpak_xml_find_element (components, "component", NULL));
+}
+
+static void
 test_dconf_app_id (void)
 {
   struct {
@@ -1506,6 +1533,7 @@ main (int argc, char *argv[])
   g_test_add_func ("/common/name-matching", test_name_matching);
   g_test_add_func ("/common/filter_parser", test_filter_parser);
   g_test_add_func ("/common/filter", test_filter);
+  g_test_add_func ("/common/appstream_filter_bundle_text", test_appstream_filter_bundle_text);
   g_test_add_func ("/common/dconf-app-id", test_dconf_app_id);
   g_test_add_func ("/common/dconf-paths", test_dconf_paths);
   g_test_add_func ("/common/decompose-ref", test_decompose);
