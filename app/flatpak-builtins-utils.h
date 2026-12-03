@@ -153,7 +153,7 @@ Column *handle_column_args (Column      *all_columns,
                             GError     **error);
 
 char *  format_timestamp (uint64_t timestamp);
-int     progress_bar_length (int columns, int table_width, int label_width, int speed_width);
+int     progress_bar_length (int columns, int table_width, const char *label, const char *percentage, int speed_width);
 char *  format_progress_remaining_time (uint64_t bytes_transferred,
                                         uint64_t bytes_total,
                                         uint64_t bytes_per_second,

@@ -763,11 +763,12 @@ test_parse_datetime (void)
 static void
 test_progress_bar_length (void)
 {
-  g_assert_cmpint (progress_bar_length (80, 12, 8, 4), ==, 0);
-  g_assert_cmpint (progress_bar_length (12, 80, 8, 4), ==, 0);
-  g_assert_cmpint (progress_bar_length (18, 80, 8, 4), ==, 0);
-  g_assert_cmpint (progress_bar_length (19, 80, 8, 4), ==, 1);
-  g_assert_cmpint (progress_bar_length (80, 80, 8, 4), ==, 20);
+  g_assert_cmpint (progress_bar_length (80, 12, "Updating", "100%", 4), ==, 0);
+  g_assert_cmpint (progress_bar_length (12, 80, "Updating", "100%", 4), ==, 0);
+  g_assert_cmpint (progress_bar_length (18, 80, "Updating", "100%", 4), ==, 0);
+  g_assert_cmpint (progress_bar_length (19, 80, "Updating", "100%", 4), ==, 1);
+  g_assert_cmpint (progress_bar_length (19, 80, "Updating", "100 %", 4), ==, 0);
+  g_assert_cmpint (progress_bar_length (80, 80, "Updating", "100%", 4), ==, 20);
 }
 
 static void
