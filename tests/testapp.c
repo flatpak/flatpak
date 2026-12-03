@@ -470,6 +470,12 @@ test_table_skip_wrapped_rows (void)
   g_string_truncate (out, 0);
   flatpak_table_printer_print_full_to_string (printer, (size_t) G_MAXINT + 1, 3, &rows, NULL, out);
   g_assert_cmpstr (out->str, ==, "");
+
+  flatpak_table_printer_add_span (printer, "ab界界");
+  flatpak_table_printer_finish_row (printer);
+  flatpak_table_printer_print_full_to_string (printer, 6, 3, &rows, NULL, out);
+  g_assert_cmpstr (out->str, ==, "界界");
+  g_assert_cmpuint (rows, ==, 8);
 }
 
 static void

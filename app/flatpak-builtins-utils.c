@@ -1328,6 +1328,14 @@ skip_escape_sequence (const char *p)
   return p;
 }
 
+static int
+character_width (gunichar c)
+{
+  if (g_unichar_iswide (c))
+    return 2;
+  return g_unichar_iszerowidth (c) ? 0 : 1;
+}
+
 /* A variant of g_utf8_strlen that skips Escape sequences,
  * and takes character width into account
  */
@@ -1348,10 +1356,7 @@ cell_width (const char *text)
 
       c = g_utf8_get_char (p);
 
-      if (g_unichar_iswide (c))
-        width += 2;
-      else if (!g_unichar_iszerowidth (c))
-        width += 1;
+      width += character_width (c);
 
       p = g_utf8_next_char (p);
     }
@@ -1359,32 +1364,31 @@ cell_width (const char *text)
   return width;
 }
 
-/* Advance text by num cells, skipping Escape sequences,
- * and taking character width into account
- */
+/* Return the start of the next wrapped terminal line. */
 const char *
 cell_advance (const char *text,
-              int         num)
+              int         columns)
 {
   const char *p = text;
-  gunichar c;
-  int width = 0;
+  int remaining = columns;
 
-  while (width < num)
+  while (*p)
     {
+      const char *start = p;
+      int width;
+
       while (*p && *p == '\x1b')
         p = skip_escape_sequence (p);
 
       if (!*p)
         break;
 
-      c = g_utf8_get_char (p);
+      width = character_width (g_utf8_get_char (p));
+      if (width > remaining && remaining != columns)
+        return start;
 
-      if (g_unichar_iswide (c))
-        width += 2;
-      else if (!g_unichar_iszerowidth (c))
-        width += 1;
-
+      /* Even a one-column terminal must consume a wide character. */
+      remaining = MAX (0, remaining - width);
       p = g_utf8_next_char (p);
     }
 

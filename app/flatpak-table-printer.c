@@ -350,44 +350,34 @@ flatpak_table_printer_finish_row (FlatpakTablePrinter *printer)
 static size_t
 print_row (GString *row_s, gboolean bold, size_t *skip, int columns, GString *out)
 {
-  size_t rows;
-  const char *p;
-  int n_chars;
+  size_t rows = 0;
+  const char *line = row_s->str;
+  const char *visible = NULL;
 
   g_strchomp (row_s->str);
-  n_chars = cell_width (row_s->str);
-  if (n_chars > 0)
-    rows = 1 + (n_chars - 1) / columns;
-  else
-    rows = 1;
-
-  if (*skip >= rows)
+  do
     {
-      *skip -= rows;
-      g_string_truncate (row_s, 0);
-      return rows;
+      if (rows == *skip)
+        visible = line;
+      rows++;
+      line = cell_advance (line, MAX (1, columns));
     }
+  while (*line);
 
-  p = row_s->str;
-  while (*skip > 0)
-    {
-      (*skip)--;
-      p = cell_advance (p, columns);
-    }
-
-  if (*p != '\0' || p == row_s->str)
+  *skip -= MIN (*skip, rows);
+  if (visible != NULL)
     {
       if (out != NULL)
         {
           if (bold)
-            g_string_append_printf (out, FLATPAK_ANSI_BOLD_ON "%s" FLATPAK_ANSI_BOLD_OFF, p);
+            g_string_append_printf (out, FLATPAK_ANSI_BOLD_ON "%s" FLATPAK_ANSI_BOLD_OFF, visible);
           else
-            g_string_append (out, p);
+            g_string_append (out, visible);
         }
       else if (bold)
-        g_print (FLATPAK_ANSI_BOLD_ON "%s" FLATPAK_ANSI_BOLD_OFF, p);
+        g_print (FLATPAK_ANSI_BOLD_ON "%s" FLATPAK_ANSI_BOLD_OFF, visible);
       else
-        g_print ("%s", p);
+        g_print ("%s", visible);
     }
   g_string_truncate (row_s, 0);
 
