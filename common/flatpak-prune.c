@@ -596,8 +596,8 @@ typedef struct {
   OstreeRepo *repo;
   FlatpakOstreeObjectNameBag *reachable;
   gboolean dont_prune;
-  guint n_reachable;
-  guint n_unreachable;
+  size_t n_reachable;
+  size_t n_unreachable;
   guint64 freed_bytes;
 } OtPruneData;
 
@@ -739,8 +739,8 @@ gboolean
 flatpak_repo_prune (OstreeRepo    *repo,
                     int            depth,
                     gboolean       dry_run,
-                    int           *out_objects_total,
-                    int           *out_objects_pruned,
+                    size_t        *out_objects_total,
+                    size_t        *out_objects_pruned,
                     guint64       *out_pruned_object_size_total,
                     GCancellable  *cancellable,
                     GError       **error)
@@ -753,12 +753,18 @@ flatpak_repo_prune (OstreeRepo    *repo,
   if (ostree_repo_get_mode (repo) != OSTREE_REPO_MODE_ARCHIVE)
     {
       OstreeRepoPruneFlags flags = OSTREE_REPO_PRUNE_FLAGS_REFS_ONLY;
+      int total, pruned;
+
       if (dry_run)
         flags |= OSTREE_REPO_PRUNE_FLAGS_NO_PRUNE;
 
-      return ostree_repo_prune (repo, flags, depth,
-                                out_objects_total, out_objects_pruned, out_pruned_object_size_total,
-                                cancellable, error);
+      if (!ostree_repo_prune (repo, flags, depth, &total, &pruned, out_pruned_object_size_total,
+                              cancellable, error))
+        return FALSE;
+
+      *out_objects_total = (unsigned int) total;
+      *out_objects_pruned = (unsigned int) pruned;
+      return TRUE;
     }
 
   {
@@ -832,4 +838,3 @@ flatpak_repo_prune (OstreeRepo    *repo,
   *out_pruned_object_size_total = data.freed_bytes;
   return TRUE;
 }
-

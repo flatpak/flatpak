@@ -643,8 +643,8 @@ flatpak_builtin_build_update_repo (int argc, char **argv,
 
   if (opt_prune || opt_prune_dry_run)
     {
-      gint n_objects_total;
-      gint n_objects_pruned;
+      size_t n_objects_total;
+      size_t n_objects_pruned;
       guint64 objsize_total;
       g_autofree char *formatted_freed_size = NULL;
 
@@ -662,11 +662,11 @@ flatpak_builtin_build_update_repo (int argc, char **argv,
         {
           formatted_freed_size = g_format_size_full (objsize_total, 0);
 
-          g_print (_("Total objects: %u\n"), n_objects_total);
+          g_print (_("Total objects: %zu\n"), n_objects_total);
           if (n_objects_pruned == 0)
             g_print (_("No unreachable objects\n"));
           else
-            g_print (_("Deleted %u objects, %s freed\n"),
+            g_print (_("Deleted %zu objects, %s freed\n"),
                     n_objects_pruned, formatted_freed_size);
       }
     }
