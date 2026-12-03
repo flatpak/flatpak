@@ -787,10 +787,10 @@ legacy_summary_index_digest (GVariant *index)
   const unsigned char *data = g_variant_get_data (index);
   size_t size = g_variant_get_size (index);
 
-  /* The single update used by older publishers could carry only once
-   * into the high 32 bits of the byte count. A negative signed length
-   * made GLib stop at the first NUL instead. */
-  if (size > G_MAXSSIZE)
+  /* A 32-bit publisher passed a negative signed length for a 2–4 GiB
+   * index. A 64-bit publisher could carry only once into the high 32
+   * bits of the byte count in its single update. */
+  if (size > G_MAXINT32 && size <= G_MAXUINT32)
     {
       const unsigned char *nul = memchr (data, 0, size);
       if (nul == NULL)
@@ -804,14 +804,28 @@ legacy_summary_index_digest (GVariant *index)
 }
 
 gboolean
-flatpak_repo_recover_index_signature (OstreeRepo *repo, const char *legacy_digest, const char *digest,
-                                      GCancellable *cancellable, GError **error)
+flatpak_repo_recover_index_signature (OstreeRepo *repo, GVariant *index, const char *digest,
+                                      char **out_legacy_digest, GCancellable *cancellable, GError **error)
 {
-  g_autofree char *legacy_path = g_strconcat ("summaries/", legacy_digest, ".idx.sig", NULL);
-  g_autofree char *path = g_strconcat ("summaries/", digest, ".idx.sig", NULL);
+  g_autofree char *legacy_path = NULL;
+  g_autofree char *path = NULL;
   g_autoptr(GError) local_error = NULL;
-  g_autoptr(GBytes) sig = flatpak_load_file_at (ostree_repo_get_dfd (repo), legacy_path, cancellable, &local_error);
+  g_autoptr(GBytes) sig = NULL;
+  struct stat stbuf;
+  int repo_fd = ostree_repo_get_dfd (repo);
 
+  *out_legacy_digest = legacy_summary_index_digest (index);
+  if (*out_legacy_digest == NULL || strcmp (*out_legacy_digest, digest) == 0)
+    return TRUE;
+
+  path = g_strconcat ("summaries/", digest, ".idx.sig", NULL);
+  if (!glnx_fstatat_allow_noent (repo_fd, path, &stbuf, AT_SYMLINK_NOFOLLOW, error))
+    return FALSE;
+  if (errno == 0)
+    return TRUE;
+
+  legacy_path = g_strconcat ("summaries/", *out_legacy_digest, ".idx.sig", NULL);
+  sig = flatpak_load_file_at (repo_fd, legacy_path, cancellable, &local_error);
   if (sig != NULL)
     return save_index_signature (repo, path, sig, cancellable, error);
   if (g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_NOT_FOUND))
@@ -2560,9 +2574,8 @@ flatpak_repo_update (OstreeRepo   *repo,
             g_hash_table_add (previous_subsummaries, ostree_checksum_from_bytes (checksum));
         }
 
-      legacy_index_digest = legacy_summary_index_digest (old_index);
-      if (legacy_index_digest != NULL && strcmp (legacy_index_digest, old_index_digest) != 0 &&
-          !flatpak_repo_recover_index_signature (repo, legacy_index_digest, old_index_digest, cancellable, error))
+      if (!flatpak_repo_recover_index_signature (repo, old_index, old_index_digest,
+                                                 &legacy_index_digest, cancellable, error))
         return FALSE;
     }
 

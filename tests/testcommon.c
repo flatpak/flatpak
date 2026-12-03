@@ -139,21 +139,40 @@ test_recover_index_signature (void)
   g_autoptr(GError) error = NULL;
   g_autoptr(GBytes) recovered = NULL;
   g_autoptr(GBytes) original = g_bytes_new_static ("previous", 8);
+  const size_t size = (size_t) G_MAXINT32 + 1;
+  unsigned char *data = mmap (NULL, size, PROT_READ, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  g_autoptr(GVariant) index = NULL;
+  g_autofree char *historical = g_compute_checksum_for_string (G_CHECKSUM_SHA256, "padding", -1);
+  g_autofree char *legacy_path = g_strconcat ("summaries/", historical, ".idx.sig", NULL);
+  g_autofree char *legacy_digest = NULL;
+
+  if (data == MAP_FAILED && errno == ENOMEM)
+    {
+      g_test_skip ("Cannot reserve 2 GiB for the historical index size");
+      return;
+    }
+  g_assert_true (data != MAP_FAILED);
+  g_assert_cmpint (mprotect (data, getpagesize (), PROT_READ | PROT_WRITE), ==, 0);
+  memcpy (data, "padding", 7);
+  index = g_variant_ref_sink (g_variant_new_from_data (G_VARIANT_TYPE ("ay"), data, size, TRUE, NULL, NULL));
 
   g_assert_true (glnx_mkdtemp ("flatpak-index-XXXXXX", 0700, &tmp, &error));
   dir = g_file_new_for_path (tmp.path);
   repo = ostree_repo_new (dir);
   g_assert_true (ostree_repo_create (repo, OSTREE_REPO_MODE_ARCHIVE, NULL, &error));
   g_assert_cmpint (mkdirat (tmp.fd, "summaries", 0755), ==, 0);
-  g_assert_true (glnx_file_replace_contents_at (tmp.fd, "summaries/legacy.idx.sig",
+  g_assert_true (glnx_file_replace_contents_at (tmp.fd, legacy_path,
                                                 g_bytes_get_data (original, NULL), g_bytes_get_size (original),
                                                 0, NULL, &error));
   g_assert_true (glnx_file_replace_contents_at (tmp.fd, "summary.idx.sig",
                                                 (const unsigned char *) "stale", 5, 0, NULL, &error));
-  g_assert_true (flatpak_repo_recover_index_signature (repo, "legacy", "corrected", NULL, &error));
+  g_assert_true (flatpak_repo_recover_index_signature (repo, index, "corrected", &legacy_digest, NULL, &error));
+  g_assert_cmpstr (legacy_digest, ==, historical);
   recovered = flatpak_load_file_at (tmp.fd, "summaries/corrected.idx.sig", NULL, &error);
   g_assert_no_error (error);
   g_assert_true (g_bytes_equal (original, recovered));
+  g_clear_pointer (&index, g_variant_unref);
+  munmap (data, size);
 }
 
 static void
