@@ -1279,17 +1279,6 @@ _ostree_repo_static_delta_superblock_digest (OstreeRepo    *repo,
                                   FALSE, g_free, data);
 }
 
-typedef enum {
-  DIFF_OP_KIND_RESUSE_OLD,
-  DIFF_OP_KIND_SKIP_OLD,
-  DIFF_OP_KIND_DATA,
-} DiffOpKind;
-
-typedef struct {
-  DiffOpKind kind;
-  gsize size;
-} DiffOp;
-
 typedef struct {
   const unsigned char *old_data;
   const unsigned char *new_data;
@@ -1358,7 +1347,7 @@ diff_emit_reuse (DiffData *data,
   if (size == 0)
     return;
 
-  op = diff_ensure_op (data, DIFF_OP_KIND_RESUSE_OLD);
+  op = diff_ensure_op (data, DIFF_OP_KIND_REUSE_OLD);
   op->size += size;
 }
 
@@ -1391,8 +1380,8 @@ diff_emit_data (DiffData *data,
   g_array_append_vals (data->data, new_data, size);
 }
 
-static GBytes *
-diff_encode (DiffData *data, GError **error)
+GBytes *
+flatpak_summary_diff_encode (GArray *ops, GArray *payload, GError **error)
 {
   g_autoptr(GOutputStream) mem = g_memory_output_stream_new_resizable ();
   g_autoptr(GDataOutputStream) out = g_data_output_stream_new (mem);
@@ -1410,27 +1399,27 @@ diff_encode (DiffData *data, GError **error)
   if (!g_data_output_stream_put_uint32 (out, 0, NULL, error))
     return NULL;
 
-  for (gsize i = 0; i < data->ops->len; i++)
+  for (gsize i = 0; i < ops->len; i++)
     {
-      DiffOp *op = &g_array_index (data->ops, DiffOp, i);
+      DiffOp *op = &g_array_index (ops, DiffOp, i);
       gsize size = op->size;
 
       while (size > 0)
         {
-          uint32_t opdata = flatpak_summary_diff_take_chunk (&size);
-
-          opdata |= (uint32_t) op->kind << FLATPAK_SUMMARY_DIFF_KIND_SHIFT;
+          uint32_t chunk = MIN (size, FLATPAK_SUMMARY_DIFF_LENGTH_MASK);
+          uint32_t opdata = chunk | ((uint32_t) op->kind << FLATPAK_SUMMARY_DIFF_KIND_SHIFT);
 
           if (!g_data_output_stream_put_uint32 (out, opdata, NULL, error))
             return NULL;
+          size -= chunk;
           ops_count++;
         }
     }
 
   /* Then add the data */
-  if (data->data->len > 0 &&
+  if (payload->len > 0 &&
       !g_output_stream_write_all (G_OUTPUT_STREAM (out),
-                                  data->data->data, data->data->len,
+                                  payload->data, payload->len,
                                   NULL, NULL, error))
     return NULL;
 
@@ -1567,7 +1556,7 @@ flatpak_summary_apply_diff (GBytes *old,
 
       switch (kind)
         {
-        case DIFF_OP_KIND_RESUSE_OLD:
+        case DIFF_OP_KIND_REUSE_OLD:
           if (size > old_size || !flatpak_summary_diff_output_fits (res->len, size))
             {
               flatpak_fail (error, "Invalid summary diff");
@@ -1678,7 +1667,7 @@ flatpak_summary_generate_diff (GVariant *old_v,
                        data.last_old_offset, old.size - data.last_old_offset,
                        data.last_new_offset, new.size - data.last_new_offset);
 
-  diff_uncompressed = diff_encode (&data, error);
+  diff_uncompressed = flatpak_summary_diff_encode (ops, data_bytes, error);
   if (diff_uncompressed == NULL)
     return NULL;
 

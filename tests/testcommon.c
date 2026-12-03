@@ -177,12 +177,24 @@ test_summary_diff_output_size (void)
 static void
 test_summary_diff_chunk_size (void)
 {
-  size_t remaining = 0x10000000;
+  static const char expected[] = FLATPAK_SUMMARY_DIFF_HEADER
+                                 "\x03\x00\x00\x00"
+                                 "\xff\xff\xff\x1f"
+                                 "\x01\x00\x00\x10"
+                                 "\x01\x00\x00\x20" "x";
+  const DiffOp entries[] = { { DIFF_OP_KIND_SKIP_OLD, 0x10000000 }, { DIFF_OP_KIND_DATA, 1 } };
+  g_autoptr(GArray) ops = g_array_new (FALSE, FALSE, sizeof (DiffOp));
+  g_autoptr(GArray) payload = g_array_new (FALSE, FALSE, 1);
+  g_autoptr(GError) error = NULL;
+  g_autoptr(GBytes) encoded = NULL;
 
-  g_assert_cmpuint (flatpak_summary_diff_take_chunk (&remaining), ==, 0x0fffffff);
-  g_assert_cmpuint (remaining, ==, 1);
-  g_assert_cmpuint (flatpak_summary_diff_take_chunk (&remaining), ==, 1);
-  g_assert_cmpuint (remaining, ==, 0);
+  g_array_append_vals (ops, entries, G_N_ELEMENTS (entries));
+  g_array_append_vals (payload, "x", 1);
+  encoded = flatpak_summary_diff_encode (ops, payload, &error);
+  g_assert_no_error (error);
+  g_assert_nonnull (encoded);
+  g_assert_cmpmem (g_bytes_get_data (encoded, NULL), g_bytes_get_size (encoded),
+                   expected, sizeof expected - 1);
 }
 
 static void
