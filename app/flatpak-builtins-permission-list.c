@@ -195,9 +195,9 @@ flatpak_builtin_permission_list (int argc, char **argv,
       if (tables == NULL)
         return FALSE;
 
-      for (i = 0; tables[i]; i++)
+      for (size_t t = 0; tables[t]; t++)
         {
-          if (!list_table (store, tables[i], NULL, printer, error))
+          if (!list_table (store, tables[t], NULL, printer, error))
             return FALSE;
         }
     }

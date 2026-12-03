@@ -514,7 +514,6 @@ flatpak_run_add_environment_args (FlatpakBwrap           *bwrap,
       if (devices & FLATPAK_CONTEXT_DEVICE_DRI)
         {
           g_info ("Allowing dri access");
-          int i;
           static const char * const dri_devices[] = {
             "/dev/dri",
             "/dev/udmabuf",
@@ -532,7 +531,7 @@ flatpak_run_add_environment_args (FlatpakBwrap           *bwrap,
             "/dev/kfd",
           };
 
-          for (i = 0; i < G_N_ELEMENTS (dri_devices); i++)
+          for (size_t i = 0; i < G_N_ELEMENTS (dri_devices); i++)
             {
               if (g_file_test (dri_devices[i], G_FILE_TEST_EXISTS))
                 flatpak_bwrap_add_args (bwrap, "--dev-bind", dri_devices[i], dri_devices[i], NULL);
@@ -541,7 +540,7 @@ flatpak_run_add_environment_args (FlatpakBwrap           *bwrap,
           /* Each Nvidia card gets its own device.
              This is a fairly arbitrary limit but ASUS sells mining boards supporting 20 in theory. */
           char nvidia_dev[14]; /* /dev/nvidia plus up to 2 digits */
-          for (i = 0; i < 20; i++)
+          for (int i = 0; i < 20; i++)
             {
               g_snprintf (nvidia_dev, sizeof (nvidia_dev), "/dev/nvidia%d", i);
               if (g_file_test (nvidia_dev, G_FILE_TEST_EXISTS))

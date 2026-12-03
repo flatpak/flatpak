@@ -32,14 +32,12 @@ main (int argc,
       char **argv,
       char **envp)
 {
-  int i;
-
   g_info ("This is a mock implementation of `flatpak run` for the portal");
 
-  for (i = 0; i < argc; i++)
+  for (int i = 0; i < argc; i++)
     g_print ("argv[%d] = %s\n", i, argv[i]);
 
-  for (i = 0; envp != NULL && envp[i] != NULL; i++)
+  for (size_t i = 0; envp != NULL && envp[i] != NULL; i++)
     {
       const char *eq = strchr (envp[i], '=');
 
@@ -51,7 +49,7 @@ main (int argc,
         }
     }
 
-  for (i = 0; i < argc; i++)
+  for (int i = 0; i < argc; i++)
     {
       if (g_str_has_prefix (argv[i], "--env-fd="))
         {
@@ -78,7 +76,7 @@ main (int argc,
         }
     }
 
-  for (i = 0; i < 256; i++)
+  for (int i = 0; i < 256; i++)
     {
       struct stat stat_buf;
 

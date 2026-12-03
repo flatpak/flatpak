@@ -150,9 +150,9 @@ flatpak_builtin_permission_show (int argc, char **argv,
   if (tables == NULL)
     return FALSE;
 
-  for (i = 0; tables[i]; i++)
+  for (size_t t = 0; tables[t]; t++)
     {
-      if (!list_for_app (store, tables[i], app_id, printer, error))
+      if (!list_for_app (store, tables[t], app_id, printer, error))
         return FALSE;
     }
 
