@@ -159,11 +159,12 @@
 
                 <listitem><para>
                     If the remote already exists, only its filter can change.
-                    Flatpak downloads an HTTP or HTTPS repository configuration
-                    file only if the existing remote has a filter and
-                    <option>--filter</option> was omitted. In that case, the
-                    downloaded file determines whether the filter is replaced
-                    or cleared.
+                    When using an HTTP or HTTPS repository configuration file,
+                    Flatpak downloads the file to apply its filter, or to clear
+                    the filter if the file omits it. An explicit
+                    <option>--filter</option> skips this download. If Flatpak
+                    cannot resolve the host or establish a connection and the
+                    remote has no filter, it prints a warning and succeeds.
                 </para></listitem>
             </varlistentry>
 

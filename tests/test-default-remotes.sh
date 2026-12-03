@@ -131,19 +131,17 @@ assert_remote_has_no_config added-default xa.filter
 
 ok "override default filter"
 
+offline_repofile="http://127.0.0.1:0/offline.flatpakrepo"
 missing_repofile="http://127.0.0.1:${port}/missing.flatpakrepo"
-httpd_clear_log
-${FLATPAK} --system remote-add --if-not-exists added-default "$missing_repofile"
-assert_not_file_has_content httpd-log 'GET /missing.flatpakrepo'
-if ${FLATPAK} --system remote-add --if-not-exists new-remote "$missing_repofile"; then
-    assert_not_reached "should require the descriptor to add a new remote"
-fi
-assert_file_has_content httpd-log 'GET /missing.flatpakrepo'
-
-ok "skip download for an existing unfiltered remote"
-
-${FLATPAK} --system remote-add --if-not-exists --filter="${test_srcdir}/test.filter" added-default "$missing_repofile"
+cp added-default.flatpakrepo repos/with-filter.flatpakrepo
+echo "Filter=${test_srcdir}/test.filter" >> repos/with-filter.flatpakrepo
+${FLATPAK} --system remote-add --if-not-exists added-default "http://127.0.0.1:${port}/with-filter.flatpakrepo"
 assert_remote_has_config added-default xa.filter "${test_srcdir}/test.filter"
+
+assert_fail ${FLATPAK} --system remote-add --if-not-exists added-default "$offline_repofile"
+assert_remote_has_config added-default xa.filter "${test_srcdir}/test.filter"
+
+ok "apply a descriptor filter to an unfiltered remote and preserve it offline"
 
 # Replace an existing filter even if the descriptor is unavailable.
 cp "${test_srcdir}/test.filter" replacement.filter
@@ -157,6 +155,16 @@ ${FLATPAK} --system remote-add --if-not-exists added-default "http://127.0.0.1:$
 assert_file_has_content httpd-log 'GET /clear-filter.flatpakrepo'
 assert_remote_has_no_config added-default xa.filter
 
-ok "download only when needed to update an existing filter"
+ok "apply an explicit filter offline and clear it from an online descriptor"
+
+${FLATPAK} --system remote-add --if-not-exists added-default "$offline_repofile" 2>offline-warning
+assert_file_has_content offline-warning "Could not check the filter"
+assert_remote_has_no_config added-default xa.filter
+assert_fail ${FLATPAK} --system remote-add --if-not-exists new-remote "$offline_repofile"
+assert_fail ${FLATPAK} --system remote-add --if-not-exists added-default "$missing_repofile"
+echo 'invalid descriptor' > repos/invalid.flatpakrepo
+assert_fail ${FLATPAK} --system remote-add --if-not-exists added-default "http://127.0.0.1:${port}/invalid.flatpakrepo"
+
+ok "only tolerate connection failures for an existing unfiltered remote"
 
 done_testing

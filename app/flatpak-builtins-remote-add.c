@@ -258,7 +258,8 @@ load_options (const char *remote_name,
 
       if (bytes == NULL)
         {
-          flatpak_fail (error, _("Can't load uri %s: %s\n"), filename, local_error->message);
+          g_propagate_prefixed_error (error, g_steal_pointer (&local_error),
+                                      _("Can't load uri %s: "), filename);
           return NULL;
         }
 
@@ -342,17 +343,31 @@ flatpak_builtin_remote_add (int argc, char **argv,
   if (opt_from ||
       flatpak_file_arg_has_suffix (location, ".flatpakrepo"))
     {
-      /* For an existing remote, only the filter can change. Avoid fetching a
-       * descriptor unless we need it to replace or clear an existing filter. */
-      if (remote_exists && opt_if_not_exists &&
-          (g_str_has_prefix (location, "http:") || g_str_has_prefix (location, "https:")) &&
-          (opt_filter != NULL || flatpak_dir_compare_remote_filter (dir, remote_name, NULL)))
+      gboolean existing_http_remote = remote_exists && opt_if_not_exists &&
+                                      (g_str_has_prefix (location, "http:") || g_str_has_prefix (location, "https:"));
+
+      /* Only an explicit filter takes precedence over the descriptor's filter. */
+      if (existing_http_remote && opt_filter != NULL)
         config = g_key_file_new ();
       else
         {
-          config = load_options (remote_name, location, &gpg_data, error);
+          config = load_options (remote_name, location, &gpg_data, &local_error);
           if (config == NULL)
-            return FALSE;
+            {
+              /* DNS and connection failures can occur when reapplying a remote
+               * offline. A configured filter still requires a successful fetch. */
+              if (existing_http_remote &&
+                  g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_HOST_NOT_FOUND) &&
+                  flatpak_dir_compare_remote_filter (dir, remote_name, NULL))
+                {
+                  g_printerr (_("Warning: Could not check the filter for '%s': %s\n"),
+                              remote_name, local_error->message);
+                  return TRUE;
+                }
+
+              g_propagate_error (error, g_steal_pointer (&local_error));
+              return FALSE;
+            }
         }
     }
   else
