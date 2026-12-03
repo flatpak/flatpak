@@ -1573,6 +1573,14 @@ flatpak_summary_generate_diff (GVariant *old_v,
   g_autoptr(GArray) data_bytes = g_array_new (FALSE, TRUE, 1);
   g_autoptr(GBytes) diff_uncompressed = NULL;
   g_autoptr(GBytes) diff_compressed = NULL;
+
+  /* Both the literal payload and the reconstructed summary use guint lengths. */
+  if (g_variant_get_size (new_v) > G_MAXUINT)
+    {
+      flatpak_fail (error, "Summary too large for a summary diff");
+      return NULL;
+    }
+
   DiffData data = {
     g_variant_get_data (old_v),
     g_variant_get_data (new_v),
