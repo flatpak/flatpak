@@ -20,6 +20,7 @@
 
 #include "config.h"
 
+#include <stdint.h>
 #include <locale.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -111,7 +112,7 @@ print_table_for_refs (gboolean      print_apps,
                       GError      **error)
 {
   g_autoptr(FlatpakTablePrinter) printer = NULL;
-  int i;
+  size_t i;
   FlatpakKinds match_kinds;
   g_autofree char *match_id = NULL;
   g_autofree char *match_arch = NULL;
@@ -138,7 +139,7 @@ print_table_for_refs (gboolean      print_apps,
       FlatpakDir *dir = NULL;
       GPtrArray *dir_refs = NULL;
       g_autoptr(GHashTable) ref_hash = g_hash_table_new_full (g_str_hash, g_str_equal, NULL, NULL);
-      int j;
+      size_t j;
 
       refs_data = (RefsData *) g_ptr_array_index (refs_array, i);
       dir = refs_data->dir;
@@ -168,7 +169,7 @@ print_table_for_refs (gboolean      print_apps,
           const char *runtime;
           g_autofree char *latest = NULL;
           g_autofree const char **subpaths = NULL;
-          int k;
+          size_t k;
 
           partial_ref = flatpak_decomposed_get_pref (ref);
 
@@ -304,7 +305,7 @@ print_table_for_refs (gboolean      print_apps,
               else if (strcmp (columns[k].name, "size") == 0)
                 {
                   g_autofree char *size_s = NULL;
-                  guint64 size = 0;
+                  uint64_t size = 0;
 
                   size = flatpak_deploy_data_get_installed_size (deploy_data);
                   if (opt_bytes)
@@ -379,7 +380,7 @@ print_installed_refs (gboolean      app,
                       GError      **error)
 {
   g_autoptr(GPtrArray) refs_array = NULL;
-  int i;
+  size_t i;
 
   refs_array = g_ptr_array_new_with_free_func ((GDestroyNotify) refs_data_free);
 

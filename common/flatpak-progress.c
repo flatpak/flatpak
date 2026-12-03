@@ -20,6 +20,8 @@
 
 #include "config.h"
 
+#include <stdint.h>
+
 #include <glib-object.h>
 #include <glib/gi18n-lib.h>
 
@@ -170,23 +172,23 @@ flatpak_progress_new (FlatpakProgressCallback callback,
   return retval;
 }
 
-static inline guint
-get_write_progress (guint outstanding_writes)
+static inline unsigned int
+get_write_progress (unsigned int outstanding_writes)
 {
-  return outstanding_writes > 0 ? (guint) (3 / (gdouble) outstanding_writes) : 3;
+  return outstanding_writes > 0 ? 3u / outstanding_writes : 3u;
 }
 
 static void
 update_status_progress_and_estimating (FlatpakProgress *self)
 {
   GString *buf;
-  guint64 total = 0;
-  guint64 elapsed_time;
-  guint new_progress = 0;
+  uint64_t total = 0;
+  uint64_t elapsed_time;
+  unsigned int new_progress = 0;
   gboolean estimating = FALSE;
-  guint64 total_transferred;
+  uint64_t total_transferred;
   gboolean last_was_metadata = self->last_was_metadata;
-  g_autofree gchar *formatted_bytes_total_transferred = NULL;
+  g_autofree char *formatted_bytes_total_transferred = NULL;
 
   /* We get some extra calls before we've really started due to the initialization of the
      extra data, so ignore those */
@@ -250,7 +252,7 @@ update_status_progress_and_estimating (FlatpakProgress *self)
     {
       if (self->total_delta_parts > 0)
         {
-          g_autofree gchar *formatted_bytes_total = NULL;
+          g_autofree char *formatted_bytes_total = NULL;
 
           /* We're only using deltas, so we can ignore regular objects
            * and get perfect sizes.
@@ -284,7 +286,7 @@ update_status_progress_and_estimating (FlatpakProgress *self)
 
           if (self->downloading_extra_data)
             {
-              g_autofree gchar *formatted_bytes_total = g_format_size_full (total, 0);
+              g_autofree char *formatted_bytes_total = g_format_size_full (total, 0);
               g_string_append_printf (buf, _("Downloading extra data: %s/%s"),
                                       formatted_bytes_total_transferred,
                                       formatted_bytes_total);
@@ -297,7 +299,7 @@ update_status_progress_and_estimating (FlatpakProgress *self)
       /* The download progress goes up to 97% */
       if (total > 0)
         {
-          new_progress = 5 + ((total_transferred / (gdouble) total) * 92);
+          new_progress = 5 + ((total_transferred / (double) total) * 92);
         }
       else
         {
@@ -310,7 +312,7 @@ update_status_progress_and_estimating (FlatpakProgress *self)
 
   if (elapsed_time > 0) // Ignore first second
     {
-      g_autofree gchar *formatted_bytes_sec = NULL;
+      g_autofree char *formatted_bytes_sec = NULL;
       self->bytes_per_second = total_transferred / elapsed_time;
       formatted_bytes_sec = g_format_size (self->bytes_per_second);
       g_string_append_printf (buf, " (%s/s)", formatted_bytes_sec);

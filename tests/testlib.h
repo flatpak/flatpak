@@ -31,8 +31,8 @@ void isolated_test_dir_global_teardown (void);
 typedef struct
 {
   GSubprocess *dbus_daemon;
-  gchar *dbus_address;
-  gchar *temp_dir;
+  char *dbus_address;
+  char *temp_dir;
 } TestsDBusDaemon;
 
 void tests_dbus_daemon_setup (TestsDBusDaemon *self);

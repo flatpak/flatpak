@@ -183,7 +183,7 @@ iterate_bundle_icons (GFile                     *root,
   const char *icon_sizes[] = { "64x64", "128x128" };
   const char *icon_sizes_key[] = { "icon-64", "icon-128" };
   g_autofree char *icon_name = g_strconcat (name, ".png", NULL);
-  gint i;
+  size_t i;
 
   for (i = 0; i < G_N_ELEMENTS (icon_sizes); i++)
     {

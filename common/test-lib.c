@@ -34,7 +34,8 @@ main (int argc, char *argv[])
   FlatpakRemoteRef *remote_ref;
   g_autoptr(GPtrArray) remotes = NULL;
   g_autoptr(GError) error = NULL;
-  int i, j, k;
+  size_t i, j;
+  int k;
 
   installation = flatpak_installation_new_user (NULL, &error);
   if (installation == NULL)

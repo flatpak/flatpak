@@ -22,6 +22,7 @@
 
 #include <glib/gi18n-lib.h>
 
+#include <stdint.h>
 #include <string.h>
 #include <stdlib.h>
 
@@ -104,9 +105,9 @@ flatpak_is_valid_name (const char *string,
                        GError    **error)
 {
   gboolean ret;
-  const gchar *s;
-  const gchar *end;
-  const gchar *last_dot;
+  const char *s;
+  const char *end;
+  const char *last_dot;
   int dot_count;
   gboolean last_element;
 
@@ -310,7 +311,7 @@ flatpak_is_valid_arch (const char *string,
                        gssize      len,
                        GError    **error)
 {
-  const gchar *end;
+  const char *end;
 
   if (len < 0)
     len = strlen (string);
@@ -382,8 +383,8 @@ flatpak_is_valid_branch (const char *string,
                          GError    **error)
 {
   gboolean ret;
-  const gchar *s;
-  const gchar *end;
+  const char *s;
+  const char *end;
 
   g_return_val_if_fail (string != NULL, FALSE);
 
@@ -454,9 +455,9 @@ flatpak_make_valid_id_prefix (const char *orig_id)
 }
 
 static gboolean
-str_has_suffix (const gchar *str,
+str_has_suffix (const char *str,
                 gsize        str_len,
-                const gchar *suffix)
+                const char *suffix)
 {
   gsize suffix_len;
 
@@ -483,9 +484,9 @@ flatpak_id_has_subref_suffix (const char *id,
 
 
 static gboolean
-str_has_prefix (const gchar *str,
+str_has_prefix (const char *str,
                 gsize        str_len,
-                const gchar *prefix)
+                const char *prefix)
 {
   gsize prefix_len;
 
@@ -510,7 +511,7 @@ skip_segment (const char *s)
 static int
 compare_segment (const char *s1, const char *s2)
 {
-  gint c1, c2;
+  int c1, c2;
 
   while (*s1 && *s1 != '/' &&
          *s2 && *s2 != '/')
@@ -537,7 +538,7 @@ int
 flatpak_compare_ref (const char *ref1, const char *ref2)
 {
   int res;
-  int i;
+  size_t i;
 
   /* Skip first element and do per-segment compares for rest */
   for (i = 0; i < 3; i++)
@@ -554,10 +555,10 @@ flatpak_compare_ref (const char *ref1, const char *ref2)
 
 struct _FlatpakDecomposed {
   int ref_count;
-  guint16 ref_offset;
-  guint16 id_offset;
-  guint16 arch_offset;
-  guint16 branch_offset;
+  uint16_t ref_offset;
+  uint16_t id_offset;
+  uint16_t arch_offset;
+  uint16_t branch_offset;
   char *data;
 
   /* This is only used when we're directly manipulating sideload repos, by giving
@@ -749,10 +750,10 @@ _flatpak_decomposed_new (char            *ref,
     }
   decomposed->ref_count = 1;
   decomposed->collection_id = NULL;
-  decomposed->ref_offset = (guint16)ref_offset;
-  decomposed->id_offset = (guint16)id_offset;
-  decomposed->arch_offset = (guint16)arch_offset;
-  decomposed->branch_offset = (guint16)branch_offset;
+  decomposed->ref_offset = (uint16_t)ref_offset;
+  decomposed->id_offset = (uint16_t)id_offset;
+  decomposed->arch_offset = (uint16_t)arch_offset;
+  decomposed->branch_offset = (uint16_t)branch_offset;
 
   return decomposed;
 }
@@ -918,28 +919,28 @@ _flatpak_decomposed_new_from_decomposed (FlatpakDecomposed  *old,
   ref = inline_data;
   offset = 0;
 
-  decomposed->ref_offset = (guint16)offset;
+  decomposed->ref_offset = (uint16_t)offset;
   memcpy (ref + offset, kind_str, kind_len);
   offset += kind_len;
 
   memcpy (ref + offset, "/", 1);
   offset += 1;
 
-  decomposed->id_offset = (guint16)offset;
+  decomposed->id_offset = (uint16_t)offset;
   memcpy (ref + offset, opt_id, id_len);
   offset += id_len;
 
   memcpy (ref + offset, "/", 1);
   offset += 1;
 
-  decomposed->arch_offset = (guint16)offset;
+  decomposed->arch_offset = (uint16_t)offset;
   memcpy (ref + offset, opt_arch, arch_len);
   offset += arch_len;
 
   memcpy (ref + offset, "/", 1);
   offset += 1;
 
-  decomposed->branch_offset = (guint16)offset;
+  decomposed->branch_offset = (uint16_t)offset;
   memcpy (ref + offset, opt_branch, branch_len);
   offset += branch_len;
 
@@ -1242,7 +1243,7 @@ slashed_str_strcasestr (const char *haystack,
                         gsize haystack_len,
                         const char *needle)
 {
-  gssize needle_len = strlen (needle);
+  size_t needle_len = strlen (needle);
 
   if (needle_len > haystack_len)
     return FALSE;
@@ -1250,7 +1251,7 @@ slashed_str_strcasestr (const char *haystack,
   if (needle_len == 0)
     return TRUE;
 
-  for (gssize i = 0; i <= haystack_len - needle_len; i++)
+  for (size_t i = 0; i <= haystack_len - needle_len; i++)
     {
       if (g_ascii_strncasecmp (haystack + i, needle, needle_len) == 0)
         return TRUE;
@@ -1436,7 +1437,7 @@ flatpak_decomposed_id_is_subref_of (FlatpakDecomposed  *ref,
   if (ref_id_len != parent_id_len)
     return FALSE;
 
-  for (int i = 0; i < ref_id_len; i++)
+  for (size_t i = 0; i < ref_id_len; i++)
     {
       char c = parent_id[i];
       if (c == '-')
@@ -1486,14 +1487,7 @@ flatpak_decomposed_is_arches (FlatpakDecomposed  *ref,
 {
   const char *ref_arch = flatpak_decomposed_peek_arch (ref, NULL);
 
-  if (len < 0)
-    {
-      len = 0;
-      while (arches[len] != NULL)
-        len++;
-    }
-
-  for (int i = 0; i < len; i++)
+  for (size_t i = 0; len < 0 ? arches[i] != NULL : i < (size_t) len; i++)
     {
       if (slashed_str_equal (ref_arch, arches[i]))
         return TRUE;

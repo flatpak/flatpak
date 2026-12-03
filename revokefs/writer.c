@@ -129,7 +129,7 @@ do_request (int writer_socket,
 }
 
 static int
-request_path_i64_i64 (int writer_socket, RevokefsOps op, const char *path, guint64 arg1, guint64 arg2)
+request_path_i64_i64 (int writer_socket, RevokefsOps op, const char *path, uint64_t arg1, uint64_t arg2)
 {
   RevokefsRequest request = { op };
   RevokefsResponse response;
@@ -170,7 +170,7 @@ request_path (int writer_socket, RevokefsOps op, const char *path)
 
 static int
 request_path_data (int writer_socket, RevokefsOps op, const char *path,
-                   const char *data, size_t data_len, guint64 flags)
+                   const char *data, size_t data_len, uint64_t flags)
 {
   RevokefsRequest request = { op };
   RevokefsResponse response;
@@ -201,7 +201,7 @@ request_path_path (int writer_socket, RevokefsOps op, const char *path1, const c
 /* Return an fd to the parent directory of path guaranteed to be under
  * basefd, and set *out_name to the final path component. */
 static int
-chase_parent (guchar *data, size_t len, char **out_name)
+chase_parent (unsigned char *data, size_t len, char **out_name)
 {
   g_autofree char *path = g_strndup ((const char *) data, len);
   g_autofree char *parent = NULL;
@@ -821,9 +821,9 @@ do_writer (int basefd_arg,
            int fuse_socket,
            int exit_with_fd)
 {
-  guchar request_buffer[MAX_REQUEST_SIZE];
+  unsigned char request_buffer[MAX_REQUEST_SIZE];
   RevokefsRequest *request = (RevokefsRequest *)&request_buffer;
-  guchar response_buffer[MAX_RESPONSE_SIZE];
+  unsigned char response_buffer[MAX_RESPONSE_SIZE];
   RevokefsResponse *response = (RevokefsResponse *)&response_buffer;
 
   basefd = basefd_arg;
@@ -928,7 +928,7 @@ do_writer (int basefd_arg,
           response_data_size = handle_access (request, data_size, response);
           break;
         default:
-          g_printerr ("Invalid request op %d", (guint) request->op);
+          g_printerr ("Invalid request op %u", (unsigned int) request->op);
           exit (1);
         }
 

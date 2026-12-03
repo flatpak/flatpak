@@ -30,7 +30,7 @@ enum {
 struct _FlatpakChainInputStreamPrivate
 {
   GPtrArray *streams;
-  guint      index;
+  size_t     index;
 };
 
 G_DEFINE_TYPE_WITH_PRIVATE (FlatpakChainInputStream, flatpak_chain_input_stream, G_TYPE_INPUT_STREAM)

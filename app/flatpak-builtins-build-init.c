@@ -76,7 +76,7 @@ ensure_extensions (FlatpakDeploy *src_deploy, const char *default_arch, const ch
 {
   g_autoptr(GKeyFile) metakey = flatpak_deploy_get_metadata (src_deploy);
   g_autolist(FlatpakExtension) extensions = NULL;
-  int i;
+  size_t i;
 
   extensions = flatpak_list_extensions (metakey, default_arch, default_branch);
 
@@ -195,7 +195,7 @@ flatpak_builtin_build_init (int argc, char **argv, GCancellable *cancellable, GE
   g_autoptr(FlatpakDecomposed) var_ref = NULL;
   g_autoptr(FlatpakDecomposed) sdk_ref = NULL;
   FlatpakKinds kinds;
-  int i;
+  size_t i;
   g_autoptr(FlatpakDir) sdk_dir = NULL;
   g_autoptr(FlatpakDir) runtime_dir = NULL;
   gboolean is_app = FALSE;

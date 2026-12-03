@@ -80,7 +80,7 @@ get_compositor_apps (void)
     "org.freedesktop.impl.portal.desktop.kde",
     NULL
   };
-  int i;
+  size_t i;
 
   bus = g_bus_get_sync (G_BUS_TYPE_SESSION, NULL, NULL);
   if (!bus)
@@ -122,7 +122,7 @@ enumerate_instances (Column *columns, GError **error)
 {
   g_autoptr(GPtrArray) instances = NULL;
   g_autoptr(FlatpakTablePrinter) printer = NULL;
-  int i, j;
+  size_t i, j;
   g_autoptr(GVariant) compositor_apps = NULL;
 
   if (columns[0].name == NULL)

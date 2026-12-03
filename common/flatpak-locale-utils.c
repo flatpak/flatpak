@@ -78,11 +78,11 @@ flatpak_get_current_locale_langs (void)
 {
   const char * const *categories = flatpak_get_locale_categories ();
   GPtrArray *langs = g_ptr_array_new ();
-  int i;
+  size_t i;
 
   for (; categories != NULL && *categories != NULL; categories++)
     {
-      const gchar * const *locales = g_get_language_names_with_category (*categories);
+      const char * const *locales = g_get_language_names_with_category (*categories);
 
       for (i = 0; locales[i] != NULL; i++)
         {
@@ -119,7 +119,7 @@ void
 flatpak_get_locale_langs_from_localed_dbus (GDBusProxy *proxy, GPtrArray *langs)
 {
   g_autoptr(GVariant) locale_variant = NULL;
-  g_autofree const gchar **strv = NULL;
+  g_autofree const char **strv = NULL;
   gsize i, j;
 
   locale_variant = g_dbus_proxy_get_cached_property (proxy, "Locale");
@@ -130,7 +130,7 @@ flatpak_get_locale_langs_from_localed_dbus (GDBusProxy *proxy, GPtrArray *langs)
 
   for (i = 0; strv[i]; i++)
     {
-      const gchar *locale = NULL;
+      const char *locale = NULL;
       g_autofree char *lang = NULL;
 
       const char * const *categories = flatpak_get_locale_categories ();
@@ -175,7 +175,7 @@ gboolean
 flatpak_get_all_langs_from_accounts_dbus (GDBusProxy *proxy, GPtrArray *langs)
 {
   g_auto(GStrv) all_langs = NULL;
-  int i;
+  size_t i;
   g_autoptr(GVariant) ret = NULL;
   g_autoptr(GError) error = NULL;
 
@@ -216,7 +216,7 @@ flatpak_get_locale_langs_from_accounts_dbus (GDBusProxy *proxy, GPtrArray *langs
   const char *accounts_bus_name = "org.freedesktop.Accounts";
   const char *accounts_interface_name = "org.freedesktop.Accounts.User";
   g_auto(GStrv) object_paths = NULL;
-  int i;
+  size_t i;
   g_autoptr(GVariant) ret = NULL;
 
   ret = g_dbus_proxy_call_sync (G_DBUS_PROXY (proxy),
@@ -305,7 +305,7 @@ flatpak_get_locale_langs_from_accounts_dbus_for_user (GDBusProxy *proxy, GPtrArr
       if (value != NULL)
         {
           g_autofree const char **locales = g_variant_get_strv (value, NULL);
-          guint i;
+          size_t i;
 
           for (i = 0; locales != NULL && locales[i] != NULL; i++)
             {

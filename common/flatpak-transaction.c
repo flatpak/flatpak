@@ -20,6 +20,7 @@
 
 #include "config.h"
 
+#include <stdint.h>
 #include <stdio.h>
 #include <glib/gi18n-lib.h>
 
@@ -133,7 +134,7 @@ struct _FlatpakTransactionOperation
   char                           *eol_rebase;
   gint32                          token_type;
   GVariant                       *summary_metadata; /* Additional metadatafield for commit from summary */
-  int                             run_after_count;
+  size_t                          run_after_count;
   int                             run_after_prio; /* Higher => run later (when it becomes runnable). Used to run related ops (runtime extensions) before deps (apps using the runtime) */
   GList                          *run_before_ops;
   gboolean                        run_last;  /* Run this after all the other apps that are not run_last */
@@ -373,7 +374,7 @@ flatpak_transaction_progress_get_progress (FlatpakTransactionProgress *self)
 guint64
 flatpak_transaction_progress_get_bytes_transferred (FlatpakTransactionProgress *self)
 {
-  guint64 bytes_transferred, transferred_extra_data_bytes;
+  uint64_t bytes_transferred, transferred_extra_data_bytes;
 
   bytes_transferred = flatpak_progress_get_bytes_transferred (self->progress_obj);
   transferred_extra_data_bytes = flatpak_progress_get_transferred_extra_data_bytes (self->progress_obj);
@@ -611,7 +612,7 @@ flatpak_transaction_add_default_dependency_sources (FlatpakTransaction *self)
   FlatpakTransactionPrivate *priv = flatpak_transaction_get_instance_private (self);
   g_autoptr(GPtrArray) system_dirs = NULL;
   GFile *path = flatpak_dir_get_path (priv->dir);
-  int i;
+  size_t i;
 
   system_dirs = flatpak_dir_get_system_list (NULL, NULL);
   if (system_dirs == NULL)
@@ -640,7 +641,7 @@ ref_is_installed (FlatpakTransaction *self,
   FlatpakTransactionPrivate *priv = flatpak_transaction_get_instance_private (self);
   g_autoptr(GFile) deploy_dir = NULL;
   FlatpakDir *dir = priv->dir;
-  int i;
+  size_t i;
 
   deploy_dir = flatpak_dir_get_if_deployed (dir, ref, NULL, NULL);
   if (deploy_dir != NULL)
@@ -2093,7 +2094,7 @@ static char *
 subpaths_to_string (const char **subpaths)
 {
   GString *s = NULL;
-  int i;
+  size_t i;
 
   if (subpaths == NULL)
     return g_strdup ("[$old]");
@@ -2165,14 +2166,14 @@ flatpak_transaction_ensure_remote_state (FlatpakTransaction             *self,
 
       g_hash_table_insert (priv->remote_states, state->remote_name, flatpak_remote_state_ref (state));
 
-      for (int i = 0; i < priv->extra_sideload_repos->len; i++)
+      for (size_t i = 0; i < priv->extra_sideload_repos->len; i++)
         {
           const char *path = g_ptr_array_index (priv->extra_sideload_repos, i);
           g_autoptr(GFile) f = g_file_new_for_path (path);
           flatpak_remote_state_add_sideload_dir (state, f);
         }
 
-      for (int i = 0; i < priv->sideload_image_collections->len; i++)
+      for (size_t i = 0; i < priv->sideload_image_collections->len; i++)
         {
           FlatpakImageCollection *collection = g_ptr_array_index (priv->sideload_image_collections, i);
           flatpak_remote_state_add_sideload_image_collection (state, collection);
@@ -2336,7 +2337,7 @@ add_related (FlatpakTransaction          *self,
   g_autoptr(FlatpakInstallation) installation = flatpak_transaction_get_installation (self);
   g_autoptr(FlatpakDir) dir = flatpak_installation_get_dir (installation, NULL);
   g_autoptr(GPtrArray) related = NULL;
-  int i;
+  size_t i;
 
   if (priv->disable_related)
     return TRUE;
@@ -2449,7 +2450,7 @@ search_for_dependency (FlatpakTransaction  *self,
                        GError             **error)
 {
   g_autoptr(GPtrArray) found = g_ptr_array_new_with_free_func (g_free);
-  int i;
+  size_t i;
   g_autofree char *arch = flatpak_decomposed_dup_arch (runtime_ref);
 
   for (i = 0; remotes != NULL && remotes[i] != NULL; i++)
@@ -2483,7 +2484,7 @@ search_for_local_dependency (FlatpakTransaction *self,
 {
   FlatpakTransactionPrivate *priv = flatpak_transaction_get_instance_private (self);
   g_autoptr(GPtrArray) found = g_ptr_array_new_with_free_func (g_free);
-  int i;
+  size_t i;
 
   for (i = 0; remotes != NULL && remotes[i] != NULL; i++)
     {
@@ -3212,7 +3213,7 @@ flatpak_transaction_add_sync_preinstalled (FlatpakTransaction *self,
   preinstalled_refs = flatpak_dir_get_config_patterns (priv->dir, "preinstalled");
 
   /* Find preinstalls that should get installed */
-  for (int i = 0; i < configs->len; i++)
+  for (size_t i = 0; i < configs->len; i++)
     {
       const FlatpakPreinstallConfig *config = g_ptr_array_index (configs, i);
 
@@ -3231,7 +3232,7 @@ flatpak_transaction_add_sync_preinstalled (FlatpakTransaction *self,
           continue;
         }
 
-      for (int j = 0; remotes[j] != NULL; j++)
+      for (size_t j = 0; remotes[j] != NULL; j++)
         {
           const char *remote = remotes[j];
           g_autoptr(FlatpakRemoteState) state = NULL;
@@ -3285,7 +3286,7 @@ flatpak_transaction_add_sync_preinstalled (FlatpakTransaction *self,
 
   /* Find previously preinstalled refs that are no longer in the preinstall
    * list and should now get uninstalled */
-  for (int i = 0; i < preinstalled_refs->len; i++)
+  for (size_t i = 0; i < preinstalled_refs->len; i++)
     {
       const char *ref = g_ptr_array_index (preinstalled_refs, i);
 
@@ -3392,7 +3393,7 @@ flatpak_transaction_update_metadata (FlatpakTransaction *self,
 {
   FlatpakTransactionPrivate *priv = flatpak_transaction_get_instance_private (self);
   g_auto(GStrv) remotes = NULL;
-  int i;
+  size_t i;
   GList *l;
   gboolean some_updated = FALSE;
   g_autoptr(GHashTable) ht = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
@@ -3468,7 +3469,7 @@ flatpak_transaction_add_auto_install (FlatpakTransaction *self,
    * Try to avoid doing network i/o until we know its needed, as this
    * iterates over all configured remotes.
    */
-  for (int i = 0; remotes[i] != NULL; i++)
+  for (size_t i = 0; remotes[i] != NULL; i++)
     {
       char *remote = remotes[i];
       g_autoptr(FlatpakDecomposed) auto_install_ref = NULL;
@@ -4274,8 +4275,8 @@ request_tokens_for_remote (FlatpakTransaction *self,
 
       if (op->summary_metadata)
         {
-          const int n = g_variant_n_children (op->summary_metadata);
-          for (int i = 0; i < n; i++)
+          const size_t n = g_variant_n_children (op->summary_metadata);
+          for (size_t i = 0; i < n; i++)
             {
               const char *key;
               g_autofree char *new_key = NULL;
@@ -5394,7 +5395,7 @@ add_uninstall_unused_ops (FlatpakTransaction  *self,
   g_auto(GStrv) unused_refs = NULL;
   const char * const *to_be_excluded_strv = NULL;
   GList *l, *next;
-  int i;
+  size_t i;
 
   if (priv->disable_deps)
     return TRUE;
@@ -5518,7 +5519,7 @@ flatpak_transaction_real_run (FlatpakTransaction *self,
   gboolean needs_triggers = FALSE;
   gboolean needs_cache_drop = FALSE;
   gboolean ready_res = FALSE;
-  int i;
+  size_t i;
 
   if (!priv->can_run)
     return flatpak_fail (error, _("Transaction already executed"));

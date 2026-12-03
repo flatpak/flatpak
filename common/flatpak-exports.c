@@ -308,11 +308,11 @@ flatpak_exports_free (FlatpakExports *exports)
    is not visible due to parents being exported */
 static gboolean
 path_parent_is_mapped (const char **keys,
-                       guint        n_keys,
+                       size_t       n_keys,
                        GHashTable  *hash_table,
                        const char  *path)
 {
-  guint i;
+  size_t i;
   gboolean is_mapped = FALSE;
 
   /* The keys are sorted so shorter (i.e. parents) are first */
@@ -339,12 +339,12 @@ path_parent_is_mapped (const char **keys,
 
 static gboolean
 path_is_mapped (const char **keys,
-                guint        n_keys,
+                size_t       n_keys,
                 GHashTable  *hash_table,
                 const char  *path,
                 gboolean    *is_readonly_out)
 {
-  guint i;
+  size_t i;
   gboolean is_mapped = FALSE;
   gboolean is_readonly = FALSE;
 
@@ -540,7 +540,7 @@ flatpak_exports_append_bwrap_args (FlatpakExports *exports,
   if (exports->host_os != FLATPAK_FILESYSTEM_MODE_NONE)
     {
       const char *os_bind_mode = "--bind";
-      int i;
+      size_t i;
 
       if (exports->host_os == FLATPAK_FILESYSTEM_MODE_READ_ONLY)
         os_bind_mode = "--ro-bind";
@@ -612,13 +612,13 @@ flatpak_exports_append_bwrap_args (FlatpakExports *exports,
           for (i = 0; i < G_N_ELEMENTS (libs_need_etc); i++)
             {
               const LibsNeedEtc *item = &libs_need_etc[i];
-              g_autofree gchar *host_path = g_strconcat ("/etc/", item->name, NULL);
+              g_autofree char *host_path = g_strconcat ("/etc/", item->name, NULL);
 
               if (flatpak_exports_stat_in_host (exports, host_path,
                                                 &buf, 0, NULL) &&
                   (buf.st_mode & S_IFMT) == item->ifmt)
                 {
-                  g_autofree gchar *run_host_path = g_strconcat ("/run/host/etc/", item->name, NULL);
+                  g_autofree char *run_host_path = g_strconcat ("/run/host/etc/", item->name, NULL);
 
                   flatpak_bwrap_add_args (bwrap,
                                           os_bind_mode, host_path, run_host_path,
@@ -677,7 +677,7 @@ flatpak_exports_path_get_mode_full (FlatpakExports *exports,
   g_autofree char *canonical = NULL;
   gboolean is_readonly = FALSE;
   g_auto(GStrv) parts = NULL;
-  int i;
+  size_t i;
   g_autoptr(GString) path_builder = g_string_new ("");
   struct stat st;
 
@@ -729,7 +729,7 @@ flatpak_exports_path_get_mode_full (FlatpakExports *exports,
                                                                                 path_builder->str,
                                                                                 NULL);
               g_autoptr(GString) path2_builder = NULL;
-              int j;
+              size_t j;
 
               if (resolved == NULL)
                 return FLATPAK_FILESYSTEM_MODE_NONE;
@@ -922,7 +922,7 @@ _exports_path_expose (FlatpakExports *exports,
   struct stat st;
   struct statfs stfs;
   char *slash;
-  int i;
+  size_t i;
   glnx_autofd int o_path_fd = -1;
 
   g_return_val_if_fail (is_export_mode (mode), FALSE);

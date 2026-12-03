@@ -200,7 +200,6 @@ flatpak_builtin_run (int argc, char **argv, GCancellable *cancellable, GError **
   g_autoptr(FlatpakDecomposed) runtime_ref = NULL;
   g_autoptr(FlatpakDecomposed) default_runtime = NULL;
   const char *pref;
-  int i;
   int rest_argv_start = 0, rest_argc = 0;
   g_autoptr(FlatpakContext) arg_context = NULL;
   g_autofree char *id = NULL;
@@ -221,7 +220,7 @@ flatpak_builtin_run (int argc, char **argv, GCancellable *cancellable, GError **
   context = g_option_context_new (_("APP [ARGUMENT…] - Run an app"));
   g_option_context_set_translation_domain (context, GETTEXT_PACKAGE);
 
-  for (i = 1; i < argc; i++)
+  for (int i = 1; i < argc; i++)
     {
       /* The non-option is the command, take it out of the arguments */
       if (argv[i][0] != '-')
@@ -246,7 +245,7 @@ flatpak_builtin_run (int argc, char **argv, GCancellable *cancellable, GError **
   if (dirs->len > 1)
     {
       /* Walk through the array backwards so we can safely remove */
-      for (i = dirs->len; i > 0; i--)
+      for (size_t i = dirs->len; i > 0; i--)
         {
           FlatpakDir *dir = g_ptr_array_index (dirs, i - 1);
           if (flatpak_dir_is_user (dir))
@@ -321,7 +320,7 @@ flatpak_builtin_run (int argc, char **argv, GCancellable *cancellable, GError **
        * flatpak-make-current(1)) runtimes don't have a concept of currentness.
        * So prompt if there's ambiguity about which branch to use */
       ref_dir_pairs = g_ptr_array_new_with_free_func ((GDestroyNotify) ref_dir_pair_free);
-      for (i = 0; i < dirs->len; i++)
+      for (size_t i = 0; i < dirs->len; i++)
         {
           FlatpakDir *dir = g_ptr_array_index (dirs, i);
           g_autoptr(GPtrArray) refs = NULL;
@@ -333,7 +332,7 @@ flatpak_builtin_run (int argc, char **argv, GCancellable *cancellable, GError **
           else if (refs->len == 0)
             continue;
 
-          for (int j = 0; j < refs->len; j++)
+          for (size_t j = 0; j < refs->len; j++)
             {
               FlatpakDecomposed *ref = g_ptr_array_index (refs, j);
               RefDirPair *pair = ref_dir_pair_new (ref, dir);
@@ -556,7 +555,7 @@ flatpak_complete_run (FlatpakCompletion *completion)
   g_autoptr(FlatpakDir) user_dir = NULL;
   g_autoptr(GPtrArray) system_dirs = NULL;
   g_autoptr(GError) error = NULL;
-  int i;
+  size_t i;
   g_autoptr(FlatpakContext) arg_context = NULL;
 
   context = g_option_context_new ("");
