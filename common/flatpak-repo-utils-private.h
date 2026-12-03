@@ -163,6 +163,10 @@ GVariant *flatpak_repo_load_digested_summary (OstreeRepo *repo,
                                               GError    **error);
 
 char *flatpak_summary_digest (GBytes *bytes);
+char *flatpak_legacy_summary_index_digest (GVariant *index);
+gboolean flatpak_repo_recover_index_signature (OstreeRepo *repo, GVariant *index, const char *digest,
+                                               const char *gpg_homedir, char **legacy_digest,
+                                               GCancellable *cancellable, GError **error);
 GBytes *flatpak_summary_apply_diff (GBytes *old,
                                     GBytes *diff,
                                     GError **error);

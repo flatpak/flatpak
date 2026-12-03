@@ -276,4 +276,47 @@ assert_not_has_file "repos/test/summaries/$previous_digest.gz"
 
 ok "retain a previous subsummary for one update without delta history"
 
+$FLATPAK build-update-repo ${GPGARGS} --no-update-appstream repos/test >&2
+index_digest=$(sha256 < repos/test/summary.idx)
+corrected_sig="repos/test/summaries/${index_digest}.idx.sig"
+obsolete_sig="repos/test/summaries/$(printf '%064d' 0).idx.sig"
+cp "$corrected_sig" expected.sig
+cp "$corrected_sig" "$obsolete_sig"
+chmod 000 "$obsolete_sig"
+printf 'stale' > repos/test/summary.idx.sig
+$FLATPAK build-update-repo --title="Next signed index" ${GPGARGS} --no-update-appstream repos/test >&2
+assert_not_streq "$(sha256 < repos/test/summary.idx)" "$index_digest"
+assert_not_has_file "$obsolete_sig"
+cmp expected.sig "$corrected_sig"
+$FLATPAK build-update-repo --no-update-appstream repos/test >&2
+assert_not_has_file "$corrected_sig"
+
+ok "keep the previous digest-named signature after an interrupted update"
+
+# With no refs, an OSTree summary and a Flatpak index both serialize as
+# an empty array followed by the metadata dictionary.
+ostree --repo=repos/upgrade init --mode=archive
+ostree --repo=repos/upgrade summary --update ${GPGARGS}
+cp repos/upgrade/summary repos/upgrade/summary.idx
+cp repos/upgrade/summary.sig repos/upgrade/summary.idx.sig
+old_digest=$(sha256 < repos/upgrade/summary.idx)
+cp repos/upgrade/summary.idx.sig previous.sig
+$FLATPAK build-update-repo ${GPGARGS} --no-update-appstream repos/upgrade >&2
+assert_not_streq "$(sha256 < repos/upgrade/summary.idx)" "$old_digest"
+cmp previous.sig "repos/upgrade/summaries/$old_digest.idx.sig"
+
+ok "recover the previous index signature while publishing an upgrade"
+
+ostree --repo=repos/upgrade summary --update
+cp repos/upgrade/summary repos/upgrade/summary.idx
+old_digest=$(sha256 < repos/upgrade/summary.idx)
+rm -f "repos/upgrade/summaries/$old_digest.idx.sig" repos/upgrade/summary.idx.sig
+ln -s missing "repos/upgrade/summaries/$old_digest.idx.sig"
+ln -s missing repos/upgrade/summary.idx.sig
+$FLATPAK build-update-repo --no-update-appstream repos/upgrade >&2
+assert_not_streq "$(sha256 < repos/upgrade/summary.idx)" "$old_digest"
+test ! -L repos/upgrade/summary.idx.sig
+
+ok "publish an unsigned index when previous signature files cannot be read"
+
 done_testing
