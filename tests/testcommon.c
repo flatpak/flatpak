@@ -78,6 +78,38 @@ test_gzip_large_input (void)
 }
 
 static void
+test_summary_diff_operation_table (void)
+{
+  static const char reuse_one_byte[] = FLATPAK_SUMMARY_DIFF_HEADER
+                                       "\x01\x00\x00\x00"
+                                       "\x01\x00\x00\x00";
+  g_autoptr(GBytes) old = g_bytes_new_static ("x", 1);
+  const size_t table_end = sizeof reuse_one_byte - 1;
+
+  for (size_t len = table_end - 1; len <= table_end; len++)
+    {
+      g_autoptr(GBytes) raw = g_bytes_new_static (reuse_one_byte, len);
+      g_autoptr(GError) error = NULL;
+      g_autoptr(GBytes) diff = flatpak_zlib_compress_bytes (raw, -1, &error);
+      g_autoptr(GBytes) result = NULL;
+
+      g_assert_no_error (error);
+      result = flatpak_summary_apply_diff (old, diff, &error);
+      if (len == table_end)
+        {
+          g_assert_no_error (error);
+          g_assert_nonnull (result);
+          g_assert_true (g_bytes_equal (result, old));
+        }
+      else
+        {
+          g_assert_error (error, G_IO_ERROR, G_IO_ERROR_FAILED);
+          g_assert_null (result);
+        }
+    }
+}
+
+static void
 test_summary_diff_output_size (void)
 {
   const size_t limit = G_MAXINT32;
@@ -1650,6 +1682,7 @@ main (int argc, char *argv[])
   g_test_add_func ("/common/extra-data-sizes", test_extra_data_sizes);
   g_test_add_func ("/common/summary-diff-chunk-size", test_summary_diff_chunk_size);
   g_test_add_func ("/common/summary-diff-output-size", test_summary_diff_output_size);
+  g_test_add_func ("/common/summary-diff-operation-table", test_summary_diff_operation_table);
   g_test_add_func ("/common/gzip-large-input", test_gzip_large_input);
   g_test_add_func ("/common/subpaths-merge", test_subpaths_merge);
   g_test_add_func ("/common/appdata", test_parse_appdata);
