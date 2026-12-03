@@ -277,7 +277,7 @@ typedef struct
 {
   FlatpakInstance *instance;
   guint            pid;
-  guint            attempt;
+  size_t           attempt;
 } BwrapinfoWatcherData;
 
 static void

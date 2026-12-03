@@ -291,7 +291,7 @@ flatpak_oci_signatures_load_from_dfd (FlatpakOciSignatures *self,
                                       GCancellable         *cancellable,
                                       GError              **error)
 {
-  for (guint i = 1; i < G_MAXUINT; i++)
+  for (unsigned int i = 1; i < G_MAXUINT; i++)
     {
       g_autofree char *filename = g_strdup_printf ("signature-%u", i);
       g_autoptr(GError) local_error = NULL;
