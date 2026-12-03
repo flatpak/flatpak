@@ -77,6 +77,9 @@ FlatpakDir * flatpak_find_installed_pref (const char         *pref,
                                           GCancellable       *cancellable,
                                           GError            **error);
 
+gboolean flatpak_check_choice_count (size_t   count,
+                                     gboolean include_all,
+                                     GError **error);
 gboolean flatpak_resolve_duplicate_remotes (GPtrArray    *dirs,
                                             const char   *remote_name,
                                             gboolean      opt_noninteractive,

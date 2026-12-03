@@ -297,10 +297,10 @@ flatpak_load_gpg_keys (char        **gpg_import,
   return g_memory_output_stream_steal_as_bytes (G_MEMORY_OUTPUT_STREAM (output_stream));
 }
 
-static gboolean
-check_choice_count (size_t   count,
-                    gboolean include_all,
-                    GError **error)
+gboolean
+flatpak_check_choice_count (size_t   count,
+                            gboolean include_all,
+                            GError **error)
 {
   if (count > (size_t) G_MAXINT - (include_all ? 1 : 0))
     return flatpak_fail (error, _("Too many choices to display"));
@@ -347,7 +347,7 @@ flatpak_resolve_duplicate_remotes (GPtrArray    *dirs,
       if (opt_noninteractive)
         return flatpak_fail (error, _("Remote ‘%s’ found in multiple installations, unable to proceed in non-interactive mode"), remote_name);
 
-      if (!check_choice_count (dirs_with_remote->len, FALSE, error))
+      if (!flatpak_check_choice_count (dirs_with_remote->len, FALSE, error))
         return FALSE;
 
       g_auto(GStrv) names = g_new0 (char *, dirs_with_remote->len + 1);
@@ -486,7 +486,7 @@ flatpak_resolve_matching_refs (const char *remote_name,
         {
           g_auto(GStrv) refs_str = NULL;
 
-          if (!check_choice_count (refs->len, FALSE, error))
+          if (!flatpak_check_choice_count (refs->len, FALSE, error))
             return FALSE;
 
           g_ptr_array_sort (refs, compare_install_choices);
@@ -579,7 +579,7 @@ flatpak_resolve_matching_installed_refs (gboolean    assume_yes,
       else
         {
           size_t len = ref_dir_pairs->len;
-          if (!check_choice_count (len, !only_one, error))
+          if (!flatpak_check_choice_count (len, !only_one, error))
             return FALSE;
           if (!only_one)
             len++;
@@ -648,7 +648,7 @@ flatpak_resolve_matching_remotes (GPtrArray      *remote_dir_pairs,
     }
   else
     {
-      if (!check_choice_count (remote_dir_pairs->len, FALSE, error))
+      if (!flatpak_check_choice_count (remote_dir_pairs->len, FALSE, error))
         return FALSE;
 
       g_auto(GStrv) names = g_new0 (char *, remote_dir_pairs->len + 1);

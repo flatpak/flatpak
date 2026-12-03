@@ -109,9 +109,11 @@ choose_remote_for_ref (FlatpakTransaction *transaction,
     }
   else
     {
-      if (n_remotes > G_MAXINT)
+      g_autoptr(GError) error = NULL;
+
+      if (!flatpak_check_choice_count (n_remotes, FALSE, &error))
         {
-          g_printerr ("%s\n", _("Too many choices to display"));
+          g_printerr ("%s\n", error->message);
           return -1;
         }
 

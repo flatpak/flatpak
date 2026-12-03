@@ -1,5 +1,7 @@
 #include "config.h"
 
+#include <fcntl.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -132,6 +134,39 @@ test_number_prompt (void)
   g_set_print_handler (print_func);
   g_string_free (g_print_buffer, TRUE);
   g_print_buffer = NULL;
+}
+
+static void
+test_number_prompt_long_line (void)
+{
+  if (g_test_subprocess ())
+    {
+      glnx_autofd int master = posix_openpt (O_RDWR | O_NOCTTY);
+      glnx_autofd int slave = -1;
+      g_autofree char *digits = g_strnfill (511, '9');
+      g_autofree char *input = g_strdup_printf ("%s1\n2\n%s1\n3-4\n", digits, digits);
+      g_autofree int *choices = NULL;
+
+      g_assert_cmpint (master, >=, 0);
+      g_assert_cmpint (grantpt (master), ==, 0);
+      g_assert_cmpint (unlockpt (master), ==, 0);
+      slave = open (ptsname (master), O_RDWR | O_NOCTTY);
+      g_assert_cmpint (slave, >=, 0);
+      g_assert_cmpint (dup2 (slave, STDIN_FILENO), ==, STDIN_FILENO);
+      g_assert_cmpint (dup2 (slave, STDOUT_FILENO), ==, STDOUT_FILENO);
+      g_assert_cmpint (write (master, input, strlen (input)), ==, strlen (input));
+
+      g_assert_cmpint (flatpak_number_prompt (FALSE, 1, 4, "Single"), ==, 2);
+      choices = flatpak_numbers_prompt (FALSE, 1, 4, "Multiple");
+      g_assert_nonnull (choices);
+      g_assert_cmpint (choices[0], ==, 3);
+      g_assert_cmpint (choices[1], ==, 4);
+      g_assert_cmpint (choices[2], ==, 0);
+      return;
+    }
+
+  g_test_trap_subprocess (NULL, 5 * G_USEC_PER_SEC, 0);
+  g_test_trap_assert_passed ();
 }
 
 static void
@@ -708,6 +743,7 @@ main (int argc, char *argv[])
   g_test_add_func ("/app/format-progress-remaining-time", test_format_progress_remaining_time);
   g_test_add_func ("/app/looks-like-branch", test_looks_like_branch);
   g_test_add_func ("/app/number-prompt", test_number_prompt);
+  g_test_add_func ("/app/number-prompt-long-line", test_number_prompt_long_line);
   g_test_add_func ("/app/parse-datetime", test_parse_datetime);
   g_test_add_func ("/app/parse-numbers", test_parse_numbers);
   g_test_add_func ("/app/string-ellipsize", test_string_ellipsize);

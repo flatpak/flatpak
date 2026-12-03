@@ -225,11 +225,12 @@ flatpak_yes_no_prompt (gboolean default_yes, const char *prompt, ...)
 }
 
 static gboolean
-parse_number (const char *s, int *out)
+parse_number (const char *s, int min, int max, int *out)
 {
   guint64 value;
 
-  if (!g_ascii_string_to_unsigned (s, 10, 0, G_MAXINT, &value, NULL))
+  if (max < MAX (min, 0) ||
+      !g_ascii_string_to_unsigned (s, 10, MAX (min, 0), max, &value, NULL))
     return FALSE;
 
   *out = (int) value;
@@ -283,7 +284,7 @@ flatpak_number_prompt (gboolean default_yes, int min, int max, const char *promp
         return 1;
 
       int res;
-      if (parse_number (buf, &res) && res >= min && res <= max)
+      if (parse_number (buf, min, max, &res))
         return res;
     }
 }
@@ -323,10 +324,10 @@ flatpak_parse_numbers (const char *buf,
       if (dash != NULL)
         *dash = '\0';
 
-      if (!parse_number (parts[i], &a) || a < min || a > max)
+      if (!parse_number (parts[i], min, max, &a))
         return NULL;
       b = a;
-      if (dash != NULL && (!parse_number (dash + 1, &b) || b < min || b > max))
+      if (dash != NULL && !parse_number (dash + 1, min, max, &b))
         return NULL;
 
       for (unsigned int j = a; j <= (unsigned int) b; j++)
