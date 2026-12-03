@@ -1,5 +1,6 @@
 #include "config.h"
 
+#include <errno.h>
 #include <locale.h>
 #include <string.h>
 #include <sys/mman.h>
@@ -42,6 +43,11 @@ test_gzip_large_input (void)
 
   /* Untouched anonymous pages read as zero without allocating 8 GiB of RAM. */
   data = mmap (NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  if (data == MAP_FAILED && errno == ENOMEM)
+    {
+      g_test_skip ("Cannot reserve 8 GiB for the gzip input");
+      return;
+    }
   g_assert_true (data != MAP_FAILED);
   data[size - 1] = 1;
   input = g_bytes_new_static (data, size);
