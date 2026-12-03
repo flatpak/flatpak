@@ -1328,6 +1328,26 @@ skip_escape_sequence (const char *p)
   return p;
 }
 
+char *
+copy_styled_suffix (const char *text, const char *suffix)
+{
+  g_autoptr(GString) result = g_string_new (NULL);
+
+  while (text < suffix)
+    {
+      const char *escape = memchr (text, '\x1b', suffix - text);
+      if (escape == NULL)
+        break;
+
+      text = skip_escape_sequence (escape);
+      if (text[-1] == 'm')
+        g_string_append_len (result, escape, text - escape);
+    }
+
+  g_string_append (result, suffix);
+  return g_string_free (g_steal_pointer (&result), FALSE);
+}
+
 static int
 character_width (gunichar c)
 {

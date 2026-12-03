@@ -367,6 +367,10 @@ print_row (GString *row_s, gboolean bold, size_t *skip, int columns, GString *ou
   *skip -= MIN (*skip, rows);
   if (visible != NULL)
     {
+      g_autofree char *styled = NULL;
+      if (visible != row_s->str)
+        visible = styled = copy_styled_suffix (row_s->str, visible);
+
       if (out != NULL)
         {
           if (bold)

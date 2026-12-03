@@ -471,10 +471,12 @@ test_table_skip_wrapped_rows (void)
   flatpak_table_printer_print_full_to_string (printer, (size_t) G_MAXINT + 1, 3, &rows, NULL, out);
   g_assert_cmpstr (out->str, ==, "");
 
-  flatpak_table_printer_add_span (printer, "ab" FLATPAK_ANSI_BOLD_ON "界界" FLATPAK_ANSI_BOLD_OFF);
+  flatpak_table_printer_add_span (printer, "a" FLATPAK_ANSI_BOLD_ON "b" FLATPAK_ANSI_GREEN "界界"
+                                  FLATPAK_ANSI_BOLD_OFF FLATPAK_ANSI_COLOR_RESET);
   flatpak_table_printer_finish_row (printer);
   flatpak_table_printer_print_full_to_string (printer, 6, 3, &rows, NULL, out);
-  g_assert_cmpstr (out->str, ==, FLATPAK_ANSI_BOLD_ON "界界" FLATPAK_ANSI_BOLD_OFF);
+  g_assert_cmpstr (out->str, ==, FLATPAK_ANSI_BOLD_ON FLATPAK_ANSI_GREEN "界界"
+                   FLATPAK_ANSI_BOLD_OFF FLATPAK_ANSI_COLOR_RESET);
   g_assert_cmpuint (rows, ==, 8);
 }
 
