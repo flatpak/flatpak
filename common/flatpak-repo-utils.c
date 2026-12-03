@@ -744,6 +744,25 @@ flatpak_repo_load_digested_summary (OstreeRepo *repo,
   return g_variant_ref_sink (g_variant_new_from_bytes (OSTREE_SUMMARY_GVARIANT_FORMAT, bytes, TRUE));
 }
 
+char *
+flatpak_summary_digest (GBytes *bytes)
+{
+  g_autoptr(GChecksum) checksum = g_checksum_new (G_CHECKSUM_SHA256);
+  size_t remaining;
+  const unsigned char *data = g_bytes_get_data (bytes, &remaining);
+
+  /* Older GLib SHA-256 implementations count at most one carry per update. */
+  while (remaining > 0)
+    {
+      size_t chunk = MIN (remaining, (size_t) G_MAXINT32);
+      g_checksum_update (checksum, data, chunk);
+      data += chunk;
+      remaining -= chunk;
+    }
+
+  return g_strdup (g_checksum_get_string (checksum));
+}
+
 static char *
 flatpak_repo_save_digested_summary (OstreeRepo   *repo,
                                     const char   *name,
@@ -765,9 +784,8 @@ flatpak_repo_save_digested_summary (OstreeRepo   *repo,
                                error))
     return NULL;
 
-  digest = g_compute_checksum_for_data (G_CHECKSUM_SHA256,
-                                        g_variant_get_data (summary),
-                                        g_variant_get_size (summary));
+  data = g_variant_get_data_as_bytes (summary);
+  digest = flatpak_summary_digest (data);
   filename = g_strconcat (digest, ".gz", NULL);
 
   path = g_build_filename ("summaries", filename, NULL);
@@ -780,7 +798,6 @@ flatpak_repo_save_digested_summary (OstreeRepo   *repo,
       return g_steal_pointer (&digest);
     }
 
-  data = g_variant_get_data_as_bytes (summary);
   compressed_data = flatpak_zlib_compress_bytes (data, -1, error);
   if (compressed_data == NULL)
     return NULL;
@@ -2153,9 +2170,9 @@ generate_summary_index (OstreeRepo   *repo,
       if  (subsummary_content == NULL)
         return NULL;  /* This really should always be there as we're supposed to index it */
 
-      /* Deltas reconstruct into a GByteArray. Publish just the full
-       * subsummary if its size exceeds the array's guint length. */
-      if (old_index_v && g_variant_get_size (subsummary_content) <= G_MAXUINT)
+      /* Older clients round GByteArray allocations to a power of two in a
+       * guint. Publish only the full subsummary from 2 GiB onwards. */
+      if (old_index_v && g_variant_get_size (subsummary_content) <= G_MAXINT32)
         {
           VarSummaryIndexRef old_index = var_summary_index_from_gvariant (old_index_v);
           VarSummaryIndexSubsummariesRef old_subsummaries = var_summary_index_get_subsummaries (old_index);
@@ -2465,13 +2482,15 @@ flatpak_repo_update (OstreeRepo   *repo,
     }
 
   if (summary_index)
-    index_digest = g_compute_checksum_for_data (G_CHECKSUM_SHA256,
-                                                g_variant_get_data (summary_index),
-                                                g_variant_get_size (summary_index));
+    {
+      g_autoptr(GBytes) bytes = g_variant_get_data_as_bytes (summary_index);
+      index_digest = flatpak_summary_digest (bytes);
+    }
   if (old_index)
-    old_index_digest = g_compute_checksum_for_data (G_CHECKSUM_SHA256,
-                                                    g_variant_get_data (old_index),
-                                                    g_variant_get_size (old_index));
+    {
+      g_autoptr(GBytes) bytes = g_variant_get_data_as_bytes (old_index);
+      old_index_digest = flatpak_summary_digest (bytes);
+    }
 
   /* Release the memory-mapped summary index file before replacing it,
      to avoid failure on filesystems like cifs */

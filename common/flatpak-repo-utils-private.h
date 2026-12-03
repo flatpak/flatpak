@@ -166,6 +166,7 @@ GVariant *flatpak_repo_load_digested_summary (OstreeRepo *repo,
                                               const char *digest,
                                               GError    **error);
 
+char *flatpak_summary_digest (GBytes *bytes);
 GBytes *flatpak_summary_apply_diff (GBytes *old,
                                     GBytes *diff,
                                     GError **error);

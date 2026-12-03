@@ -20,7 +20,7 @@ static void
 test_gzip_large_input (void)
 {
 #if GLIB_SIZEOF_SIZE_T > 4
-  const size_t size = (size_t) G_MAXUINT + 1;
+  const size_t size = (size_t) 8 << 30;
   unsigned char *data;
   g_autoptr(GBytes) input = NULL;
   g_autoptr(GBytes) compressed = NULL;
@@ -36,16 +36,16 @@ test_gzip_large_input (void)
 
   if (!g_test_slow ())
     {
-      g_test_skip ("Reading 4 GiB requires slow mode");
+      g_test_skip ("Reading 8 GiB requires slow mode");
       return;
     }
 
-  /* Untouched anonymous pages read as zero without allocating 4 GiB of RAM. */
+  /* Untouched anonymous pages read as zero without allocating 8 GiB of RAM. */
   data = mmap (NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
   g_assert_true (data != MAP_FAILED);
   data[size - 1] = 1;
   input = g_bytes_new_static (data, size);
-  expected = g_compute_checksum_for_bytes (G_CHECKSUM_SHA256, input);
+  expected = flatpak_summary_digest (input);
   compressed = flatpak_zlib_compress_bytes (input, 1, &error);
   g_assert_no_error (error);
   g_assert_nonnull (compressed);
@@ -64,7 +64,7 @@ test_gzip_large_input (void)
   g_clear_pointer (&input, g_bytes_unref);
   munmap (data, size);
 #else
-  g_test_skip ("4 GiB cannot fit in size_t");
+  g_test_skip ("8 GiB cannot fit in size_t");
 #endif
 }
 
