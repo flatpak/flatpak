@@ -2135,59 +2135,45 @@ flatpak_check_required_version (const char *ref,
   return TRUE;
 }
 
-static int
-dist (const char *s, int ls, const char *t, int lt, int i, int j, int *d)
-{
-  int x, y;
-
-  if (d[i * (lt + 1) + j] >= 0)
-    return d[i * (lt + 1) + j];
-
-  if (i == ls)
-    x = lt - j;
-  else if (j == lt)
-    x = ls - i;
-  else if (s[i] == t[j])
-    x = dist (s, ls, t, lt, i + 1, j + 1, d);
-  else
-    {
-      x = dist (s, ls, t, lt, i + 1, j + 1, d);
-      y = dist (s, ls, t, lt, i, j + 1, d);
-      if (y < x)
-        x = y;
-      y = dist (s, ls, t, lt, i + 1, j, d);
-      if (y < x)
-        x = y;
-      x++;
-    }
-
-  d[i * (lt + 1) + j] = x;
-
-  return x;
-}
-
 int
 flatpak_levenshtein_distance (const char *s,
                               gssize ls,
                               const char *t,
                               gssize lt)
 {
-  int i, j;
-  int *d;
+  size_t s_len = ls < 0 ? strlen (s) : (size_t) ls;
+  size_t t_len = lt < 0 ? strlen (t) : (size_t) lt;
+  g_autofree size_t *row = NULL;
 
-  if (ls < 0)
-    ls = strlen (s);
+  while (s_len > 0 && t_len > 0 && *s == *t)
+    {
+      s++;
+      t++;
+      s_len--;
+      t_len--;
+    }
 
-  if (lt < 0)
-    lt = strlen (t);
+  if (s_len == 0 || t_len == 0)
+    return MIN (MAX (s_len, t_len), G_MAXINT);
 
-  d = alloca (sizeof (int) * (ls + 1) * (lt + 1));
+  row = g_new (size_t, t_len + 1);
+  for (size_t j = 0; j <= t_len; j++)
+    row[j] = j;
 
-  for (i = 0; i <= ls; i++)
-    for (j = 0; j <= lt; j++)
-      d[i * (lt + 1) + j] = -1;
+  for (size_t i = 1; i <= s_len; i++)
+    {
+      size_t diagonal = row[0];
+      row[0] = i;
+      for (size_t j = 1; j <= t_len; j++)
+        {
+          size_t above = row[j];
+          size_t substitution = diagonal + (s[i - 1] != t[j - 1]);
+          row[j] = MIN (substitution, MIN (above, row[j - 1]) + 1);
+          diagonal = above;
+        }
+    }
 
-  return dist (s, ls, t, lt, 0, 0, d);
+  return MIN (row[t_len], G_MAXINT);
 }
 
 /* Convert an app id to a dconf path in the obvious way.
