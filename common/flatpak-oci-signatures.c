@@ -187,7 +187,6 @@ flatpak_oci_verify_signature (OstreeRepo *repo,
   g_auto(gpgme_data_t) plain_buffer = NULL;
   gpgme_verify_result_t vresult;
   gpgme_signature_t sig;
-  int valid_count;
   g_autoptr(GString) plain = NULL;
   g_autoptr(GBytes) plain_bytes = NULL;
   g_autoptr(FlatpakJson) json = NULL;
@@ -233,14 +232,13 @@ flatpak_oci_verify_signature (OstreeRepo *repo,
 
   vresult = gpgme_op_verify_result (context);
 
-  valid_count = 0;
   for (sig = vresult->signatures; sig != NULL; sig = sig->next)
     {
       if (signature_is_valid (sig))
-        valid_count++;
+        break;
     }
 
-  if (valid_count == 0)
+  if (sig == NULL)
     {
       g_set_error_literal (error, G_IO_ERROR, G_IO_ERROR_FAILED,
                            "GPG signatures found, but none are in trusted keyring");
