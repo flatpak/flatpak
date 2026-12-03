@@ -320,11 +320,11 @@ choose_identity (FlatpakPolkitAgentTextListener *listener,
                  GList                   *identities)
 {
   GList *l;
-  guint n;
-  guint num_identities;
+  size_t n;
+  size_t num_identities;
   GString *str;
   PolkitIdentity *ret;
-  guint num;
+  long num;
   gchar *endp;
 
   ret = NULL;
@@ -335,11 +335,11 @@ choose_identity (FlatpakPolkitAgentTextListener *listener,
       PolkitIdentity *identity = POLKIT_IDENTITY (l->data);
       gchar *s;
       s = identity_to_human_readable_string (identity);
-      fprintf (listener->tty, " %d.  %s\n", n + 1, s);
+      fprintf (listener->tty, " %zu.  %s\n", n + 1, s);
       g_free (s);
     }
   num_identities = n;
-  fprintf (listener->tty, "Choose identity to authenticate as (1-%d): ", num_identities);
+  fprintf (listener->tty, "Choose identity to authenticate as (1-%zu): ", num_identities);
   fflush (listener->tty);
 
   str = g_string_new (NULL);
@@ -364,14 +364,17 @@ choose_identity (FlatpakPolkitAgentTextListener *listener,
         }
     }
 
+  errno = 0;
   num = strtol (str->str, &endp, 10);
-  if (str->len == 0 || *endp != '\0' || (num < 1 || num > num_identities))
+  if (errno == ERANGE || endp != str->str + str->len ||
+      num < 1 || (unsigned long) num > num_identities ||
+      (unsigned long) (num - 1) > G_MAXUINT)
     {
       fprintf (listener->tty, "Invalid response `%s'.\n", str->str);
       goto out;
     }
 
-  ret = g_list_nth_data (identities, num-1);
+  ret = g_list_nth_data (identities, (guint) (num - 1));
 
  out:
   g_string_free (str, TRUE);
