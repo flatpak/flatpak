@@ -283,4 +283,16 @@ assert_streq "$(stat -c '%i %y' "$summary_file")" "$repaired_stat"
 
 ok "repair and reuse an unchanged subsummary"
 
+$FLATPAK build-update-repo ${GPGARGS} --no-update-appstream repos/test >&2
+index_digest=$(sha256 < repos/test/summary.idx)
+legacy_sig="repos/test/summaries/$(printf '%064d' 0).idx.sig"
+mv "repos/test/summaries/${index_digest}.idx.sig" "$legacy_sig"
+cp repos/test/summary.idx.sig expected.sig
+$FLATPAK build-update-repo --no-update-appstream repos/test >&2
+cmp expected.sig "$legacy_sig"
+$FLATPAK build-update-repo --no-update-appstream repos/test >&2
+assert_not_has_file "$legacy_sig"
+
+ok "keep a legacy index signature for one update"
+
 done_testing

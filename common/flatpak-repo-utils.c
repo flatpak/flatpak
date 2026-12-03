@@ -2237,6 +2237,7 @@ static gboolean
 flatpak_repo_gc_digested_summaries (OstreeRepo *repo,
                                     const char *index_digest,           /* The digest of the current (new) index (if any) */
                                     const char *old_index_digest,       /* The digest of the previous index (if any) */
+                                    GBytes *old_index_sig,
                                     GHashTable *digested_summaries,     /* generated */
                                     GHashTable *digested_summary_cache, /* generated + referenced */
                                     GCancellable *cancellable,
@@ -2314,6 +2315,15 @@ flatpak_repo_gc_digested_summaries (OstreeRepo *repo,
               if (g_strcmp0 (digest, old_index_digest) == 0)
                 continue; /* Always keep previous one, to avoid some races */
 
+              if (old_index_sig != NULL)
+                {
+                  g_autoptr(GBytes) sig = flatpak_load_file_at (iter.fd, dent->d_name, cancellable, error);
+                  if (sig == NULL)
+                    return FALSE;
+                  if (g_bytes_equal (sig, old_index_sig))
+                    continue;
+                }
+
               /* Remove the rest */
               remove = TRUE;
             }
@@ -2370,6 +2380,7 @@ flatpak_repo_update (OstreeRepo   *repo,
   g_autoptr(GHashTable) digested_summaries = NULL;
   g_autoptr(GHashTable) digested_summary_cache = NULL;
   g_autoptr(GBytes) index_sig = NULL;
+  g_autoptr(GBytes) old_index_sig = NULL;
   time_t old_compat_sig_mtime;
   GKeyFile *config;
   gboolean disable_index = (flags & FLATPAK_REPO_UPDATE_FLAG_DISABLE_INDEX) != 0;
@@ -2502,6 +2513,28 @@ flatpak_repo_update (OstreeRepo   *repo,
   index_digest = summary_index_digest (summary_index);
   old_index_digest = summary_index_digest (old_index);
 
+  if (!disable_index && old_index_digest != NULL)
+    {
+      int repo_fd = ostree_repo_get_dfd (repo);
+      g_autofree char *path = g_strconcat ("summaries/", old_index_digest, ".idx.sig", NULL);
+      struct stat stbuf;
+
+      /* Older publishers could name a large index using a truncated hash.
+       * Its unversioned signature identifies the copy clients still request. */
+      if (!glnx_fstatat_allow_noent (repo_fd, path, &stbuf, AT_SYMLINK_NOFOLLOW, error))
+        return FALSE;
+      if (errno == ENOENT)
+        {
+          g_autoptr(GError) local_error = NULL;
+          old_index_sig = flatpak_load_file_at (repo_fd, "summary.idx.sig", cancellable, &local_error);
+          if (old_index_sig == NULL && !g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_NOT_FOUND))
+            {
+              g_propagate_error (error, g_steal_pointer (&local_error));
+              return FALSE;
+            }
+        }
+    }
+
   /* Release the memory-mapped summary index file before replacing it,
      to avoid failure on filesystems like cifs */
   g_clear_pointer (&old_index, g_variant_unref);
@@ -2538,7 +2571,8 @@ flatpak_repo_update (OstreeRepo   *repo,
     }
 
   if (!disable_index &&
-      !flatpak_repo_gc_digested_summaries (repo, index_digest, old_index_digest, digested_summaries, digested_summary_cache, cancellable, error))
+      !flatpak_repo_gc_digested_summaries (repo, index_digest, old_index_digest, old_index_sig,
+                                           digested_summaries, digested_summary_cache, cancellable, error))
     return FALSE;
 
   return TRUE;
