@@ -1243,7 +1243,7 @@ slashed_str_strcasestr (const char *haystack,
                         gsize haystack_len,
                         const char *needle)
 {
-  gssize needle_len = strlen (needle);
+  size_t needle_len = strlen (needle);
 
   if (needle_len > haystack_len)
     return FALSE;
@@ -1251,7 +1251,7 @@ slashed_str_strcasestr (const char *haystack,
   if (needle_len == 0)
     return TRUE;
 
-  for (gssize i = 0; i <= haystack_len - needle_len; i++)
+  for (size_t i = 0; i <= haystack_len - needle_len; i++)
     {
       if (g_ascii_strncasecmp (haystack + i, needle, needle_len) == 0)
         return TRUE;

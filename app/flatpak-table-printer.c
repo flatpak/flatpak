@@ -450,8 +450,8 @@ print_full (FlatpakTablePrinter *printer,
   size_t rows = 0;
   size_t total_skip = skip;
   int width;
-  int expand_columns;
-  int shrink_columns;
+  size_t expand_columns = 0;
+  gboolean has_shrinkable_columns = FALSE;
   gboolean has_title;
   int expand_by, expand_extra;
 
@@ -522,8 +522,6 @@ print_full (FlatpakTablePrinter *printer,
   for (i = 0; i < printer->n_columns; i++)
     width = width + 1 + widths[i];
 
-  expand_columns = 0;
-  shrink_columns = 0;
   for (i = 0; i < printer->columns->len; i++)
     {
       TableColumn *col = g_ptr_array_index (printer->columns, i);
@@ -532,7 +530,7 @@ print_full (FlatpakTablePrinter *printer,
       if (col && col->expand)
         expand_columns++;
       if (col && col->ellipsize)
-        shrink_columns++;
+        has_shrinkable_columns = TRUE;
     }
 
   expand_by = 0;
@@ -545,7 +543,7 @@ print_full (FlatpakTablePrinter *printer,
       width += excess;
     }
 
-  if (shrink_columns > 0)
+  if (has_shrinkable_columns)
     {
       int shortfall = MAX (width - columns, 0);
       int last;
