@@ -172,7 +172,7 @@ GBytes *flatpak_summary_apply_diff (GBytes *old,
 
 /* The high nibble of an encoded operation holds its kind. */
 static inline uint32_t
-flatpak_summary_diff_take_chunk (gsize *remaining)
+flatpak_summary_diff_take_chunk (size_t *remaining)
 {
   uint32_t chunk = MIN (*remaining, 0x0fffffffU);
   *remaining -= chunk;

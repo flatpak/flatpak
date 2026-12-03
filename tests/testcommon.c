@@ -18,7 +18,7 @@
 static void
 test_summary_diff_chunk_size (void)
 {
-  gsize remaining = 0x10000000;
+  size_t remaining = 0x10000000;
 
   g_assert_cmpuint (flatpak_summary_diff_take_chunk (&remaining), ==, 0x0fffffff);
   g_assert_cmpuint (remaining, ==, 1);
