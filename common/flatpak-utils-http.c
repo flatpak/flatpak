@@ -789,6 +789,7 @@ flatpak_load_uri_full (FlatpakHttpSession    *http_session,
   guint n_retries_remaining = DEFAULT_N_NETWORK_RETRIES;
   g_autoptr(GMainContextPopDefault) main_context = NULL;
   gboolean success = FALSE;
+  int last_http_status = 0;
 
   /* Ensure we handle file: uris the same independent of backend */
   if (g_ascii_strncasecmp (uri, "file:", 5) == 0)
@@ -826,6 +827,9 @@ flatpak_load_uri_full (FlatpakHttpSession    *http_session,
         }
 
       success = flatpak_download_http_uri_once (http_session, &data, uri, &local_error);
+      /* A later attempt can fail to connect after the server already replied. */
+      if (success || data.status != 0)
+        last_http_status = data.status;
 
       if (success)
         break;
@@ -835,7 +839,7 @@ flatpak_load_uri_full (FlatpakHttpSession    *http_session,
   while (flatpak_http_should_retry_request (local_error, n_retries_remaining--));
 
   if (out_status)
-    *out_status = data.status;
+    *out_status = last_http_status;
 
   if (success)
     {

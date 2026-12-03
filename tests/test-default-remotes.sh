@@ -170,4 +170,12 @@ assert_fail ${FLATPAK} --system remote-add --if-not-exists added-default "http:/
 
 ok "only tolerate connection failures for an existing unfiltered remote"
 
+echo 500 > repos/retry.flatpakrepo.http-status
+httpd web-server.py --once repos
+port=$(cat httpd-port)
+assert_fail ${FLATPAK} --system remote-add --if-not-exists added-default "http://127.0.0.1:${port}/retry.flatpakrepo"
+assert_file_has_content httpd-log 'GET /retry\.flatpakrepo HTTP/[^"]*" 500'
+
+ok "report a failed download when the server goes offline after an HTTP error"
+
 done_testing
