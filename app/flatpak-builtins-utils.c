@@ -1065,6 +1065,13 @@ format_duration (uint64_t duration)
     return g_strdup_printf ("%02d:%02d", m, s);
 }
 
+int
+progress_bar_length (int table_width, int label_width, int speed_width)
+{
+  int64_t available = (int64_t) table_width - label_width - speed_width - 6;
+  return CLAMP (available, 0, 20);
+}
+
 char *
 format_progress_remaining_time (uint64_t bytes_transferred,
                                 uint64_t bytes_total,

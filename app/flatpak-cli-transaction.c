@@ -324,12 +324,12 @@ progress_changed_cb (FlatpakTransactionProgress *progress,
                                                   flatpak_transaction_progress_get_is_estimating (progress));
       /* Formatted size/remaining time in seconds */
       speed = g_strdup_printf (_("%s/s%s%s"), formatted_bytes_sec, remaining ? "  " : "", remaining ? remaining : "");
-      cli->speed_len = MAX (cli->speed_len, strlen (speed) + 2);
+      cli->speed_len = MAX (cli->speed_len, cell_width (speed) + 2);
     }
 
   spin_op_progress (cli, op);
 
-  bar_length = MIN (20, cli->table_width - (strlen (cli->progress_msg) + 6 + cli->speed_len));
+  bar_length = progress_bar_length (cli->table_width, cell_width (cli->progress_msg), cli->speed_len);
 
   n_full = (bar_length * percent) / 100;
   partial = (((bar_length * percent) % 100) * G_N_ELEMENTS (partial_blocks)) / 100;

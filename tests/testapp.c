@@ -761,6 +761,15 @@ test_parse_datetime (void)
 }
 
 static void
+test_progress_bar_length (void)
+{
+  g_assert_cmpint (progress_bar_length (12, 8, 4), ==, 0);
+  g_assert_cmpint (progress_bar_length (18, 8, 4), ==, 0);
+  g_assert_cmpint (progress_bar_length (19, 8, 4), ==, 1);
+  g_assert_cmpint (progress_bar_length (80, 8, 4), ==, 20);
+}
+
+static void
 test_format_progress_remaining_time (void)
 {
   g_autofree char *remaining = NULL;
@@ -812,6 +821,7 @@ main (int argc, char *argv[])
   g_test_add_func ("/app/fancy-output", test_fancy_output);
   g_test_add_func ("/app/format-choices", test_format_choices);
   g_test_add_func ("/app/format-progress-remaining-time", test_format_progress_remaining_time);
+  g_test_add_func ("/app/progress-bar-length", test_progress_bar_length);
   g_test_add_func ("/app/looks-like-branch", test_looks_like_branch);
   g_test_add_func ("/app/number-prompt", test_number_prompt);
   g_test_add_func ("/app/number-prompt-long-line", test_number_prompt_long_line);
