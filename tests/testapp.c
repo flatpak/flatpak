@@ -144,7 +144,7 @@ test_number_prompt_long_line (void)
       glnx_autofd int master = posix_openpt (O_RDWR | O_NOCTTY);
       glnx_autofd int slave = -1;
       g_autofree char *digits = g_strnfill (511, '9');
-      g_autofree char *input = g_strdup_printf ("%s1\n2\n%s1\n3-4\n", digits, digits);
+      g_autofree char *input = g_strdup_printf ("%s1\n2\n%s1\n3-4\n\n\n", digits, digits);
       g_autofree int *choices = NULL;
 
       g_assert_cmpint (master, >=, 0);
@@ -162,6 +162,12 @@ test_number_prompt_long_line (void)
       g_assert_cmpint (choices[0], ==, 3);
       g_assert_cmpint (choices[1], ==, 4);
       g_assert_cmpint (choices[2], ==, 0);
+
+      g_assert_cmpint (flatpak_number_prompt (TRUE, 0, 1, "Single"), ==, 1);
+      g_clear_pointer (&choices, g_free);
+      choices = flatpak_numbers_prompt (TRUE, 0, 1, "Multiple");
+      g_assert_nonnull (choices);
+      g_assert_cmpint (choices[0], ==, 0);
       return;
     }
 

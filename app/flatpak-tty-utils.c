@@ -238,7 +238,7 @@ parse_number (const char *s, int min, int max, int *out)
 }
 
 static char *
-read_number_response (const char *prompt, int min, int max)
+read_number_response (const char *prompt, int min, int max, const char *blank_default)
 {
   g_autofree char *buf = NULL;
   size_t capacity = 0;
@@ -259,15 +259,11 @@ read_number_response (const char *prompt, int min, int max)
       if (memchr (buf, '\0', n) == NULL)
         {
           g_strstrip (buf);
+          if (*buf == '\0' && blank_default != NULL && min == 0 && max == 1)
+            return g_strdup (blank_default);
           return g_steal_pointer (&buf);
         }
     }
-}
-
-static gboolean
-use_default_choice (const char *response, gboolean default_yes, int min, int max)
-{
-  return default_yes && min == 0 && max == 1 && *response == '\0';
 }
 
 long
@@ -282,12 +278,9 @@ flatpak_number_prompt (gboolean default_yes, int min, int max, const char *promp
 
   while (TRUE)
     {
-      g_autofree char *buf = read_number_response (s, min, max);
+      g_autofree char *buf = read_number_response (s, min, max, default_yes ? "1" : NULL);
       if (buf == NULL)
         return 0;
-
-      if (use_default_choice (buf, default_yes, min, max))
-        return 1;
 
       int res;
       if (parse_number (buf, min, max, &res))
@@ -360,8 +353,8 @@ flatpak_numbers_prompt (gboolean default_yes, int min, int max, const char *prom
 
   while (TRUE)
     {
-      g_autofree char *buf = read_number_response (s, min, max);
-      if (buf == NULL || use_default_choice (buf, default_yes, min, max))
+      g_autofree char *buf = read_number_response (s, min, max, default_yes ? "0" : NULL);
+      if (buf == NULL)
         return g_steal_pointer (&choice);
 
       numbers = flatpak_parse_numbers (buf, min, max);
