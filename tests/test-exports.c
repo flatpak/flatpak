@@ -1462,6 +1462,7 @@ test_runtime_dir_export_symlinks (void)
   g_autofree char *got = NULL;
   g_autofree char *expected_bwrap_path = NULL;
   g_autofree char *expected_flatpak_info_path = NULL;
+  glnx_autofd int shared_dir_fd = -1;
 
   glnx_shutil_rm_rf_at (-1, shared_dir, NULL, &error);
 
@@ -1474,6 +1475,10 @@ test_runtime_dir_export_symlinks (void)
   if (g_mkdir_with_parents (shared_dir, S_IRWXU) != 0)
     g_error ("mkdir: %s", g_strerror (errno));
 
+  shared_dir_fd = glnx_chaseat (AT_FDCWD, shared_dir,
+                                GLNX_CHASE_MUST_BE_DIRECTORY, &error);
+  g_assert_no_error (error);
+
   /* Test 1: with shared runtime dir, symlinks are created on disk */
   {
     g_autoptr(FlatpakBwrap) bwrap = flatpak_bwrap_new (NULL);
@@ -1482,7 +1487,7 @@ test_runtime_dir_export_symlinks (void)
     flatpak_bwrap_add_runtime_dir_export_symlink (bwrap,
                                                   "discord-ipc-0",
                                                   "../some-socket");
-    flatpak_bwrap_populate_runtime_dir (bwrap, shared_dir);
+    flatpak_bwrap_populate_runtime_dir (bwrap, shared_dir_fd);
     flatpak_bwrap_finish (bwrap);
 
     link_path = g_build_filename (shared_dir, "discord-ipc-0", NULL);
@@ -1507,7 +1512,7 @@ test_runtime_dir_export_symlinks (void)
     flatpak_bwrap_add_runtime_dir_export_symlink (bwrap,
                                                   "discord-ipc-0",
                                                   "../some-socket");
-    flatpak_bwrap_populate_runtime_dir (bwrap, shared_dir);
+    flatpak_bwrap_populate_runtime_dir (bwrap, shared_dir_fd);
     flatpak_bwrap_finish (bwrap);
 
     g_assert_true (g_file_test (link_path, G_FILE_TEST_IS_SYMLINK));
@@ -1526,7 +1531,7 @@ test_runtime_dir_export_symlinks (void)
     flatpak_bwrap_add_runtime_dir_export_symlink (bwrap,
                                                   "discord-ipc-0",
                                                   "../new-target");
-    flatpak_bwrap_populate_runtime_dir (bwrap, shared_dir);
+    flatpak_bwrap_populate_runtime_dir (bwrap, shared_dir_fd);
     flatpak_bwrap_finish (bwrap);
 
     got = glnx_readlinkat_malloc (AT_FDCWD, link_path, NULL, &error);
@@ -1545,7 +1550,7 @@ test_runtime_dir_export_symlinks (void)
     flatpak_bwrap_add_runtime_dir_export_symlink (bwrap,
                                                   "subdir/nested-socket",
                                                   "../../some-target");
-    flatpak_bwrap_populate_runtime_dir (bwrap, shared_dir);
+    flatpak_bwrap_populate_runtime_dir (bwrap, shared_dir_fd);
     flatpak_bwrap_finish (bwrap);
 
     nested_link_path = g_build_filename (shared_dir, "subdir", "nested-socket", NULL);
@@ -1565,7 +1570,7 @@ test_runtime_dir_export_symlinks (void)
     flatpak_bwrap_add_runtime_dir_export_symlink (bwrap,
                                                   "discord-ipc-0",
                                                   "../some-socket");
-    flatpak_bwrap_populate_runtime_dir (bwrap, NULL);
+    flatpak_bwrap_populate_runtime_dir (bwrap, -1);
     flatpak_bwrap_finish (bwrap);
 
     expected_bwrap_path = g_strdup_printf ("/run/user/%d/discord-ipc-0",

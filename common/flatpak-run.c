@@ -3278,7 +3278,7 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
   g_autofree char *checksum = NULL;
   glnx_autofd int per_app_dir_lock_fd = -1;
   g_autofree char *per_app_dir_lock_path = NULL;
-  g_autofree char *shared_xdg_runtime_dir = NULL;
+  glnx_autofd int shared_xdg_runtime_dir_fd = -1;
   int ld_so_fd = -1;
   gboolean generate_ld_so_conf = TRUE;
   gboolean use_ld_so_cache = TRUE;
@@ -3788,6 +3788,10 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
 
   if (!sandboxed)
     {
+      g_autofree char *dest = NULL;
+      g_autofree char *src = NULL;
+      int bind_fd;
+
       if (!flatpak_instance_ensure_per_app_dir (app_id,
                                                 &per_app_dir_lock_fd,
                                                 &per_app_dir_lock_path,
@@ -3796,13 +3800,20 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
 
       if (!flatpak_instance_ensure_per_app_xdg_runtime_dir (app_id,
                                                             per_app_dir_lock_fd,
-                                                            &shared_xdg_runtime_dir,
+                                                            &shared_xdg_runtime_dir_fd,
                                                             error))
         return FALSE;
 
-      flatpak_bwrap_add_arg (bwrap, "--bind");
-      flatpak_bwrap_add_arg (bwrap, shared_xdg_runtime_dir);
-      flatpak_bwrap_add_arg_printf (bwrap, "/run/user/%d", getuid ());
+      /* Bind via the fd so that a symlink planted in the per-app dir
+       * can't redirect the mount */
+      bind_fd = dup (shared_xdg_runtime_dir_fd);
+      if (bind_fd < 0)
+        return glnx_throw_errno_prefix (error, _("Unable to duplicate file descriptor"));
+
+      src = g_strdup_printf ("%d", bind_fd);
+      dest = g_strdup_printf ("/run/user/%d", getuid ());
+      flatpak_bwrap_add_fd (bwrap, bind_fd);
+      flatpak_bwrap_add_args (bwrap, "--bind-fd", src, dest, NULL);
     }
 
   if (!flatpak_run_add_dconf_args (bwrap, app_id, metakey, error))
@@ -3905,7 +3916,7 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
         flatpak_bwrap_add_args_data_fd (bwrap, "--pidns", pidns_fd, NULL);
     }
 
-  flatpak_bwrap_populate_runtime_dir (bwrap, shared_xdg_runtime_dir);
+  flatpak_bwrap_populate_runtime_dir (bwrap, shared_xdg_runtime_dir_fd);
 
   if (custom_command)
     {

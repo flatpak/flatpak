@@ -546,28 +546,11 @@ expect_symlink (int         dirfd,
 
 void
 flatpak_bwrap_populate_runtime_dir (FlatpakBwrap *bwrap,
-                                    const char *shared_xdg_runtime_dir)
+                                    int shared_xdg_runtime_dir_fd)
 {
-  glnx_autofd int runtime_dir_fd = -1;
-
-  if (shared_xdg_runtime_dir != NULL)
+  if (shared_xdg_runtime_dir_fd >= 0)
     {
-      g_autoptr(GError) local_error = NULL;
-
-      runtime_dir_fd = glnx_chaseat (AT_FDCWD, shared_xdg_runtime_dir,
-                                     GLNX_CHASE_MUST_BE_DIRECTORY,
-                                     &local_error);
-      if (runtime_dir_fd < 0)
-        {
-          g_warning ("Unable to open shared runtime dir %s: %s",
-                     shared_xdg_runtime_dir, local_error->message);
-          return;
-        }
-    }
-
-  if (runtime_dir_fd >= 0)
-    {
-      expect_symlink (runtime_dir_fd, "flatpak-info", "../../../.flatpak-info");
+      expect_symlink (shared_xdg_runtime_dir_fd, "flatpak-info", "../../../.flatpak-info");
     }
   else
     {
@@ -585,9 +568,9 @@ flatpak_bwrap_populate_runtime_dir (FlatpakBwrap *bwrap,
           const char *member = g_ptr_array_index (bwrap->runtime_dir_members, i);
           g_autofree char *target = g_strdup_printf ("../../flatpak/%s", member);
 
-          if (runtime_dir_fd >= 0)
+          if (shared_xdg_runtime_dir_fd >= 0)
             {
-              expect_symlink (runtime_dir_fd, member, target);
+              expect_symlink (shared_xdg_runtime_dir_fd, member, target);
             }
           else
             {
@@ -607,9 +590,9 @@ flatpak_bwrap_populate_runtime_dir (FlatpakBwrap *bwrap,
           const char *member = g_ptr_array_index (bwrap->runtime_dir_export_symlinks, i);
           const char *target = g_ptr_array_index (bwrap->runtime_dir_export_symlinks, i + 1);
 
-          if (runtime_dir_fd >= 0)
+          if (shared_xdg_runtime_dir_fd >= 0)
             {
-              expect_symlink (runtime_dir_fd, member, target);
+              expect_symlink (shared_xdg_runtime_dir_fd, member, target);
             }
           else
             {

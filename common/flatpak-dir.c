@@ -9789,7 +9789,7 @@ apply_extra_data (FlatpakDir   *self,
                                          NULL, NULL, cancellable, error))
     return FALSE;
 
-  flatpak_bwrap_populate_runtime_dir (bwrap, NULL);
+  flatpak_bwrap_populate_runtime_dir (bwrap, -1);
 
   flatpak_bwrap_envp_to_args (bwrap);
 

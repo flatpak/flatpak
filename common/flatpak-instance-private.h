@@ -59,7 +59,7 @@ gboolean flatpak_instance_ensure_per_app_tmp (const char *app_id,
                                               GError **error);
 gboolean flatpak_instance_ensure_per_app_xdg_runtime_dir (const char *app_id,
                                                           int per_app_dir_lock_fd,
-                                                          char **shared_dir_out,
+                                                          int *shared_dir_fd_out,
                                                           GError **error);
 
 GStrv flatpak_instance_get_run_environ (FlatpakInstance *self, GError **error);

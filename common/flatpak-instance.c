@@ -722,15 +722,17 @@ flatpak_instance_ensure_per_app_tmp (const char *app_id,
 gboolean
 flatpak_instance_ensure_per_app_xdg_runtime_dir (const char *app_id,
                                                  int per_app_dir_lock_fd,
-                                                 char **shared_dir_out,
+                                                 int *shared_dir_fd_out,
                                                  GError **error)
 {
   g_autofree char *per_app_parent = NULL;
-  g_autofree char *shared_dir = NULL;
+  g_autofree char *per_app_dir = NULL;
+  glnx_autofd int per_app_dir_fd = -1;
+  glnx_autofd int shared_dir_fd = -1;
 
   g_return_val_if_fail (app_id != NULL, FALSE);
-  g_return_val_if_fail (shared_dir_out != NULL, FALSE);
-  g_return_val_if_fail (*shared_dir_out == NULL, FALSE);
+  g_return_val_if_fail (shared_dir_fd_out != NULL, FALSE);
+  g_return_val_if_fail (*shared_dir_fd_out == -1, FALSE);
   g_return_val_if_fail (error == NULL || *error == NULL, FALSE);
 
   /* We don't actually do anything with this, we just pass it in here as
@@ -739,14 +741,31 @@ flatpak_instance_ensure_per_app_xdg_runtime_dir (const char *app_id,
   g_return_val_if_fail (per_app_dir_lock_fd >= 0, FALSE);
 
   per_app_parent = flatpak_instance_get_apps_directory ();
-  shared_dir = g_build_filename (per_app_parent, app_id, "xdg-run", NULL);
+  per_app_dir = g_build_filename (per_app_parent, app_id, NULL);
 
-  if (g_mkdir_with_parents (shared_dir, 0700) != 0)
+  if (g_mkdir_with_parents (per_app_dir, 0700) != 0)
     return glnx_throw_errno_prefix (error,
                                     _("Unable to create directory %s"),
-                                    shared_dir);
+                                    per_app_dir);
 
-  *shared_dir_out = g_steal_pointer (&shared_dir);
+  /* The per-app directory is created by us and its parent is not
+   * accessible from the sandbox, so it is ok to follow symlinks here */
+  per_app_dir_fd = glnx_chaseat (AT_FDCWD, per_app_dir,
+                                 GLNX_CHASE_MUST_BE_DIRECTORY,
+                                 error);
+  if (per_app_dir_fd < 0)
+    return FALSE;
+
+  /* The app can write to the per-app directory, so don't follow symlinks
+   * to avoid writing outside of the directory we created */
+  shared_dir_fd = glnx_chase_and_mkdirat (per_app_dir_fd, "xdg-run",
+                                          GLNX_CHASE_RESOLVE_NO_SYMLINKS,
+                                          0700,
+                                          error);
+  if (shared_dir_fd < 0)
+    return FALSE;
+
+  *shared_dir_fd_out = glnx_steal_fd (&shared_dir_fd);
   return TRUE;
 }
 

@@ -626,7 +626,7 @@ flatpak_builtin_build (int argc, char **argv, GCancellable *cancellable, GError 
                                          instance_id, NULL, cancellable, error))
     return FALSE;
 
-  flatpak_bwrap_populate_runtime_dir (bwrap, NULL);
+  flatpak_bwrap_populate_runtime_dir (bwrap, -1);
 
   for (i = 0; opt_bind_mounts != NULL && opt_bind_mounts[i] != NULL; i++)
     {

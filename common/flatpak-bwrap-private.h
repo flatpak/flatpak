@@ -96,7 +96,7 @@ void          flatpak_bwrap_add_runtime_dir_export_symlink (FlatpakBwrap *bwrap,
                                                             const char   *member,
                                                             const char   *target);
 void          flatpak_bwrap_populate_runtime_dir (FlatpakBwrap *bwrap,
-                                                  const char *shared_xdg_runtime_dir);
+                                                  int shared_xdg_runtime_dir_fd);
 
 void          flatpak_bwrap_child_setup_cb (gpointer user_data);
 void          flatpak_bwrap_child_setup_inherit_fds_cb (gpointer user_data);
