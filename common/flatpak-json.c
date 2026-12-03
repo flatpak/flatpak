@@ -48,6 +48,19 @@ flatpak_json_init (FlatpakJson *self)
 {
 }
 
+static GPtrArray *
+new_array_with_terminator_space (size_t length, const char *name, GError **error)
+{
+  if (length >= G_MAXUINT)
+    {
+      g_set_error (error, G_IO_ERROR, G_IO_ERROR_FAILED,
+                   "Too many elements for property %s", name);
+      return NULL;
+    }
+
+  return g_ptr_array_sized_new (length + 1);
+}
+
 static gboolean
 demarshal (JsonNode            *parent_node,
            const char          *name,
@@ -130,7 +143,10 @@ demarshal (JsonNode            *parent_node,
       {
         JsonArray *array = json_node_get_array (node);
         size_t i, array_len = json_array_get_length (array);
-        g_autoptr(GPtrArray) str_array = g_ptr_array_sized_new (array_len + 1);
+        g_autoptr(GPtrArray) str_array = new_array_with_terminator_space (array_len, name, error);
+
+        if (str_array == NULL)
+          return FALSE;
 
         for (i = 0; i < array_len; i++)
           {
@@ -203,9 +219,12 @@ demarshal (JsonNode            *parent_node,
         JsonArray *array = json_node_get_array (node);
         size_t array_len = json_array_get_length (array);
         FlatpakJsonProp *struct_props = type_data;
-        g_autoptr(GPtrArray) obj_array = g_ptr_array_sized_new (array_len + 1);
+        g_autoptr(GPtrArray) obj_array = new_array_with_terminator_space (array_len, name, error);
         size_t i, j;
         gboolean res = TRUE;
+
+        if (obj_array == NULL)
+          return FALSE;
 
         for (j = 0; res && j < array_len; j++)
           {
