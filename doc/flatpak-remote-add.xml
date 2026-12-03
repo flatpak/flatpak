@@ -162,9 +162,10 @@
                     When using an HTTP or HTTPS repository configuration file,
                     Flatpak downloads the file to apply its filter, or to clear
                     the filter if the file omits it. An explicit
-                    <option>--filter</option> skips this download. If Flatpak
-                    cannot resolve the host or establish a connection and the
-                    remote has no filter, it prints a warning and succeeds.
+                    <option>--filter</option> skips this download. If the remote
+                    has no filter and a DNS failure, connection failure, or
+                    timeout prevents Flatpak from receiving an HTTP response,
+                    it prints a warning and succeeds.
                 </para></listitem>
             </varlistentry>
 

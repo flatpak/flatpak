@@ -162,6 +162,9 @@ assert_file_has_content offline-warning "Could not check the filter"
 assert_remote_has_no_config added-default xa.filter
 assert_fail ${FLATPAK} --system remote-add --if-not-exists new-remote "$offline_repofile"
 assert_fail ${FLATPAK} --system remote-add --if-not-exists added-default "$missing_repofile"
+echo 408 > repos/timeout.flatpakrepo.http-status
+assert_fail ${FLATPAK} --system remote-add --if-not-exists added-default "http://127.0.0.1:${port}/timeout.flatpakrepo" 2>http-timeout
+assert_file_has_content http-timeout 'status 408'
 echo 'invalid descriptor' > repos/invalid.flatpakrepo
 assert_fail ${FLATPAK} --system remote-add --if-not-exists added-default "http://127.0.0.1:${port}/invalid.flatpakrepo"
 

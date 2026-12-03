@@ -697,6 +697,8 @@ flatpak_download_http_uri_once (FlatpakHttpSession    *session,
     }
 
   res = curl_easy_perform (session->curl);
+  curl_easy_getinfo (session->curl, CURLINFO_RESPONSE_CODE, &response);
+  data->status = response;
 
   curl_easy_setopt (session->curl, CURLOPT_HTTPHEADER, NULL); /* Don't point to freed list */
 
@@ -722,10 +724,6 @@ flatpak_download_http_uri_once (FlatpakHttpSession    *session,
 
   if (data->progress)
     data->progress (data->downloaded_bytes, data->user_data);
-
-  curl_easy_getinfo (session->curl, CURLINFO_RESPONSE_CODE, &response);
-
-  data->status = response;
 
   if ((data->flags & FLATPAK_HTTP_FLAGS_NOCHECK_STATUS) == 0 &&
       !check_http_status (data->status, error))
@@ -836,6 +834,9 @@ flatpak_load_uri_full (FlatpakHttpSession    *http_session,
     }
   while (flatpak_http_should_retry_request (local_error, n_retries_remaining--));
 
+  if (out_status)
+    *out_status = data.status;
+
   if (success)
     {
       if (out_content_type)
@@ -843,9 +844,6 @@ flatpak_load_uri_full (FlatpakHttpSession    *http_session,
 
       if (out_www_authenticate)
         *out_www_authenticate = g_steal_pointer (&data.hdr_www_authenticate);
-
-      if (out_status)
-        *out_status = data.status;
 
       return g_string_free_to_bytes (g_steal_pointer (&data.content));
     }

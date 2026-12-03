@@ -238,6 +238,7 @@ static GKeyFile *
 load_options (const char *remote_name,
               const char *filename,
               GBytes    **gpg_data,
+              int        *http_status,
               GError    **error)
 {
   g_autoptr(GError) local_error = NULL;
@@ -254,7 +255,8 @@ load_options (const char *remote_name,
       g_autoptr(FlatpakHttpSession) http_session = NULL;
 
       http_session = flatpak_create_http_session (PACKAGE_STRING);
-      bytes = flatpak_load_uri (http_session, filename, 0, NULL, NULL, NULL, NULL, NULL, &local_error);
+      bytes = flatpak_load_uri_full (http_session, filename, NULL, FLATPAK_HTTP_FLAGS_NONE,
+                                     NULL, NULL, NULL, NULL, http_status, NULL, NULL, NULL, &local_error);
 
       if (bytes == NULL)
         {
@@ -351,13 +353,15 @@ flatpak_builtin_remote_add (int argc, char **argv,
         config = g_key_file_new ();
       else
         {
-          config = load_options (remote_name, location, &gpg_data, &local_error);
+          int http_status = 0;
+          config = load_options (remote_name, location, &gpg_data, &http_status, &local_error);
           if (config == NULL)
             {
               /* DNS and connection failures can occur when reapplying a remote
                * offline. A configured filter still requires a successful fetch. */
-              if (existing_http_remote &&
-                  g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_HOST_NOT_FOUND) &&
+              if (existing_http_remote && http_status == 0 &&
+                  (g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_HOST_NOT_FOUND) ||
+                   g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_TIMED_OUT)) &&
                   flatpak_dir_compare_remote_filter (dir, remote_name, NULL))
                 {
                   g_printerr (_("Warning: Could not check the filter for '%s': %s\n"),

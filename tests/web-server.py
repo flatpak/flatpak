@@ -50,6 +50,11 @@ class RequestHandler(http_server.SimpleHTTPRequestHandler):
         self.log_flatpak_headers()
         if self.handle_tokens():
             return None
+        status_file = self.translate_path(self.path) + ".http-status"
+        if os.path.isfile(status_file):
+            with open(status_file) as f:
+                self.send_error(int(f.read()))
+            return
         self.headers.__delitem__("If-Modified-Since")
         return super().do_GET()
 
