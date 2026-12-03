@@ -523,11 +523,14 @@ sockets=!x11;x11;if:x11:!has-wayland;
                                 <option>xdg-pictures</option>,
                                 <option>xdg-public-share</option>,
                                 <option>xdg-videos</option>,
-                                <option>xdg-templates</option>
+                                <option>xdg-templates</option>,
+                                <option>xdg-projects</option>
                             </term><listitem><para>
                                 <ulink url="https://www.freedesktop.org/wiki/Software/xdg-user-dirs/"
                                   >freedesktop.org special directories</ulink>.
-                                Available since 0.3.
+                                Available since 0.3, except
+                                <option>xdg-projects</option>, which is
+                                available since 1.19.5.
                             </para></listitem></varlistentry>
 
                             <varlistentry><term><option>xdg-desktop/<replaceable>path</replaceable></option>,
