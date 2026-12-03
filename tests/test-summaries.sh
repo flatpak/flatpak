@@ -89,11 +89,6 @@ active_subset() {
     active_subset_for_arch $1 $ARCH
 }
 
-n_histories() {
-    REPO=$1
-    $FLATPAK repo --subsets $REPO | awk "{ sum +=\$3 } END {print sum}"
-}
-
 verify_subsummaries() {
     REPO=$1
     shift
@@ -104,23 +99,16 @@ verify_subsummaries() {
         expected[$SUBSET]=1
     done
 
-    N_HISTORIES=$(n_histories $REPO)
+    "$test_builddir/list-summary-deltas" "$REPO" | sort -u > expected-deltas
+    while read -r DELTA; do
+        expected[${DELTA%%-*}]=1
+    done < expected-deltas
 
-    N_DELTAS=0
     for DELTA_FILE in $REPO/summaries/*.delta; do
         [[ -f "$DELTA_FILE" ]] || continue
-        DELTA=$(basename $DELTA_FILE .delta)
-        FROM=$(echo "$DELTA" | cut -d "-" -f 1)
-        TO=$(echo $DELTA | cut -d "-" -f 2)
-        expected[$FROM]=1
-
-        # All TO should be in an active SUBSET
-        if [[ "$ACTIVE_SUBSETS" != *"$TO"* ]]; then
-            assert_not_reached
-        fi
-        N_DELTAS=$(($N_DELTAS+1))
-    done
-    assert_streq "$N_DELTAS" "$N_HISTORIES"
+        basename "$DELTA_FILE"
+    done | sort > actual-deltas
+    diff -u expected-deltas actual-deltas
 
     for DIGEST in "${!expected[@]}"; do
         assert_has_file "$REPO/summaries/$DIGEST.gz"
@@ -264,6 +252,15 @@ assert_not_file_has_content httpd-log summaries/${ACTIVE_SUBSET}.gz
 assert_not_file_has_content httpd-log summaries/${OLD_ACTIVE_SUBSET}-${ACTIVE_SUBSET}.delta
 
 ok subsummary fetching and caching
+
+stale_delta="repos/test/summaries/${OLD_ACTIVE_SUBSET}-${ACTIVE_SUBSET}.delta"
+assert_has_file "$stale_delta"
+printf 'incomplete' | gzip > "repos/test/summaries/${OLD_ACTIVE_SUBSET}.gz"
+$FLATPAK build-update-repo --no-update-appstream repos/test >&2
+assert_not_has_file "$stale_delta"
+verify_subsummaries repos/test
+
+ok "remove the delta when a corrupt source is dropped from history"
 
 repair_digest=$(active_subset_for_arch repos/test aarch64)
 second_digest=$(active_subset_for_arch repos/test arm)

@@ -300,6 +300,15 @@ executable(
   override_options: ['b_sanitize=none'],
 )
 
+list_summary_deltas = executable(
+  'list-summary-deltas',
+  'list-summary-deltas.c',
+  dependencies : [base_deps, libflatpak_common_dep, libflatpak_common_base_dep, libglnx_dep, libostree_dep],
+  include_directories : [common_include_directories],
+  install : get_option('installed_tests'),
+  install_dir : installed_testdir,
+)
+
 executable(
   'list-unused',
   'list-unused.c',
@@ -441,7 +450,7 @@ tests = {
   'spawn': {'timeout': 60, 'wrap': ['user']},
   'auth': {},
   'unused': {'timeout': 90},
-  'summaries': {'timeout': 60, 'wrap': ['user', 'system']},
+  'summaries': {'timeout': 60, 'wrap': ['user', 'system'], 'depends': [list_summary_deltas]},
   'subset': {'wrap': ['user', 'system']},
   'prune': {},
   'seccomp': {},
