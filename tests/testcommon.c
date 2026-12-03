@@ -97,7 +97,7 @@ test_extra_data_sizes (void)
                          ostree_checksum_to_bytes_v (checksum), "https://example.org/second");
   sources = g_variant_ref_sink (g_variant_builder_end (&builder));
 
-  g_assert_cmpuint (flatpak_add_extra_data_sizes (sources, &installed, &download), ==, 2);
+  g_assert_cmpuint (flatpak_count_extra_data_sources_and_add_sizes (sources, &installed, &download), ==, 2);
   g_assert_cmpuint (installed, ==, 128);
   g_assert_cmpuint (download, ==, 18);
 }

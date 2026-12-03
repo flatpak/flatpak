@@ -140,10 +140,9 @@ gboolean flatpak_repo_collect_sizes (OstreeRepo   *repo,
                                      GError      **error);
 GVariant *flatpak_commit_get_extra_data_sources (GVariant *commitv,
                                                  GError  **error);
-/* Add to each non-NULL size total and return the number of sources. */
-size_t flatpak_add_extra_data_sizes (GVariant *extra_data_sources,
-                                     guint64  *installed_size,
-                                     guint64  *download_size);
+size_t flatpak_count_extra_data_sources_and_add_sizes (GVariant *extra_data_sources,
+                                                       guint64  *installed_size,
+                                                       guint64  *download_size);
 void flatpak_commit_add_extra_data_sizes (GVariant *commitv,
                                           guint64  *installed_size,
                                           guint64  *download_size);
@@ -171,8 +170,8 @@ GBytes *flatpak_summary_apply_diff (GBytes *old,
                                     GBytes *diff,
                                     GError **error);
 
-/* The high nibble of an encoded operation holds its kind. */
-#define FLATPAK_SUMMARY_DIFF_LENGTH_MASK 0x0fffffffU
+#define FLATPAK_SUMMARY_DIFF_KIND_SHIFT 28
+#define FLATPAK_SUMMARY_DIFF_LENGTH_MASK ((1U << FLATPAK_SUMMARY_DIFF_KIND_SHIFT) - 1)
 
 static inline uint32_t
 flatpak_summary_diff_take_chunk (size_t *remaining)

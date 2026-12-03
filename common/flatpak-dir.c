@@ -6589,7 +6589,7 @@ flatpak_dir_setup_extra_data (FlatpakDir                           *self,
             return FALSE;
 
           extra_data_sources = flatpak_commit_get_extra_data_sources (commitv, NULL);
-          n_extra_data = flatpak_add_extra_data_sizes (extra_data_sources, NULL, &total_download_size);
+          n_extra_data = flatpak_count_extra_data_sources_and_add_sizes (extra_data_sources, NULL, &total_download_size);
         }
     }
 
@@ -6920,7 +6920,7 @@ flatpak_dir_mirror_oci_extra_data (FlatpakDir          *self,
 
   {
     guint64 total_download_size = 0;
-    size_t n_extra_data = flatpak_add_extra_data_sizes (extra_data_sources, NULL, &total_download_size);
+    size_t n_extra_data = flatpak_count_extra_data_sources_and_add_sizes (extra_data_sources, NULL, &total_download_size);
 
     flatpak_progress_init_extra_data (progress,
                                       n_extra_data,

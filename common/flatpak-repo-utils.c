@@ -500,9 +500,9 @@ flatpak_repo_collect_sizes (OstreeRepo   *repo,
 }
 
 size_t
-flatpak_add_extra_data_sizes (GVariant *extra_data_sources,
-                              guint64  *installed_size,
-                              guint64  *download_size)
+flatpak_count_extra_data_sources_and_add_sizes (GVariant *extra_data_sources,
+                                                guint64  *installed_size,
+                                                guint64  *download_size)
 {
   gsize n_extra_data;
   size_t i;
@@ -536,7 +536,7 @@ flatpak_commit_add_extra_data_sizes (GVariant *commitv,
                                      guint64  *download_size)
 {
   g_autoptr(GVariant) sources = flatpak_commit_get_extra_data_sources (commitv, NULL);
-  flatpak_add_extra_data_sizes (sources, installed_size, download_size);
+  flatpak_count_extra_data_sources_and_add_sizes (sources, installed_size, download_size);
 }
 
 /* Loads the old compat summary file from a local repo */
@@ -1098,7 +1098,7 @@ read_commit_data (OstreeRepo   *repo,
       return NULL;
     }
 
-  flatpak_add_extra_data_sizes (extra_data_sources, &installed_size, &total_extra_data_download_size);
+  flatpak_count_extra_data_sources_and_add_sizes (extra_data_sources, &installed_size, &total_extra_data_download_size);
 
   rev_data = g_new0 (CommitData, 1);
   rev_data->installed_size = installed_size;
@@ -1386,7 +1386,7 @@ diff_encode (DiffData *data, GError **error)
         {
           uint32_t opdata = flatpak_summary_diff_take_chunk (&size);
 
-          opdata = opdata | ((0xf & op->kind) << 28);
+          opdata |= (uint32_t) op->kind << FLATPAK_SUMMARY_DIFF_KIND_SHIFT;
 
           if (!g_data_output_stream_put_uint32 (out, opdata, NULL, error))
             return NULL;
@@ -1533,7 +1533,7 @@ flatpak_summary_apply_diff (GBytes *old,
   for (gsize i = 0; i < n_ops; i++)
     {
       uint32_t opdata = GUINT32_FROM_LE (ops[i]);
-      uint32_t kind = (opdata & 0xf0000000) >> 28;
+      uint32_t kind = opdata >> FLATPAK_SUMMARY_DIFF_KIND_SHIFT;
       uint32_t size = opdata & FLATPAK_SUMMARY_DIFF_LENGTH_MASK;
 
       switch (kind)
@@ -3196,7 +3196,7 @@ extract_appstream (OstreeRepo        *repo,
 
       while (component != NULL)
         {
-          FlatpakXml *component_id, *component_id_text_node;
+          FlatpakXml *component_id;
           g_autofree char *component_id_text = NULL;
           char *component_id_suffix;
 
@@ -3206,10 +3206,8 @@ extract_appstream (OstreeRepo        *repo,
               continue;
             }
 
-          component_id = flatpak_xml_find (component, "id", NULL);
-          component_id_text_node = flatpak_xml_find (component_id, NULL, NULL);
-
-          component_id_text = g_strstrip (g_strdup (component_id_text_node->text));
+          component_id = flatpak_xml_find_element (component, "id", NULL);
+          component_id_text = g_strstrip (g_strdup (flatpak_xml_find_text (component_id)));
 
           /* We're looking for a component that matches the app-id (id), but it
              may have some further elements (separated by dot) and can also have

@@ -646,7 +646,7 @@ flatpak_resolve_matching_remotes (GPtrArray      *remote_dir_pairs,
                                   RemoteDirPair **out_pair,
                                   GError        **error)
 {
-  unsigned int chosen = 0; /* 1 indexed */
+  unsigned int choice_number;
 
   g_assert (remote_dir_pairs->len > 0);
 
@@ -659,7 +659,7 @@ flatpak_resolve_matching_remotes (GPtrArray      *remote_dir_pairs,
    */
   if (remote_dir_pairs->len == 1)
     {
-      chosen = 1;
+      choice_number = 1;
     }
   else
     {
@@ -674,13 +674,13 @@ flatpak_resolve_matching_remotes (GPtrArray      *remote_dir_pairs,
           names[i] = g_strdup_printf ("‘%s’ (%s)", pair->remote_name, flatpak_dir_get_name_cached (pair->dir));
         }
       flatpak_format_choices ((const char **) names, _("Remotes found with refs similar to ‘%s’:"), opt_search_ref);
-      chosen = flatpak_number_prompt (TRUE, 0, n_choices, _("Which do you want to use (0 to abort)?"));
-      if (chosen == 0)
+      choice_number = flatpak_number_prompt (TRUE, 0, n_choices, _("Which do you want to use (0 to abort)?"));
+      if (choice_number == 0)
         return flatpak_fail (error, _("No remote chosen to resolve matches for ‘%s’"), opt_search_ref);
     }
 
   if (out_pair)
-    *out_pair = g_ptr_array_index (remote_dir_pairs, chosen - 1);
+    *out_pair = g_ptr_array_index (remote_dir_pairs, choice_number - 1);
 
   return TRUE;
 }
@@ -1364,7 +1364,6 @@ cell_width (const char *text)
   return width;
 }
 
-/* Return the start of the next wrapped terminal line. */
 const char *
 next_wrapped_line (const char *text,
                    int         columns)
@@ -1384,10 +1383,10 @@ next_wrapped_line (const char *text,
         break;
 
       width = character_width (g_utf8_get_char (p));
-      if (width > remaining && remaining != columns)
+      gboolean line_has_cells = remaining < columns;
+      if (width > remaining && line_has_cells)
         return start;
 
-      /* Even a one-column terminal must consume a wide character. */
       remaining = MAX (0, remaining - width);
       p = g_utf8_next_char (p);
     }
