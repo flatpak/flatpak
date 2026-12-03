@@ -360,7 +360,7 @@ print_row (GString *row_s, gboolean bold, size_t *skip, int columns, GString *ou
       if (rows == *skip)
         visible = line;
       rows++;
-      line = cell_advance (line, MAX (1, columns));
+      line = next_wrapped_line (line, MAX (1, columns));
     }
   while (*line);
 

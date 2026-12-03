@@ -1366,8 +1366,8 @@ cell_width (const char *text)
 
 /* Return the start of the next wrapped terminal line. */
 const char *
-cell_advance (const char *text,
-              int         columns)
+next_wrapped_line (const char *text,
+                   int         columns)
 {
   const char *p = text;
   int remaining = columns;

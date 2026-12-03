@@ -184,8 +184,8 @@ gboolean    flatpak_dir_load_appstream_data (FlatpakDir   *self,
                                              GError      **error);
 
 int         cell_width (const char *text);
-const char *cell_advance (const char *text,
-                          int         columns);
+const char *next_wrapped_line (const char *text,
+                               int         columns);
 
 void print_wrapped (int         columns,
                     const char *text,
