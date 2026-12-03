@@ -2206,7 +2206,7 @@ flatpak_dconf_path_is_similar (const char *path1,
                                const char *path2)
 {
   size_t i1, i2;
-  int num_components = -1;
+  size_t matching_slashes = 0;
 
   for (i1 = i2 = 0; path1[i1] != '\0'; i1++, i2++)
     {
@@ -2232,7 +2232,7 @@ flatpak_dconf_path_is_similar (const char *path1,
       if (tolower (path1[i1]) == tolower (path2[i2]))
         {
           if (path1[i1] == '/')
-            num_components++;
+            matching_slashes++;
           continue;
         }
 
@@ -2243,10 +2243,8 @@ flatpak_dconf_path_is_similar (const char *path1,
       break;
     }
 
-  /* Skip over any versioning if we have at least a TLD and
-   * domain name, so 2 components */
-  /* We need at least TLD, and domain name, so 2 components */
-  if (num_components >= 2)
+  /* Ignore version digits only after a common prefix such as /org/gnome/. */
+  if (matching_slashes >= 3)
     {
       while (isdigit (path1[i1]))
         i1++;
