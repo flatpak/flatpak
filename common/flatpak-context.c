@@ -1695,6 +1695,14 @@ get_xdg_user_dir_from_string (const char  *filesystem,
         *dir = flatpak_get_user_special_dir (FLATPAK_USER_DIRECTORY_VIDEOS);
       return TRUE;
     }
+  if (strcmp (prefix, "xdg-projects") == 0)
+    {
+      if (config_key)
+        *config_key = "XDG_PROJECTS_DIR";
+      if (dir)
+        *dir = flatpak_get_user_special_dir (FLATPAK_USER_DIRECTORY_PROJECTS);
+      return TRUE;
+    }
   if (get_xdg_dir_from_prefix (prefix, NULL, &dir_out))
     {
       if (config_key)
