@@ -54,8 +54,8 @@ struct _FlatpakCliTransaction
   int                  table_width;
   int                  table_height;
 
-  int                  n_ops;
-  int                  op;
+  size_t               n_ops;
+  size_t               op;
   int                  op_progress;
 
   gboolean             installing;
@@ -110,8 +110,9 @@ choose_remote_for_ref (FlatpakTransaction *transaction,
   else
     {
       g_autoptr(GError) error = NULL;
+      int n_choices;
 
-      if (!flatpak_check_choice_count (n_remotes, FALSE, &error))
+      if (!flatpak_get_choice_count (n_remotes, FALSE, &n_choices, &error))
         {
           g_printerr ("%s\n", error->message);
           return -1;
@@ -120,7 +121,7 @@ choose_remote_for_ref (FlatpakTransaction *transaction,
       flatpak_format_choices ((const char **) remotes,
                               _("Required runtime for %s (%s) found in remotes:"),
                               pref, runtime_ref);
-      chosen = flatpak_number_prompt (TRUE, 0, (int) n_remotes, _("Which do you want to install (0 to abort)?"));
+      chosen = flatpak_number_prompt (TRUE, 0, n_choices, _("Which do you want to install (0 to abort)?"));
       chosen -= 1; /* convert from base-1 to base-0 (and -1 to abort) */
     }
 
@@ -413,21 +414,21 @@ new_operation (FlatpakTransaction          *transaction,
       if (self->n_ops == 1)
         text = g_strdup (_("Installing…"));
       else
-        text = g_strdup_printf (_("Installing %d/%d…"), self->op, self->n_ops);
+        text = g_strdup_printf (_("Installing %zu/%zu…"), self->op, self->n_ops);
       break;
 
     case FLATPAK_TRANSACTION_OPERATION_UPDATE:
       if (self->n_ops == 1)
         text = g_strdup (_("Updating…"));
       else
-        text = g_strdup_printf (_("Updating %d/%d…"), self->op, self->n_ops);
+        text = g_strdup_printf (_("Updating %zu/%zu…"), self->op, self->n_ops);
       break;
 
     case FLATPAK_TRANSACTION_OPERATION_UNINSTALL:
       if (self->n_ops == 1)
         text = g_strdup (_("Uninstalling…"));
       else
-        text = g_strdup_printf (_("Uninstalling %d/%d…"), self->op, self->n_ops);
+        text = g_strdup_printf (_("Uninstalling %zu/%zu…"), self->op, self->n_ops);
       break;
 
     default:

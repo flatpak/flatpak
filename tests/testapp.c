@@ -191,6 +191,20 @@ assert_numbers (int *num, ...)
 }
 
 static void
+test_choice_count (void)
+{
+  int count;
+  g_autoptr(GError) error = NULL;
+
+  g_assert_true (flatpak_get_choice_count (G_MAXINT, FALSE, &count, &error));
+  g_assert_cmpint (count, ==, G_MAXINT);
+  g_assert_true (flatpak_get_choice_count (G_MAXINT - 1, TRUE, &count, &error));
+  g_assert_cmpint (count, ==, G_MAXINT);
+  g_assert_false (flatpak_get_choice_count (G_MAXINT, TRUE, &count, &error));
+  g_assert_nonnull (error);
+}
+
+static void
 test_parse_numbers (void)
 {
   g_autofree int *numbers = NULL;
@@ -738,6 +752,7 @@ main (int argc, char *argv[])
   g_test_init (&argc, &argv, NULL);
 
   g_test_add_func ("/app/columns", test_columns);
+  g_test_add_func ("/app/choice-count", test_choice_count);
   g_test_add_func ("/app/fancy-output", test_fancy_output);
   g_test_add_func ("/app/format-choices", test_format_choices);
   g_test_add_func ("/app/format-progress-remaining-time", test_format_progress_remaining_time);

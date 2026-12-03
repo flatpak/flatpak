@@ -1280,7 +1280,7 @@ flatpak_installation_list_remotes_by_type (FlatpakInstallation     *self,
   g_autoptr(FlatpakDir) dir_clone = NULL;
   g_auto(GStrv) remote_names = NULL;
   g_autoptr(GPtrArray) remotes = g_ptr_array_new_with_free_func (g_object_unref);
-  const unsigned int NUM_FLATPAK_REMOTE_TYPES = 3;
+  const size_t NUM_FLATPAK_REMOTE_TYPES = 3;
   gboolean types_filter[NUM_FLATPAK_REMOTE_TYPES];
   gsize i;
 
