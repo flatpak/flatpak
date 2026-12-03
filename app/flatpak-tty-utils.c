@@ -577,7 +577,7 @@ flatpak_pty_clear_progress (void)
 }
 
 void
-flatpak_pty_set_progress (guint percent)
+flatpak_pty_set_progress (unsigned int percent)
 {
   if (use_progress_escape_sequence ())
     g_print ("\033]9;4;1;%d\e\\", MIN (percent, 100));

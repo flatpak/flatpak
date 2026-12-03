@@ -125,9 +125,9 @@ gboolean flatpak_repo_set_deploy_sideload_collection_id (OstreeRepo *repo,
                                                          gboolean    deploy_collection_id,
                                                          GError    **error);
 gboolean flatpak_repo_set_summary_history_length (OstreeRepo *repo,
-                                                  guint       length,
+                                                  unsigned int length,
                                                   GError    **error);
-guint    flatpak_repo_get_summary_history_length (OstreeRepo *repo);
+unsigned int flatpak_repo_get_summary_history_length (OstreeRepo *repo);
 gboolean flatpak_repo_set_gpg_keys (OstreeRepo *repo,
                                     GBytes     *bytes,
                                     GError    **error);

@@ -169,7 +169,7 @@ tests_dbus_daemon_setup (TestsDBusDaemon *self)
   g_autofree char *session_conf = NULL;
   g_autofree char *session_conf_in = NULL;
   GInputStream *address_pipe;
-  gchar address_buffer[4096] = { 0 };
+  char address_buffer[4096] = { 0 };
   char *newline;
 
   g_return_if_fail (self != NULL);

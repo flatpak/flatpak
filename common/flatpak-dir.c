@@ -800,7 +800,7 @@ flatpak_remote_state_add_sideload_dir (FlatpakRemoteState *self,
 
   /* Or it could be a directory with repos in well-known subdirectories */
   add_sideload_create_usb_subdirs (sideload_paths, dir);
-  for (int i = 0; i < sideload_paths->len; i++)
+  for (size_t i = 0; i < sideload_paths->len; i++)
     flatpak_remote_state_add_sideload_repo (self, g_ptr_array_index (sideload_paths, i));
 }
 
@@ -924,7 +924,7 @@ flatpak_remote_state_lookup_sideload_checksum (FlatpakRemoteState   *self,
     {
       g_autofree char *digest = g_strconcat ("sha256:", checksum, NULL);
 
-      for (int i = 0; i < self->sideload_image_collections->len; i++)
+      for (size_t i = 0; i < self->sideload_image_collections->len; i++)
         {
           FlatpakImageCollection *collection = g_ptr_array_index (self->sideload_image_collections, i);
           g_autoptr(FlatpakImageSource) image_source = flatpak_image_collection_lookup_digest (collection, digest);
@@ -937,7 +937,7 @@ flatpak_remote_state_lookup_sideload_checksum (FlatpakRemoteState   *self,
     }
   else if (!self->is_oci && out_sideload_path)
     {
-      for (int i = 0; i < self->sideload_repos->len; i++)
+      for (size_t i = 0; i < self->sideload_repos->len; i++)
         {
           FlatpakSideloadState *ss = g_ptr_array_index (self->sideload_repos, i);
           OstreeRepoCommitState commit_state;
@@ -962,11 +962,11 @@ flatpak_remote_state_resolve_sideloaded_ref_repos (FlatpakRemoteState    *self,
                                                    GError               **error)
 {
   g_autofree char *latest_checksum = NULL;
-  guint64 latest_timestamp = 0;
+  uint64_t latest_timestamp = 0;
   FlatpakSideloadState *latest_ss = NULL;
   VarRefInfoRef latest_sideload_info;
 
-  for (int i = 0; i < self->sideload_repos->len; i++)
+  for (size_t i = 0; i < self->sideload_repos->len; i++)
     {
       FlatpakSideloadState *ss = g_ptr_array_index (self->sideload_repos, i);
       g_autofree char *sideload_checksum = NULL;
@@ -974,7 +974,7 @@ flatpak_remote_state_resolve_sideloaded_ref_repos (FlatpakRemoteState    *self,
 
       if (flatpak_summary_lookup_ref (ss->summary, self->collection_id, ref, &sideload_checksum, &sideload_info))
         {
-          guint64 timestamp = get_timestamp_from_ref_info (sideload_info);
+          uint64_t timestamp = get_timestamp_from_ref_info (sideload_info);
 
           if (latest_checksum == 0 || latest_timestamp < timestamp)
             {
@@ -1015,7 +1015,7 @@ flatpak_remote_state_resolve_sideloaded_ref_images (FlatpakRemoteState  *self,
 {
   g_autoptr(FlatpakImageSource) image_source = NULL;
 
-  for (int i = 0; i < self->sideload_image_collections->len; i++)
+  for (size_t i = 0; i < self->sideload_image_collections->len; i++)
     {
       FlatpakImageCollection *collection = g_ptr_array_index (self->sideload_image_collections, i);
       image_source = flatpak_image_collection_lookup_ref (collection, ref);
@@ -1267,7 +1267,7 @@ flatpak_remote_state_lookup_cache (FlatpakRemoteState *self,
   VarCacheDataRef cache_data;
   VarMetadataRef meta;
   VarSummaryRef summary;
-  guint32 summary_version;
+  uint32_t summary_version;
   GVariant *summary_v;
 
   if (!flatpak_remote_state_ensure_summary (self, error))
@@ -1623,7 +1623,7 @@ flatpak_remote_state_fetch_commit_object (FlatpakRemoteState *self,
            * in https://github.com/ostreedev/ostree/pull/1805 */
           if (g_variant_lookup (commit_metadata, "ostree.collection-refs-binding", "a(ss)", &collection_refs_iter))
             {
-              const gchar *crb_collection_id, *crb_ref_name;
+              const char *crb_collection_id, *crb_ref_name;
               while (g_variant_iter_loop (collection_refs_iter, "(&s&s)", &crb_collection_id, &crb_ref_name))
                 {
                   if (g_strcmp0 (self->collection_id, crb_collection_id) == 0 &&
@@ -1699,7 +1699,7 @@ flatpak_remote_state_load_ref_commit (FlatpakRemoteState *self,
     }
   else
     {
-      for (int i = 0; i < self->sideload_repos->len; i++)
+      for (size_t i = 0; i < self->sideload_repos->len; i++)
         {
           FlatpakSideloadState *ss = g_ptr_array_index (self->sideload_repos, i);
 
@@ -1732,7 +1732,7 @@ flatpak_remote_state_lookup_sparse_cache (FlatpakRemoteState *self,
   VarSummaryRef summary;
   VarMetadataRef meta;
   VarVariantRef sparse_cache_v;
-  guint32 summary_version;
+  uint32_t summary_version;
   GVariant *summary_v;
 
   if (!flatpak_remote_state_ensure_summary (self, error))
@@ -1876,7 +1876,7 @@ flatpak_load_deploy_data (GFile             *deploy_dir,
 {
   g_autoptr(GFile) data_file = NULL;
   g_autoptr(GBytes) deploy_data = NULL;
-  gchar *contents;
+  char *contents;
   gsize len;
 
   data_file = g_file_get_child (deploy_dir, "deploy");
@@ -2056,7 +2056,7 @@ static gboolean
 has_system_location (GPtrArray  *locations,
                      const char *id)
 {
-  int i;
+  size_t i;
 
   for (i = 0; i < locations->len; i++)
     {
@@ -2116,7 +2116,7 @@ append_locations_from_config_file (GPtrArray    *locations,
   g_autoptr(GError) my_error = NULL;
   gboolean ret = FALSE;
   gsize n_groups;
-  int i;
+  size_t i;
 
   keyfile = g_key_file_new ();
 
@@ -2178,7 +2178,7 @@ append_locations_from_config_file (GPtrArray    *locations,
           g_autofree char *display_name = NULL;
           g_autofree char *priority = NULL;
           g_autofree char *storage_type = NULL;
-          gint64 priority_val = 0;
+          int64_t priority_val = 0;
 
           display_name = g_key_file_get_string (keyfile, groups[i], "DisplayName", NULL);
           priority = g_key_file_get_string (keyfile, groups[i], "Priority", NULL);
@@ -2207,8 +2207,8 @@ system_locations_compare_func (gconstpointer location_a, gconstpointer location_
   const GFile *location_object_b = *(const GFile **) location_b;
   DirExtraData *extra_data_a = NULL;
   DirExtraData *extra_data_b = NULL;
-  gint prio_a = 0;
-  gint prio_b = 0;
+  int prio_a = 0;
+  int prio_b = 0;
 
   extra_data_a = g_object_get_data (G_OBJECT (location_object_a), "extra-data");
   prio_a = (extra_data_a != NULL) ? extra_data_a->priority : 0;
@@ -2258,7 +2258,7 @@ system_locations_from_configuration (GCancellable *cancellable,
       GFileInfo *file_info;
       GFile *path;
       const char *name;
-      guint32 type;
+      uint32_t type;
 
       if (!g_file_enumerator_iterate (dir_enum, &file_info, &path,
                                       cancellable, &my_error))
@@ -2365,7 +2365,7 @@ flatpak_parse_preinstall_config_file (GKeyFile   *keyfile,
 
   groups = g_key_file_get_groups (keyfile, NULL);
 
-  for (int i = 0; groups[i] != NULL; i++)
+  for (size_t i = 0; groups[i] != NULL; i++)
     {
       const char *group_name = groups[i];
       const char *name;
@@ -2520,7 +2520,7 @@ scan_preinstall_config_files (const char    *config_dir,
       GFileInfo *file_info;
       GFile *path;
       const char *name;
-      guint32 type;
+      GFileType type;
       g_autoptr(PreinstallConfigFile) config_file = NULL;
 
       if (!g_file_enumerator_iterate (dir_enum,
@@ -2555,7 +2555,7 @@ scan_preinstall_config_files (const char    *config_dir,
 
   g_ptr_array_sort (config_files, preinstall_config_file_sort);
 
-  for (int i = 0; i < config_files->len; i++)
+  for (size_t i = 0; i < config_files->len; i++)
     {
       PreinstallConfigFile *config_file = g_ptr_array_index (config_files, i);
       g_autofree char *path = NULL;
@@ -2689,7 +2689,7 @@ flatpak_dir_uninitialized_mark_preinstalled (FlatpakDir       *self,
   if (installed_refs == NULL)
     return FALSE;
 
-  for (int i = 0; i < preinstall_config->len; i++)
+  for (size_t i = 0; i < preinstall_config->len; i++)
     {
       const FlatpakPreinstallConfig *config = g_ptr_array_index (preinstall_config, i);
       GError **append_error = local_error == NULL ? &local_error : NULL;
@@ -2964,15 +2964,15 @@ flatpak_dir_remove_oci_files (FlatpakDir   *self,
   return TRUE;
 }
 
-static gchar *
+static char *
 flatpak_dir_revokefs_fuse_create_mountpoint (FlatpakDecomposed *ref,
                                              GError           **error)
 {
   g_autoptr(GFile) cache_dir = NULL;
-  g_autofree gchar *cache_dir_path = NULL;
-  g_autofree gchar *mnt_dir = NULL;
-  g_autofree gchar *id = NULL;
-  g_autofree gchar *mountpoint = NULL;
+  g_autofree char *cache_dir_path = NULL;
+  g_autofree char *mnt_dir = NULL;
+  g_autofree char *id = NULL;
+  g_autofree char *mountpoint = NULL;
 
   cache_dir = flatpak_ensure_system_user_cache_dir_location (error);
   if (cache_dir == NULL)
@@ -3402,7 +3402,7 @@ flatpak_dir_system_helper_call_get_revokefs_fd (FlatpakDir   *self,
                                                 GError      **error)
 {
   g_autoptr(GUnixFDList) out_fd_list = NULL;
-  gint fd = -1;
+  int fd = -1;
   gint fd_index = -1;
 
   if (flatpak_dir_get_no_interaction (self))
@@ -3940,7 +3940,7 @@ flatpak_dir_get_deploy_subdir (FlatpakDir          *self,
   else
     {
       GString *str = g_string_new (checksum);
-      int i;
+      size_t i;
       for (i = 0; subpaths[i] != NULL; i++)
         {
           const char *s = subpaths[i];
@@ -4094,7 +4094,7 @@ flatpak_deploy_data_get_localed_string (GBytes *deploy_data, const char *key)
   VarDeployDataRef ref = var_deploy_data_from_bytes (deploy_data);
   VarMetadataRef metadata = var_deploy_data_get_metadata (ref);
   const char * const * languages = g_get_language_names ();
-  int i;
+  size_t i;
 
   for (i = 0; languages[i]; ++i)
     {
@@ -4473,7 +4473,8 @@ upgrade_deploy_data (GBytes             *deploy_data,
   g_auto(GVariantDict) metadata_dict = FLATPAK_VARIANT_DICT_INITIALIZER;
   g_autofree const char **subpaths = NULL;
   g_autoptr(GVariant) res = NULL;
-  int i, n, old_version;
+  size_t i, n;
+  int old_version;
 
   g_variant_dict_init (&metadata_dict, NULL);
   g_variant_dict_insert_value (&metadata_dict, "deploy-version",
@@ -4651,7 +4652,7 @@ flatpak_dir_migrate_config (FlatpakDir   *self,
 {
   g_auto(GStrv) remotes = NULL;
   g_autoptr(GKeyFile) config = NULL;
-  int i;
+  size_t i;
 
   if (changed != NULL)
     *changed = FALSE;
@@ -4755,7 +4756,7 @@ copy_remote_config (GKeyFile *config,
 {
   g_auto(GStrv) keys = NULL;
   g_autofree char *group = g_strdup_printf ("remote \"%s\"", remote_name);
-  int i;
+  size_t i;
 
   g_key_file_remove_group (config, group, NULL);
 
@@ -4765,7 +4766,7 @@ copy_remote_config (GKeyFile *config,
 
   for (i = 0; keys[i] != NULL; i++)
     {
-      g_autofree gchar *value = g_key_file_get_value (group_config, group, keys[i], NULL);
+      g_autofree char *value = g_key_file_get_value (group_config, group, keys[i], NULL);
       if (value &&
           /* Canonicalize empty filter to unset */
           (strcmp (keys[i], "xa.filter") != 0 ||
@@ -4797,7 +4798,7 @@ _flatpak_dir_scan_new_flatpakrepos (const char          *dir_str,
     {
       GFileInfo *file_info;
       const char *name;
-      guint32 type;
+      uint32_t type;
       g_autoptr(GError) local_error = NULL;
 
       if (!g_file_enumerator_iterate (dir_enum, &file_info, NULL,
@@ -4851,9 +4852,9 @@ _flatpak_dir_find_new_flatpakrepos (FlatpakDir *self, OstreeRepo *repo)
   applied_remotes = g_key_file_get_string_list (ostree_repo_get_config (repo),
                                                 "core", "xa.applied-remotes", NULL, NULL);
   remotes = g_ptr_array_new ();
-  for (int i = 0; ostree_remotes && ostree_remotes[i]; i++)
+  for (size_t i = 0; ostree_remotes && ostree_remotes[i]; i++)
     g_ptr_array_add (remotes, ostree_remotes[i]);
-  for (int i = 0; applied_remotes && applied_remotes[i]; i++)
+  for (size_t i = 0; applied_remotes && applied_remotes[i]; i++)
     g_ptr_array_add (remotes, applied_remotes[i]);
   g_ptr_array_add (remotes, NULL);
 
@@ -4884,7 +4885,7 @@ apply_new_flatpakrepo (const char *remote_name,
   g_autoptr(GKeyFile) new_config = NULL;
   g_auto(GStrv) old_applied_remotes = NULL;
   g_autoptr(GPtrArray) new_applied_remotes = NULL;
-  int i;
+  size_t i;
   gboolean res = FALSE;
 
   if (!g_key_file_load_from_file (keyfile, flatpak_file_get_path_cached (file), 0, &local_error))
@@ -5265,7 +5266,7 @@ flatpak_dir_get_config_patterns (FlatpakDir *dir, const char *key)
 {
   g_autoptr(GPtrArray) patterns = NULL;
   g_autofree char *key_value = NULL;
-  int i;
+  size_t i;
 
   patterns = g_ptr_array_new_with_free_func (g_free);
 
@@ -5377,7 +5378,7 @@ flatpak_dir_config_remove_pattern (FlatpakDir *self,
 {
   g_autoptr(GPtrArray) patterns = flatpak_dir_get_config_patterns (self, key);
   g_autofree char *merged_patterns = NULL;
-  int j;
+  size_t j;
 
   for (j = 0; j < patterns->len; j++)
     {
@@ -6295,7 +6296,7 @@ get_common_pull_options (GVariantBuilder     *builder,
                          FlatpakProgress     *progress,
                          FlatpakDir          *dir)
 {
-  guint32 update_interval = 0;
+  uint32_t update_interval = 0;
   GVariantBuilder hdr_builder;
 
   if (state->summary_bytes && state->summary_sig_bytes)
@@ -6466,7 +6467,7 @@ repo_pull (OstreeRepo                           *self,
           GVariantBuilder localcache_repos_builder;
 
           g_variant_builder_init (&localcache_repos_builder, G_VARIANT_TYPE ("as"));
-          for (int i = 0; i < state->sideload_repos->len; i++)
+          for (size_t i = 0; i < state->sideload_repos->len; i++)
             {
               FlatpakSideloadState *ss = g_ptr_array_index (state->sideload_repos, i);
               GFile *sideload_path = ostree_repo_get_path (ss->repo);
@@ -6494,8 +6495,8 @@ repo_pull (OstreeRepo                           *self,
   if (old_commit &&
       (flatpak_flags & FLATPAK_PULL_FLAGS_ALLOW_DOWNGRADE) == 0)
     {
-      guint64 old_timestamp;
-      guint64 new_timestamp;
+      uint64_t old_timestamp;
+      uint64_t new_timestamp;
 
       if (!ostree_repo_load_commit (self, rev_to_fetch, &new_commit, NULL, error))
         return FALSE;
@@ -7298,7 +7299,7 @@ flatpak_dir_pull (FlatpakDir                           *self,
   if (subpaths != NULL && subpaths[0] != NULL)
     {
       subdirs_arg = g_ptr_array_new_with_free_func (g_free);
-      int i;
+      size_t i;
       g_ptr_array_add (subdirs_arg, g_strdup ("/metadata"));
       for (i = 0; subpaths[i] != NULL; i++)
         g_ptr_array_add (subdirs_arg,
@@ -7571,8 +7572,8 @@ flatpak_dir_pull_untrusted_local (FlatpakDir          *self,
 
   if (old_commit)
     {
-      guint64 old_timestamp;
-      guint64 new_timestamp;
+      uint64_t old_timestamp;
+      uint64_t new_timestamp;
 
       old_timestamp = ostree_commit_get_timestamp (old_commit);
       new_timestamp = ostree_commit_get_timestamp (new_commit);
@@ -7585,7 +7586,7 @@ flatpak_dir_pull_untrusted_local (FlatpakDir          *self,
   if (subpaths != NULL && subpaths[0] != NULL)
     {
       subdirs_arg = g_ptr_array_new_with_free_func (g_free);
-      int i;
+      size_t i;
       g_ptr_array_add (subdirs_arg, g_strdup ("/metadata"));
       for (i = 0; subpaths[i] != NULL; i++)
         g_ptr_array_add (subdirs_arg,
@@ -7700,7 +7701,7 @@ flatpak_dir_drop_current_ref (FlatpakDir   *self,
       refs = flatpak_dir_list_refs_for_name (self, FLATPAK_KINDS_APP, name, cancellable, NULL);
       if (refs)
         {
-          for (int i = 0; i < refs->len; i++)
+          for (size_t i = 0; i < refs->len; i++)
             {
               FlatpakDecomposed *ref = g_ptr_array_index (refs, i);
               if (!flatpak_decomposed_equal (ref, current_ref))
@@ -8014,7 +8015,7 @@ flatpak_dir_get_runtime_app_map (FlatpakDir        *self,
   if (app_refs == NULL)
     return NULL;
 
-  for (guint i = 0; i < app_refs->len; i++)
+  for (size_t i = 0; i < app_refs->len; i++)
     {
       FlatpakDecomposed *app_ref = g_ptr_array_index (app_refs, i);
       /* deploy v4 guarantees runtime info */
@@ -8085,7 +8086,7 @@ flatpak_dir_get_extension_app_map (FlatpakDir    *self,
   g_assert (runtime_app_map != NULL);
 
   all_refs = flatpak_dir_list_refs (self, FLATPAK_KINDS_RUNTIME | FLATPAK_KINDS_APP, NULL, NULL);
-  for (guint i = 0; all_refs != NULL && i < all_refs->len; i++)
+  for (size_t i = 0; all_refs != NULL && i < all_refs->len; i++)
     {
       FlatpakDecomposed *ref = g_ptr_array_index (all_refs, i);
       g_autoptr(GPtrArray) related = NULL;
@@ -8105,7 +8106,7 @@ flatpak_dir_get_extension_app_map (FlatpakDir    *self,
       if (related == NULL)
         return NULL;
 
-      for (guint j = 0; j < related->len; j++)
+      for (size_t j = 0; j < related->len; j++)
         {
           FlatpakRelated *rel = g_ptr_array_index (related, j);
           g_autoptr(GPtrArray) extension_apps = g_hash_table_lookup (extension_app_map, rel->ref);
@@ -8120,7 +8121,7 @@ flatpak_dir_get_extension_app_map (FlatpakDir    *self,
           if (flatpak_decomposed_is_runtime (ref))
             {
               g_assert (runtime_apps);
-              for (guint k = 0; runtime_apps && k < runtime_apps->len; k++)
+              for (size_t k = 0; runtime_apps && k < runtime_apps->len; k++)
                 g_ptr_array_add (extension_apps, flatpak_decomposed_ref (g_ptr_array_index (runtime_apps, k)));
             }
           else
@@ -8433,7 +8434,7 @@ read_fd (int          fd,
          gsize       *length,
          GError     **error)
 {
-  gchar *buf;
+  char *buf;
   gsize bytes_read;
   gsize size;
   gsize alloc_size;
@@ -8538,9 +8539,9 @@ export_ini_file (int                 parent_fd,
   glnx_autofd int desktop_fd = -1;
   g_autofree char *tmpfile_name = g_strdup_printf ("export-ini-XXXXXX");
   g_autoptr(GOutputStream) out_stream = NULL;
-  g_autofree gchar *data = NULL;
+  g_autofree char *data = NULL;
   gsize data_len;
-  g_autofree gchar *new_data = NULL;
+  g_autofree char *new_data = NULL;
   gsize new_data_len;
   g_autoptr(GKeyFile) keyfile = NULL;
 
@@ -8650,7 +8651,7 @@ export_mime_file (int           parent_fd,
   glnx_autofd int desktop_fd = -1;
   g_autofree char *tmpfile_name = g_strdup_printf ("export-mime-XXXXXX");
   g_autoptr(GOutputStream) out_stream = NULL;
-  g_autofree gchar *data = NULL;
+  g_autofree char *data = NULL;
   gsize data_len;
   xmlDoc *doc = NULL;
   xml_autofree xmlChar *xmlbuff = NULL;
@@ -8721,9 +8722,9 @@ export_desktop_file (const char         *app,
   glnx_autofd int desktop_fd = -1;
   g_autofree char *tmpfile_name = g_strdup_printf ("export-desktop-XXXXXX");
   g_autoptr(GOutputStream) out_stream = NULL;
-  g_autofree gchar *data = NULL;
+  g_autofree char *data = NULL;
   gsize data_len;
-  g_autofree gchar *new_data = NULL;
+  g_autofree char *new_data = NULL;
   gsize new_data_len;
   g_autoptr(GKeyFile) keyfile = NULL;
   g_auto(GStrv) groups = NULL;
@@ -8731,7 +8732,7 @@ export_desktop_file (const char         *app,
   g_autofree char *escaped_app = maybe_quote (app);
   g_autofree char *escaped_branch = maybe_quote (branch);
   g_autofree char *escaped_arch = maybe_quote (arch);
-  int i;
+  size_t i;
   const char *flatpak;
 
   if (!flatpak_openat_noatime (parent_fd, name, &desktop_fd, cancellable, error))
@@ -8746,8 +8747,8 @@ export_desktop_file (const char         *app,
 
   if (g_str_has_suffix (name, ".service"))
     {
-      g_autofree gchar *dbus_name = NULL;
-      g_autofree gchar *expected_dbus_name = g_strndup (name, strlen (name) - strlen (".service"));
+      g_autofree char *dbus_name = NULL;
+      g_autofree char *expected_dbus_name = g_strndup (name, strlen (name) - strlen (".service"));
 
       dbus_name = g_key_file_get_string (keyfile, "D-BUS Service", "Name", NULL);
 
@@ -8762,7 +8763,7 @@ export_desktop_file (const char         *app,
     {
       gsize length;
       g_auto(GStrv) tags = NULL;
-      g_autofree gchar *type = NULL;
+      g_autofree char *type = NULL;
 
       tags = g_key_file_get_string_list (metadata,
                                          "Application",
@@ -8815,7 +8816,7 @@ export_desktop_file (const char         *app,
             {
               if (!g_hash_table_contains (seen, renamed_from[i]))
                 {
-                  gchar *copy = g_strdup (renamed_from[i]);
+                  char *copy = g_strdup (renamed_from[i]);
                   g_hash_table_insert (seen, copy, copy);
                   g_ptr_array_add (merged, g_steal_pointer (&copy));
                 }
@@ -8837,7 +8838,7 @@ export_desktop_file (const char         *app,
 
           for (i = 0; previous_ids[i] != NULL; i++)
             {
-              g_autofree gchar *previous_desktop = g_strconcat (previous_ids[i], new_suffix, NULL);
+              g_autofree char *previous_desktop = g_strconcat (previous_ids[i], new_suffix, NULL);
               if (!g_hash_table_contains (seen, previous_desktop))
                 {
                   g_hash_table_insert (seen, previous_desktop, previous_desktop);
@@ -8863,7 +8864,7 @@ export_desktop_file (const char         *app,
     {
       gint old_argc;
       g_auto(GStrv) old_argv = NULL;
-      g_autofree gchar *old_exec = NULL;
+      g_autofree char *old_exec = NULL;
       g_autoptr(GString) new_exec = NULL;
       g_auto(GStrv) flatpak_run_opts = g_key_file_get_string_list (keyfile, groups[i], "X-Flatpak-RunOptions", NULL, NULL);
       g_autofree char *flatpak_run_args = format_flatpak_run_args_from_run_opts (flatpak_run_opts);
@@ -8945,12 +8946,11 @@ export_desktop_file (const char         *app,
       old_exec = g_key_file_get_string (keyfile, groups[i], "Exec", NULL);
       if (old_exec && g_shell_parse_argv (old_exec, &old_argc, &old_argv, NULL) && old_argc >= 1)
         {
-          int j;
           g_autofree char *command = maybe_quote (old_argv[0]);
 
           g_string_append_printf (new_exec, " --command=%s", command);
 
-          for (j = 1; j < old_argc; j++)
+          for (size_t j = 1; j < (size_t) old_argc; j++)
             {
               if (strcasecmp (old_argv[j], "%f") == 0 ||
                   strcasecmp (old_argv[j], "%u") == 0)
@@ -8963,7 +8963,7 @@ export_desktop_file (const char         *app,
           g_string_append (new_exec, " ");
           g_string_append (new_exec, escaped_app);
 
-          for (j = 1; j < old_argc; j++)
+          for (size_t j = 1; j < (size_t) old_argc; j++)
             {
               g_autofree char *arg = maybe_quote (old_argv[j]);
 
@@ -9079,9 +9079,9 @@ rewrite_export_dir (const char         *app,
         }
       else if (S_ISREG (stbuf.st_mode) && exports_allowed)
         {
-          g_autofree gchar *name_without_extension = NULL;
-          g_autofree gchar *new_name = NULL;
-          int i;
+          g_autofree char *name_without_extension = NULL;
+          g_autofree char *new_name = NULL;
+          size_t i;
 
           for (i = 0; allowed_extensions[i] != NULL; i++)
             {
@@ -9248,8 +9248,8 @@ export_dir (int           source_parent_fd,
 
       if (S_ISDIR (stbuf.st_mode))
         {
-          g_autofree gchar *child_symlink_prefix = g_build_filename ("..", source_symlink_prefix, dent->d_name, NULL);
-          g_autofree gchar *child_relpath = g_strconcat (source_relpath, dent->d_name, "/", NULL);
+          g_autofree char *child_symlink_prefix = g_build_filename ("..", source_symlink_prefix, dent->d_name, NULL);
+          g_autofree char *child_relpath = g_strconcat (source_relpath, dent->d_name, "/", NULL);
 
           if (!export_dir (source_iter.fd, dent->d_name, child_symlink_prefix, child_relpath, destination_dfd, dent->d_name,
                            cancellable, error))
@@ -9258,7 +9258,7 @@ export_dir (int           source_parent_fd,
       else if (S_ISREG (stbuf.st_mode))
         {
           g_autofree char *symlink_name = g_strdup (".export-symlink-XXXXXX");
-          g_autofree gchar *target = NULL;
+          g_autofree char *target = NULL;
 
           target = g_build_filename (source_symlink_prefix, dent->d_name, NULL);
 
@@ -9309,7 +9309,7 @@ flatpak_export_dir (GFile        *source,
     "share/metainfo",                      "../..",
     "bin",                                 "..",
   };
-  int i;
+  size_t i;
 
   for (i = 0; i < G_N_ELEMENTS (exported_subdirs); i = i + 2)
     {
@@ -9450,11 +9450,11 @@ extract_extra_data (FlatpakDir   *self,
   for (i = 0; i < n_extra_data_sources; i++)
     {
       g_autofree char *extra_data_sha256 = NULL;
-      const guchar *extra_data_sha256_bytes;
+      const unsigned char *extra_data_sha256_bytes;
       const char *extra_data_source_name = NULL;
       guint64 download_size;
       gboolean found;
-      int j;
+      size_t j;
 
       flatpak_repo_parse_extra_data_sources (extra_data_sources, i,
                                              &extra_data_source_name,
@@ -9478,7 +9478,7 @@ extract_extra_data (FlatpakDir   *self,
           g_autoptr(GVariant) content = NULL;
           g_autofree char *sha256 = NULL;
           const char *extra_data_name = NULL;
-          const guchar *data;
+          const unsigned char *data;
           gsize len;
 
           g_variant_get_child (extra_data, j, "(^&ay@ay)",
@@ -9884,7 +9884,7 @@ flatpak_dir_check_parental_controls (FlatpakDir    *self,
   g_autoptr(GHashTable) content_rating = NULL;
   g_autoptr(AutoPolkitAuthority) authority = NULL;
   g_autoptr(AutoPolkitSubject) subject = NULL;
-  gint subject_uid;
+  int subject_uid;
   g_autoptr(AutoPolkitAuthorizationResult) result = NULL;
   gboolean authorized;
   gboolean repo_installation_allowed, app_is_appropriate;
@@ -10194,7 +10194,7 @@ flatpak_dir_deploy (FlatpakDir          *self,
   else
     {
       g_autoptr(GFile) files = g_file_get_child (checkoutdir, "files");
-      int i;
+      size_t i;
 
       if (!g_file_make_directory_with_parents (files, cancellable, error))
         return FALSE;
@@ -10808,7 +10808,7 @@ rewrite_one_dynamic_launcher (const char *portal_desktop_dir,
   g_autofree char *icon_path = NULL;
   g_autofree char *relative_path = NULL;
   g_autofree char *new_desktop = NULL;
-  const gchar *desktop_suffix;
+  const char *desktop_suffix;
 
   g_assert (g_str_has_suffix (desktop_name, ".desktop"));
   g_assert (g_str_has_prefix (desktop_name, old_app_id));
@@ -10884,7 +10884,7 @@ rewrite_one_dynamic_launcher (const char *portal_desktop_dir,
       g_autoptr(GFile) icon_file = NULL;
       g_autofree char *icon_basename = NULL;
       g_autofree char *new_icon = NULL;
-      gchar *icon_suffix;
+      char *icon_suffix;
 
       icon_file = g_file_new_for_path (icon_path);
       icon_basename = g_path_get_basename (icon_path);
@@ -10958,7 +10958,7 @@ rewrite_dynamic_launchers (FlatpakDecomposed   *ref,
       while ((child_info = g_file_enumerator_next_file (dir_enum, NULL, &local_error)) != NULL)
         {
           const char *desktop_name;
-          int i;
+          size_t i;
 
           desktop_name = g_file_info_get_name (child_info);
           if (!g_str_has_suffix (desktop_name, ".desktop"))
@@ -11192,8 +11192,8 @@ flatpak_dir_setup_revokefs_fuse_mount (FlatpakDir    *self,
                                        GCancellable  *cancellable)
 {
   g_autoptr (GError) local_error = NULL;
-  g_autofree gchar *src_dir_tmp = NULL;
-  g_autofree gchar *mnt_dir_tmp = NULL;
+  g_autofree char *src_dir_tmp = NULL;
+  g_autofree char *mnt_dir_tmp = NULL;
   gint socket = -1;
   gboolean res = FALSE;
   const char *revokefs_fuse_bin = LIBEXECDIR "/revokefs-fuse";
@@ -11220,7 +11220,7 @@ flatpak_dir_setup_revokefs_fuse_mount (FlatpakDir    *self,
     {
       g_autoptr(GSubprocess) revokefs_fuse = NULL;
       g_autoptr(GSubprocessLauncher) launcher = NULL;
-      g_autofree gchar *client_uid = NULL;
+      g_autofree char *client_uid = NULL;
 
       mnt_dir_tmp = flatpak_dir_revokefs_fuse_create_mountpoint (ref, &local_error);
       if (mnt_dir_tmp == NULL)
@@ -11406,8 +11406,8 @@ flatpak_dir_install (FlatpakDir          *self,
              https://github.com/flatpak/flatpak/wiki/Noncopying-system-app-installation
 
              In case we fail to apply pull approach 1), the pull automatically fallbacks to use 2). */
-          g_autofree gchar *src_dir = NULL;
-          g_autofree gchar *mnt_dir = NULL;
+          g_autofree char *src_dir = NULL;
+          g_autofree char *mnt_dir = NULL;
           g_autoptr(GError) local_error = NULL;
 
           if (!flatpak_dir_setup_revokefs_fuse_mount (self,
@@ -11423,7 +11423,7 @@ flatpak_dir_install (FlatpakDir          *self,
             }
           else
             {
-              g_autofree gchar *repo_basename = NULL;
+              g_autofree char *repo_basename = NULL;
               g_autoptr(GFile) mnt_dir_file = NULL;
 
               mnt_dir_file = g_file_new_for_path (mnt_dir);
@@ -12124,8 +12124,8 @@ flatpak_dir_update (FlatpakDir                           *self,
         {
           /* First try to update using revokefs-fuse codepath. If it fails, try to update using a
            * temporary child-repo. Read flatpak_dir_install for more details on using revokefs-fuse */
-          g_autofree gchar *src_dir = NULL;
-          g_autofree gchar *mnt_dir = NULL;
+          g_autofree char *src_dir = NULL;
+          g_autofree char *mnt_dir = NULL;
           g_autoptr(GError) local_error = NULL;
 
           if (!flatpak_dir_setup_revokefs_fuse_mount (self,
@@ -12141,7 +12141,7 @@ flatpak_dir_update (FlatpakDir                           *self,
             }
           else
             {
-              g_autofree gchar *repo_basename = NULL;
+              g_autofree char *repo_basename = NULL;
               g_autoptr(GFile) mnt_dir_file = NULL;
 
               mnt_dir_file = g_file_new_for_path (mnt_dir);
@@ -12342,7 +12342,7 @@ flatpak_dir_uninstall (FlatpakDir                 *self,
       if (blocking->len > 0)
         {
           g_autoptr(GString) joined = g_string_new ("");
-          for (int i = 0; i < blocking->len; i++)
+          for (size_t i = 0; i < blocking->len; i++)
             {
               FlatpakDecomposed *blocking_ref = g_ptr_array_index (blocking, i);
               g_autofree char *id = flatpak_decomposed_dup_id (blocking_ref);
@@ -12662,7 +12662,8 @@ flatpak_dir_undeploy (FlatpakDir        *self,
   g_autofree char *dirname = NULL;
   g_autofree char *current_active = NULL;
   g_autoptr(GError) child_error = NULL;
-  int i, retry;
+  size_t i;
+  int retry;
 
   g_assert (ref != NULL);
   g_assert (active_id != NULL);
@@ -12794,7 +12795,7 @@ flatpak_dir_undeploy_all (FlatpakDir        *self,
   g_autoptr(GFile) arch_dir = NULL;
   g_autoptr(GFile) top_dir = NULL;
   GError *temp_error = NULL;
-  int i;
+  size_t i;
   gboolean was_deployed;
 
   if (!flatpak_dir_list_deployed (self, ref, &deployed, cancellable, error))
@@ -13293,7 +13294,7 @@ flatpak_dir_lookup_remote_filter (FlatpakDir *self,
   filter = g_hash_table_lookup (self->remote_filters, name);
   if (filter)
     {
-      guint64 now = g_get_monotonic_time ();
+      uint64_t now = g_get_monotonic_time ();
       GTimeVal mtime;
 
       if (!g_file_equal (filter->path, filter_file))
@@ -13407,7 +13408,7 @@ flatpak_dir_lookup_cached_summary (FlatpakDir *self,
   summary = g_hash_table_lookup (self->summary_cache, name);
   if (summary)
     {
-      guint64 now = g_get_monotonic_time ();
+      uint64_t now = g_get_monotonic_time ();
       if ((now - summary->time) / G_USEC_PER_SEC < SUMMARY_CACHE_TIMEOUT_SEC &&
           strcmp (url, summary->url) == 0)
         {
@@ -14140,7 +14141,7 @@ flatpak_dir_remote_fetch_indexed_summary (FlatpakDir   *self,
   g_autofree char *sha256 = NULL;
   VarSubsummaryRef subsummary_info;
   gsize checksum_bytes_len;
-  const guchar *checksum_bytes;
+  const unsigned char *checksum_bytes;
   g_autofree char *checksum = NULL;
   g_autofree char *cache_name = NULL;
 
@@ -14335,7 +14336,7 @@ _flatpak_dir_get_remote_state (FlatpakDir   *self,
     }
 
   sideload_paths = flatpak_dir_get_sideload_repo_paths (self);
-  for (int i = 0; i < sideload_paths->len; i++)
+  for (size_t i = 0; i < sideload_paths->len; i++)
     flatpak_remote_state_add_sideload_repo (state, g_ptr_array_index (sideload_paths, i));
 
   if (local_only)
@@ -14799,7 +14800,7 @@ flatpak_dir_list_all_remote_refs (FlatpakDir         *self,
 
       if (state->collection_id)
         {
-          for (int i = 0; i < state->sideload_repos->len; i++)
+          for (size_t i = 0; i < state->sideload_repos->len; i++)
             {
               FlatpakSideloadState *ss = g_ptr_array_index (state->sideload_repos, i);
 
@@ -14812,7 +14813,7 @@ flatpak_dir_list_all_remote_refs (FlatpakDir         *self,
 
       if (state->is_oci)
         {
-          for (int i = 0; i < state->sideload_image_collections->len; i++)
+          for (size_t i = 0; i < state->sideload_image_collections->len; i++)
             {
               FlatpakImageCollection *collection = g_ptr_array_index (state->sideload_image_collections, i);
               populate_hash_table_from_image_collection (ret_all_refs, ref_mtimes, collection, NULL, state);
@@ -14904,7 +14905,7 @@ find_matching_refs (GHashTable           *refs,
    * enforce the default arch/branch */
   if (found_exact_name_match || found_default_arch_match || found_default_branch_match)
     {
-      guint i;
+      size_t i;
 
       /* Walk through the array backwards so we can safely remove */
       for (i = matched_refs->len; i > 0; i--)
@@ -14928,7 +14929,7 @@ get_refs_for_arch (GPtrArray *refs, const char *arch)
 {
   g_autoptr(GPtrArray) arched_refs = g_ptr_array_new_with_free_func ((GDestroyNotify)flatpak_decomposed_unref);
 
-  for (int i = 0; i < refs->len; i++)
+  for (size_t i = 0; i < refs->len; i++)
     {
       FlatpakDecomposed *ref = g_ptr_array_index (refs, i);
       if (flatpak_decomposed_is_arch (ref, arch))
@@ -14948,7 +14949,7 @@ fail_multiple_refs (GError    **error,
   g_string_printf (err, _("Multiple branches available for %s, you must specify one of: "), name);
   g_ptr_array_sort (refs, flatpak_strcmp0_ptr);
 
-  for (int i = 0; i < refs->len; i++)
+  for (size_t i = 0; i < refs->len; i++)
     {
       FlatpakDecomposed *ref = g_ptr_array_index (refs, i);
       if (i != 0)
@@ -14988,7 +14989,7 @@ find_matching_ref (GHashTable  *refs,
   if (valid_arches != NULL)
     {
       /* Filter by valid, arch. We stop at the first arch (in prio order) that has a match */
-      for (int i = 0; valid_arches[i] != NULL; i++)
+      for (size_t i = 0; valid_arches[i] != NULL; i++)
         {
           const char *arch = valid_arches[i];
 
@@ -15290,7 +15291,7 @@ flatpak_dir_get_all_installed_refs (FlatpakDir  *self,
       if (app_refs == NULL)
         return NULL;
 
-      for (int i = 0; i < app_refs->len; i++)
+      for (size_t i = 0; i < app_refs->len; i++)
         {
           FlatpakDecomposed *app_ref = g_ptr_array_index (app_refs, i);
           g_hash_table_add (local_refs, flatpak_decomposed_ref (app_ref));
@@ -15302,7 +15303,7 @@ flatpak_dir_get_all_installed_refs (FlatpakDir  *self,
       if (runtime_refs == NULL)
         return NULL;
 
-      for (int i = 0; i < runtime_refs->len; i++)
+      for (size_t i = 0; i < runtime_refs->len; i++)
         {
           FlatpakDecomposed *runtime_ref = g_ptr_array_index (runtime_refs, i);
           g_hash_table_add (local_refs, flatpak_decomposed_ref (runtime_ref));
@@ -15481,7 +15482,7 @@ flatpak_dir_cleanup_undeployed_refs (FlatpakDir   *self,
   for (; i < undeployed_refs->len; ++i)
     {
       FlatpakDecomposed *ref = g_ptr_array_index (undeployed_refs, i);
-      g_autofree gchar *remote = flatpak_decomposed_dup_remote (ref);
+      g_autofree char *remote = flatpak_decomposed_dup_remote (ref);
 
       if (!flatpak_dir_remove_undeployed_ref (self, remote, flatpak_decomposed_get_ref (ref), cancellable, error))
         return FALSE;
@@ -15538,7 +15539,7 @@ FlatpakDir *
 flatpak_dir_get_by_path (GFile *path)
 {
   GPtrArray *locations = flatpak_get_system_base_dir_locations (NULL, NULL);
-  int i;
+  size_t i;
 
   if (locations)
     {
@@ -15570,7 +15571,7 @@ flatpak_dir_get_system_by_id (const char   *id,
   g_autoptr(GError) local_error = NULL;
   GPtrArray *locations = NULL;
   FlatpakDir *ret = NULL;
-  int i;
+  size_t i;
 
   if (id == NULL || g_strcmp0 (id, SYSTEM_DIR_DEFAULT_ID) == 0)
     return flatpak_dir_get_system_default ();
@@ -15612,7 +15613,7 @@ flatpak_dir_get_system_list (GCancellable *cancellable,
   g_autoptr(GPtrArray) result = NULL;
   g_autoptr(GError) local_error = NULL;
   GPtrArray *locations = NULL;
-  int i;
+  size_t i;
 
   /* An error in flatpak_get_system_base_dir_locations() will still return
    * return an empty array with the GError set, but we want to return NULL.
@@ -16198,7 +16199,7 @@ parse_ref_file (GKeyFile *keyfile,
                                FLATPAK_REF_GPGKEY_KEY, NULL);
   if (str != NULL)
     {
-      g_autofree guchar *decoded = NULL;
+      g_autofree unsigned char *decoded = NULL;
       gsize decoded_len;
 
       str = g_strstrip (str);
@@ -16321,7 +16322,7 @@ flatpak_dir_find_remote_by_uri (FlatpakDir *self,
   remotes = flatpak_dir_list_enumerated_remotes (self, NULL, NULL);
   if (remotes)
     {
-      int i;
+      size_t i;
 
       for (i = 0; remotes != NULL && remotes[i] != NULL; i++)
         {
@@ -16391,7 +16392,7 @@ flatpak_dir_list_enumerated_remotes (FlatpakDir   *self,
 {
   g_autoptr(GPtrArray) res = g_ptr_array_new_with_free_func (g_free);
   g_auto(GStrv) remotes = NULL;
-  int i;
+  size_t i;
 
   remotes = flatpak_dir_list_remotes (self, cancellable, error);
   if (remotes == NULL)
@@ -16421,7 +16422,7 @@ flatpak_dir_list_dependency_remotes (FlatpakDir   *self,
 {
   g_autoptr(GPtrArray) res = g_ptr_array_new_with_free_func (g_free);
   g_auto(GStrv) remotes = NULL;
-  int i;
+  size_t i;
 
   remotes = flatpak_dir_list_remotes (self, cancellable, error);
   if (remotes == NULL)
@@ -16611,7 +16612,7 @@ flatpak_dir_modify_remote (FlatpakDir   *self,
   g_autofree char *metalink = NULL;
   g_autoptr(GKeyFile) old_config = NULL;
   g_autoptr(GKeyFile) new_config = NULL;
-  g_autofree gchar *filter_path = NULL;
+  g_autofree char *filter_path = NULL;
   gboolean has_remote;
   gboolean res = FALSE;
 
@@ -16911,9 +16912,9 @@ flatpak_dir_update_remote_configuration_for_state (FlatpakDir         *self,
                 {
                   if (g_variant_is_of_type (value_var, G_VARIANT_TYPE_BYTESTRING))
                     {
-                      const guchar *gpg_data = g_variant_get_data (value_var);
+                      const unsigned char *gpg_data = g_variant_get_data (value_var);
                       gsize gpg_size = g_variant_get_size (value_var);
-                      g_autofree gchar *gpg_data_checksum = g_compute_checksum_for_data (G_CHECKSUM_SHA256, gpg_data, gpg_size);
+                      g_autofree char *gpg_data_checksum = g_compute_checksum_for_data (G_CHECKSUM_SHA256, gpg_data, gpg_size);
 
                       gpg_keys = g_bytes_new (gpg_data, gpg_size);
 
@@ -16960,7 +16961,7 @@ flatpak_dir_update_remote_configuration_for_state (FlatpakDir         *self,
       g_autoptr(GKeyFile) config = NULL;
       g_autofree char *group = NULL;
       gboolean has_changed = FALSE;
-      int i;
+      size_t i;
 
       config = ostree_repo_copy_config (flatpak_dir_get_repo (self));
       group = g_strdup_printf ("remote \"%s\"", remote_state->remote_name);
@@ -17279,7 +17280,7 @@ flatpak_dir_get_mask_regexp (FlatpakDir *self)
         {
           g_auto(GStrv) patterns = g_strsplit (masked, ";", -1);
           g_autoptr(GString) deny_regexp = g_string_new ("^(");
-          int i;
+          size_t i;
 
           for (i = 0; patterns[i] != NULL; i++)
             {
@@ -17337,7 +17338,7 @@ flatpak_dir_get_pin_regexp (FlatpakDir *self)
         {
           g_auto(GStrv) patterns = g_strsplit (pinned, ";", -1);
           g_autoptr(GString) deny_regexp = g_string_new ("^(");
-          int i;
+          size_t i;
 
           for (i = 0; patterns[i] != NULL; i++)
             {
@@ -17389,7 +17390,7 @@ flatpak_dir_find_remote_related_for_metadata (FlatpakDir         *self,
                                               GCancellable       *cancellable,
                                               GError            **error)
 {
-  int i;
+  size_t i;
   g_autoptr(GPtrArray) related = g_ptr_array_new_with_free_func ((GDestroyNotify) flatpak_related_free);
   g_autofree char *url = NULL;
   g_auto(GStrv) groups = NULL;
@@ -17436,7 +17437,7 @@ flatpak_dir_find_remote_related_for_metadata (FlatpakDir         *self,
                                                            FLATPAK_METADATA_KEY_LOCALE_SUBSET, NULL);
           const char *default_branches[] = { NULL, NULL};
           const char **branches;
-          int branch_i;
+          size_t branch_i;
 
           /* Parse actual extension name */
           flatpak_parse_extension_with_tag (tagged_extension, &extension, NULL);
@@ -17472,7 +17473,7 @@ flatpak_dir_find_remote_related_for_metadata (FlatpakDir         *self,
               else if (subdirectories)
                 {
                   g_autoptr(GPtrArray) subref_refs = flatpak_remote_state_match_subrefs (state, extension_ref);
-                  for (int j = 0; j < subref_refs->len; j++)
+                  for (size_t j = 0; j < subref_refs->len; j++)
                     {
                       FlatpakDecomposed *subref_ref = g_ptr_array_index (subref_refs, j);
                       g_autofree char *subref_checksum = NULL;
@@ -17620,7 +17621,7 @@ flatpak_dir_find_local_related_for_metadata (FlatpakDir        *self,
                                              GCancellable      *cancellable,
                                              GError           **error)
 {
-  int i;
+  size_t i;
   g_autoptr(GPtrArray) related = g_ptr_array_new_with_free_func ((GDestroyNotify) flatpak_related_free);
   g_autoptr(GHashTable) all_decomposed_for_remote = NULL;
   g_auto(GStrv) groups = NULL;
@@ -17658,7 +17659,7 @@ flatpak_dir_find_local_related_for_metadata (FlatpakDir        *self,
                                                            FLATPAK_METADATA_KEY_LOCALE_SUBSET, NULL);
           const char *default_branches[] = { NULL, NULL};
           const char **branches;
-          int branch_i;
+          size_t branch_i;
 
           /* Parse actual extension name */
           flatpak_parse_extension_with_tag (tagged_extension, &extension, NULL);
@@ -17935,13 +17936,13 @@ flatpak_dir_get_default_locale_languages (FlatpakDir *self)
 {
   g_auto(GStrv) extra_languages = NULL;
   const GPtrArray *langs;
-  int i;
+  size_t i;
 
   extra_languages = flatpak_dir_get_config_strv (self, "xa.extra-languages");
   for (i = 0; extra_languages != NULL && extra_languages[i] != NULL; i++)
     {
       /* Strip the locale, modifier or codeset, if present. */
-      gchar *match = strpbrk (extra_languages[i], "._@");
+      char *match = strpbrk (extra_languages[i], "._@");
       if (match != NULL)
         *match = '\0';
     }
@@ -18000,7 +18001,7 @@ char **
 flatpak_dir_get_locale_subpaths (FlatpakDir *self)
 {
   char **subpaths = flatpak_dir_get_locale_languages (self);
-  int i;
+  size_t i;
 
   /* Convert languages to paths */
   for (i = 0; subpaths[i] != NULL; i++)
@@ -18097,7 +18098,7 @@ flatpak_dir_delete_mirror_refs (FlatpakDir    *self,
   g_auto(GStrv) remotes = NULL;
   const char *repo_collection_id;
   OstreeRepo *repo;
-  int i;
+  size_t i;
 
   /* Generally a flatpak repo should not have its own collection ID set, but
    * check just in case flatpak is being run on a server for some reason. When
@@ -18293,7 +18294,7 @@ find_used_refs (FlatpakDir         *self,
   if (root_app_refs == NULL)
     return NULL;
 
-  for (int i = 0; i < root_app_refs->len; i++)
+  for (size_t i = 0; i < root_app_refs->len; i++)
     {
       FlatpakDecomposed *root_app_ref = g_ptr_array_index (root_app_refs, i);
       queue_ref_for_analysis (root_app_ref, arch, analyzed_refs, refs_to_analyze);
@@ -18303,7 +18304,7 @@ find_used_refs (FlatpakDir         *self,
   if (root_runtime_refs == NULL)
     return NULL;
 
-  for (int i = 0; i < root_runtime_refs->len; i++)
+  for (size_t i = 0; i < root_runtime_refs->len; i++)
     {
       FlatpakDecomposed *root_runtime_ref = g_ptr_array_index (root_runtime_refs, i);
       /* Consider all shadow dir runtimes as roots because we don't really do full analysis for shadowing_dir.
@@ -18431,7 +18432,7 @@ find_used_refs (FlatpakDir         *self,
       /* We pass NULL for remote-name here, because we want to consider related refs from all remotes */
       related = flatpak_dir_find_local_related_for_metadata (self, ref_to_analyze,
                                                              NULL, metakey, NULL, NULL);
-      for (int i = 0; related != NULL && i < related->len; i++)
+      for (size_t i = 0; related != NULL && i < related->len; i++)
         {
           FlatpakRelated *rel = g_ptr_array_index (related, i);
 
@@ -18477,7 +18478,7 @@ flatpak_dir_list_unused_refs (FlatpakDir            *self,
   if (refs_to_exclude)
     {
       excluded_refs_ht = g_hash_table_new_full ((GHashFunc)flatpak_decomposed_hash, (GEqualFunc)flatpak_decomposed_equal, (GDestroyNotify)flatpak_decomposed_unref, NULL);
-      for (int i = 0; refs_to_exclude[i] != NULL; i++)
+      for (size_t i = 0; refs_to_exclude[i] != NULL; i++)
         {
           const char *ref_to_exclude = refs_to_exclude[i];
           g_autoptr(FlatpakDecomposed) d = flatpak_decomposed_new_from_ref (ref_to_exclude, NULL);
@@ -18531,7 +18532,7 @@ flatpak_dir_list_unused_refs (FlatpakDir            *self,
 
   refs = g_ptr_array_new_with_free_func (g_free);
 
-  for (int i = 0; i < runtime_refs->len; i++)
+  for (size_t i = 0; i < runtime_refs->len; i++)
     {
       FlatpakDecomposed *ref = g_ptr_array_index (runtime_refs, i);
 

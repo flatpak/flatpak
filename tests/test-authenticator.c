@@ -19,6 +19,8 @@
  */
 
 #include "config.h"
+
+#include <stdint.h>
 #include <locale.h>
 
 #include "flatpak-auth-private.h"
@@ -191,7 +193,7 @@ handle_request_ref_tokens (FlatpakAuthenticator *authenticator,
   g_autoptr(AutoFlatpakAuthenticatorRequest) request = NULL;
   g_autofree char *uri = NULL;
   g_autofree char *request_path = NULL;
-  guint16 port;
+  uint16_t port;
   g_autoptr(GPtrArray) refs = NULL;
   gsize n_refs, i;
   g_autofree char *options_s = NULL;

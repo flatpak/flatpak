@@ -128,7 +128,7 @@ initable_init (GInitable     *initable,
 {
   FlatpakPolkitAgentTextListener *listener = FLATPAK_POLKIT_AGENT_TEXT_LISTENER (initable);
   gboolean ret;
-  const gchar *tty_name;
+  const char *tty_name;
 
   ret = FALSE;
 
@@ -217,7 +217,7 @@ on_request (PolkitAgentSession *session,
   str = g_string_new (NULL);
   while (TRUE)
     {
-      gint c;
+      int c;
       c = getc (listener->tty);
       if (c == '\n')
         {
@@ -274,10 +274,10 @@ on_cancelled (GCancellable *cancellable,
   polkit_agent_session_cancel (listener->active_session);
 }
 
-static gchar *
+static char *
 identity_to_human_readable_string (PolkitIdentity *identity)
 {
-  gchar *ret;
+  char *ret;
 
   g_return_val_if_fail (POLKIT_IS_IDENTITY (identity), NULL);
 
@@ -408,7 +408,7 @@ flatpak_polkit_agent_text_listener_initiate_authentication (PolkitAgentListener 
       goto out;
     }
 
-  g_assert (g_list_length (identities) >= 1);
+  g_assert (identities != NULL);
 
   if (flatpak_fancy_output ())
     {
@@ -423,7 +423,7 @@ flatpak_polkit_agent_text_listener_initiate_authentication (PolkitAgentListener 
   fprintf (listener->tty, "%s\n", message);
 
   /* handle multiple identities by asking which one to use */
-  if (g_list_length (identities) > 1)
+  if (identities->next != NULL)
     {
       identity = choose_identity (listener, identities);
       if (identity == NULL)
@@ -443,7 +443,7 @@ flatpak_polkit_agent_text_listener_initiate_authentication (PolkitAgentListener 
     }
   else
     {
-      gchar *s;
+      char *s;
       identity = identities->data;
       s = identity_to_human_readable_string (identity);
       fprintf (listener->tty,

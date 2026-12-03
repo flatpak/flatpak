@@ -22,6 +22,7 @@
 
 #include <glib/gi18n-lib.h>
 
+#include <stdint.h>
 #include <string.h>
 
 #include <ostree.h>
@@ -233,7 +234,7 @@ flatpak_get_system_installations (GCancellable *cancellable,
   g_autoptr(GPtrArray) system_dirs = NULL;
   g_autoptr(GPtrArray) installs = NULL;
   GPtrArray *ret = NULL;
-  int i;
+  size_t i;
 
   system_dirs = flatpak_dir_get_system_list (cancellable, error);
   if (system_dirs == NULL)
@@ -770,7 +771,7 @@ get_ref (FlatpakDir        *dir,
   g_autofree char *collection_id = NULL;
   g_autoptr(GHashTable) content_rating = NULL;
   gboolean is_current = FALSE;
-  guint64 installed_size = 0;
+  uint64_t installed_size = 0;
 
   deploy_data = flatpak_dir_get_deploy_data (dir, ref, FLATPAK_DEPLOY_VERSION_CURRENT, cancellable, error);
   if (deploy_data == NULL)
@@ -927,7 +928,7 @@ flatpak_installation_list_installed_refs (FlatpakInstallation *self,
   g_autoptr(GPtrArray) decomposed_app = NULL;
   g_autoptr(GPtrArray) decomposed_runtime = NULL;
   g_autoptr(GPtrArray) refs = g_ptr_array_new_with_free_func (g_object_unref);
-  int i;
+  size_t i;
 
   decomposed_app = flatpak_dir_list_refs (dir, FLATPAK_KINDS_APP,
                                           cancellable, error);
@@ -985,7 +986,7 @@ flatpak_installation_list_installed_refs_by_kind (FlatpakInstallation *self,
   g_autoptr(FlatpakDir) dir = flatpak_installation_get_dir_maybe_no_repo (self);
   g_autoptr(GPtrArray) all_decomposed = NULL;
   g_autoptr(GPtrArray) refs = g_ptr_array_new_with_free_func (g_object_unref);
-  int i;
+  size_t i;
 
   all_decomposed = flatpak_dir_list_refs (dir, flatpak_kinds_from_kind (kind),
                                           cancellable, error);
@@ -1122,7 +1123,7 @@ flatpak_installation_list_installed_refs_for_update (FlatpakInstallation *self,
 
   installed_refs_hash = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
 
-  for (guint i = 0; i < installed_refs->len; i++)
+  for (size_t i = 0; i < installed_refs->len; i++)
     {
       FlatpakInstalledRef *installed_ref = g_ptr_array_index (installed_refs, i);
       const char *ref = flatpak_ref_format_ref_cached (FLATPAK_REF (installed_ref));
@@ -1221,7 +1222,7 @@ flatpak_installation_list_installed_refs_for_update (FlatpakInstallation *self,
     }
 
   /* Also handle any renames since those won't be in related_to_ops */
-  for (guint i = 0; i < eol_rebase_refs->len; i++)
+  for (size_t i = 0; i < eol_rebase_refs->len; i++)
     {
       const char *rebased_ref = g_ptr_array_index (eol_rebase_refs, i);
       FlatpakInstalledRef *installed_ref = g_hash_table_lookup (installed_refs_hash, rebased_ref);
@@ -1279,7 +1280,7 @@ flatpak_installation_list_remotes_by_type (FlatpakInstallation     *self,
   g_autoptr(FlatpakDir) dir_clone = NULL;
   g_auto(GStrv) remote_names = NULL;
   g_autoptr(GPtrArray) remotes = g_ptr_array_new_with_free_func (g_object_unref);
-  const guint NUM_FLATPAK_REMOTE_TYPES = 3;
+  const size_t NUM_FLATPAK_REMOTE_TYPES = 3;
   gboolean types_filter[NUM_FLATPAK_REMOTE_TYPES];
   gsize i;
 
@@ -2493,7 +2494,7 @@ flatpak_installation_list_remote_refs_sync_full (FlatpakInstallation *self,
   while (g_hash_table_iter_next (&iter, &key, &value))
     {
       FlatpakDecomposed *decomposed = key;
-      const gchar *ref_commit = value;
+      const char *ref_commit = value;
       FlatpakRemoteRef *ref;
 
       ref = flatpak_remote_ref_new (decomposed, ref_commit, remote_or_uri, state->collection_id, state);
@@ -2780,7 +2781,7 @@ flatpak_installation_list_remote_related_refs_sync (FlatpakInstallation *self,
   g_autoptr(GPtrArray) refs = g_ptr_array_new_with_free_func (g_object_unref);
   g_autoptr(FlatpakRemoteState) state = NULL;
   g_autoptr(FlatpakDecomposed) decomposed = NULL;
-  int i;
+  size_t i;
 
   dir = flatpak_installation_get_dir (self, error);
   if (dir == NULL)
@@ -2852,7 +2853,7 @@ flatpak_installation_list_installed_related_refs_sync (FlatpakInstallation *self
   g_autoptr(GPtrArray) related = NULL;
   g_autoptr(GPtrArray) refs = g_ptr_array_new_with_free_func (g_object_unref);
   g_autoptr(FlatpakDecomposed) decomposed = NULL;
-  int i;
+  size_t i;
 
   dir = flatpak_installation_get_dir (self, error);
   if (dir == NULL)
@@ -2928,7 +2929,7 @@ flatpak_installation_list_remote_related_refs_for_installed_sync (FlatpakInstall
   g_autoptr(GPtrArray) refs = g_ptr_array_new_with_free_func (g_object_unref);
   g_autoptr(FlatpakRemoteState) state = NULL;
   g_autoptr(FlatpakDecomposed) decomposed = NULL;
-  int i;
+  size_t i;
 
   dir = flatpak_installation_get_dir (self, error);
   if (dir == NULL)
@@ -3242,7 +3243,7 @@ flatpak_installation_list_pinned_refs (FlatpakInstallation *self,
   g_autoptr(FlatpakDir) dir = NULL;
   g_autoptr(GPtrArray) refs =  NULL;
   g_autoptr(GPtrArray) runtime_refs = NULL;
-  int i;
+  size_t i;
 
   dir = flatpak_installation_get_dir (self, error);
   if (dir == NULL)

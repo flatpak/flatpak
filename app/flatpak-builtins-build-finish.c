@@ -130,7 +130,7 @@ export_dir (int           source_parent_fd,
 
       if (S_ISDIR (stbuf.st_mode))
         {
-          g_autofree gchar *child_relpath = g_build_filename (source_relpath, dent->d_name, NULL);
+          g_autofree char *child_relpath = g_build_filename (source_relpath, dent->d_name, NULL);
 
           if (!export_dir (source_iter.fd, dent->d_name, child_relpath, destination_dfd, dent->d_name,
                            allowed_prefixes, allowed_extensions, require_exact_match,
@@ -139,8 +139,8 @@ export_dir (int           source_parent_fd,
         }
       else if (S_ISREG (stbuf.st_mode))
         {
-          g_autofree gchar *name_without_extension = NULL;
-          int i;
+          g_autofree char *name_without_extension = NULL;
+          size_t i;
 
           source_printable = g_build_filename (source_relpath, dent->d_name, NULL);
 
@@ -229,7 +229,7 @@ collect_exports (GFile          *base,
 {
   g_autoptr(GFile) files = NULL;
   g_autoptr(GFile) export = NULL;
-  int i;
+  size_t i;
   const char *paths[] = {
     "share/applications",                 /* Copy desktop files */
     "share/mime/packages",                /* Copy MIME Type files */
@@ -308,7 +308,7 @@ update_metadata (GFile *base, FlatpakContext *arg_context, gboolean is_runtime, 
   g_autoptr(FlatpakContext) inherited_context = NULL;
   GError *temp_error = NULL;
   const char *group;
-  int i;
+  size_t i;
 
   metadata = g_file_get_child (base, "metadata");
   if (!g_file_query_exists (metadata, cancellable))
@@ -534,7 +534,7 @@ update_metadata (GFile *base, FlatpakContext *arg_context, gboolean is_runtime, 
       if (i == 0)
         suffix = g_strdup ("");
       else
-        suffix = g_strdup_printf ("%d", i);
+        suffix = g_strdup_printf ("%zu", i);
 
       elements = g_strsplit (extra_data, ":", 5);
       if (g_strv_length (elements) != 5)

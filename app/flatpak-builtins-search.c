@@ -59,7 +59,7 @@ get_remote_stores (GPtrArray *dirs, const char *arch, GCancellable *cancellable)
 {
   GError *error = NULL;
   GPtrArray *ret = g_ptr_array_new_with_free_func (g_object_unref);
-  guint i, j;
+  size_t i, j;
 
   for (i = 0; i < dirs->len; ++i)
     {
@@ -101,7 +101,7 @@ typedef struct MatchResult
 {
   AsComponent *app;
   GPtrArray   *remotes;
-  guint        score;
+  unsigned int score;
   size_t       position;
 } MatchResult;
 
@@ -114,7 +114,7 @@ match_result_free (MatchResult *result)
 }
 
 static MatchResult *
-match_result_new (AsComponent *app, guint score, size_t position)
+match_result_new (AsComponent *app, unsigned int score, size_t position)
 {
   MatchResult *result = g_new (MatchResult, 1);
 
@@ -129,7 +129,7 @@ match_result_new (AsComponent *app, guint score, size_t position)
 static void
 match_result_add_remote (MatchResult *self, const char *remote)
 {
-  guint i;
+  size_t i;
 
   for (i = 0; i < self->remotes->len; ++i)
     {
@@ -184,7 +184,7 @@ print_app (Column *columns, MatchResult *res, FlatpakTablePrinter *printer)
   const char *name = as_component_get_name (res->app);
   const char *summary = as_component_get_summary (res->app);
   g_autofree char *comment = NULL;
-  guint i;
+  size_t i;
 
   /* AppStream summaries are allowed to contain line breaks, but embedded
    * newlines/tabs would break the table layout, so flatten them. */
@@ -205,7 +205,7 @@ print_app (Column *columns, MatchResult *res, FlatpakTablePrinter *printer)
         flatpak_table_printer_add_column (printer, component_get_branch (res->app));
       else if (strcmp (columns[i].name, "remotes") == 0)
         {
-          int j;
+          size_t j;
           flatpak_table_printer_add_column (printer, g_ptr_array_index (res->remotes, 0));
           for (j = 1; j < res->remotes->len; j++)
             flatpak_table_printer_append_with_comma (printer, g_ptr_array_index (res->remotes, j));
@@ -270,7 +270,7 @@ flatpak_builtin_search (int argc, char **argv, GCancellable *cancellable, GError
   const char *search_text = argv[1];
   g_autoptr(GHashTable) matches_by_ref = g_hash_table_new_full (g_str_hash, g_str_equal,
                                                                 g_free, (GDestroyNotify) match_result_free);
-  guint j;
+  size_t j;
 
   // We want a store for each remote so we keep the remote information
   // as AsComponent doesn't currently contain that information
@@ -285,11 +285,11 @@ flatpak_builtin_search (int argc, char **argv, GCancellable *cancellable, GError
 #endif
 
 #if AS_CHECK_VERSION (1, 0, 0)
-      for (guint i = 0; i < as_component_box_len (apps); ++i)
+      for (size_t i = 0; i < as_component_box_len (apps); ++i)
         {
           AsComponent *app = as_component_box_index (apps, i);
 #else
-      for (guint i = 0; i < apps->len; ++i)
+      for (size_t i = 0; i < apps->len; ++i)
         {
           AsComponent *app = g_ptr_array_index (apps, i);
 #endif
@@ -312,7 +312,7 @@ flatpak_builtin_search (int argc, char **argv, GCancellable *cancellable, GError
           g_object_set_data_full (G_OBJECT (app), "decomposed", g_steal_pointer (&decomposed),
                                   (GDestroyNotify) flatpak_decomposed_unref);
 
-          guint score = as_component_search_matches (app, search_text);
+          unsigned int score = as_component_search_matches (app, search_text);
           if (score == 0)
             {
               g_autofree char *app_id = component_get_flatpak_id (app);

@@ -337,7 +337,7 @@ flatpak_builtin_install (int argc, char **argv, GCancellable *cancellable, GErro
   g_autofree char *remote = NULL;
   g_autofree char *remote_url = NULL;
   char **prefs = NULL;
-  int i, n_prefs;
+  size_t i, n_prefs;
   g_autofree char *target_branch = NULL;
   g_autofree char *default_branch = NULL;
   FlatpakKinds kinds;
@@ -446,7 +446,7 @@ flatpak_builtin_install (int argc, char **argv, GCancellable *cancellable, GErro
             {
               FlatpakDir *this_dir = g_ptr_array_index (dirs, i);
               g_auto(GStrv) remotes = NULL;
-              guint j = 0;
+              size_t j = 0;
               FindMatchingRefsFlags matching_refs_flags;
 
               remotes = flatpak_dir_list_remotes (this_dir, cancellable, error);
@@ -651,7 +651,7 @@ flatpak_complete_install (FlatpakCompletion *completion)
   g_autoptr(GPtrArray) dirs = NULL;
   FlatpakDir *dir;
   FlatpakKinds kinds;
-  int i;
+  size_t i;
 
   context = g_option_context_new ("");
   if (!flatpak_option_context_parse (context, options, &completion->argc, &completion->argv,
