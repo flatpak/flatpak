@@ -432,9 +432,9 @@ flatpak_builtin_list (int argc, char **argv, GCancellable *cancellable, GError *
   /* Default to showing installation if we're listing multiple installations */
   if (dirs->len > 1)
     {
-      int c = find_column (all_columns, "installation", NULL);
-      g_assert (c != -1);
-      all_columns[c].def = 1;
+      Column *column = find_column (all_columns, "installation", NULL);
+      g_assert (column != NULL);
+      column->def = 1;
     }
 
   columns = handle_column_args (all_columns, opt_show_details, opt_cols, error);
