@@ -52,7 +52,7 @@ struct _FlatpakCliTransaction
   int                  rows;
   int                  cols;
   int                  table_width;
-  int                  table_height;
+  size_t               table_height;
 
   size_t               n_ops;
   size_t               op;
@@ -214,29 +214,27 @@ static gboolean
 redraw (FlatpakCliTransaction *self)
 {
   g_autoptr(GString) frame = NULL;
-  int top;
   int row;
   int current_row;
   int current_col;
-  int skip;
+  size_t skip;
 
   /* We may have resized and thus repositioned the cursor since last redraw */
   flatpak_get_window_size (&self->rows, &self->cols);
-  if (flatpak_get_cursor_pos (&current_row, &current_col))
+  if (flatpak_get_cursor_pos (&current_row, &current_col) && current_row > 0)
     {
       /* We're currently displaying the last row of the table, extept the
          very first time where the user pressed return for the prompt causing us
          to scroll down one extra row */
-      top = current_row - self->table_height + 1;
-      if (top > 0)
+      if (self->table_height <= (size_t) current_row)
         {
-          row = top;
+          row = current_row - (int) MAX (self->table_height, 1) + 1;
           skip = 0;
         }
       else
         {
           row = 1;
-          skip = 1 - top;
+          skip = self->table_height - current_row;
         }
 
       frame = g_string_new (FLATPAK_ANSI_SYNC_START);
@@ -1220,7 +1218,6 @@ print_permissions (FlatpakCliTransaction *self,
   int n_permission_cols;
   int j;
   int rows, cols;
-  int table_rows, table_cols;
   const char *on = "";
   const char *off = "";
 
@@ -1308,7 +1305,7 @@ print_permissions (FlatpakCliTransaction *self,
   for (int i = 0; i < n_permission_cols; i++)
     flatpak_table_printer_set_column_expand (printer, i, TRUE);
 
-  flatpak_table_printer_print_full (printer, 0, cols, &table_rows, &table_cols);
+  flatpak_table_printer_print_full (printer, 0, cols, NULL, NULL);
 
   g_print ("\n\n");
 

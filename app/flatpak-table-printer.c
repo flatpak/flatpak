@@ -351,29 +351,35 @@ flatpak_table_printer_finish_row (FlatpakTablePrinter *printer)
  *
  * The output is written to `out`, or printed if NULL.
  */
-static int
-print_row (GString *row_s, gboolean bold, int *skip, int columns, GString *out)
+static size_t
+print_row (GString *row_s, gboolean bold, size_t *skip, int columns, GString *out)
 {
-  int rows;
-  const char *p, *end;
+  size_t rows;
+  const char *p;
   int n_chars;
 
   g_strchomp (row_s->str);
   n_chars = cell_width (row_s->str);
   if (n_chars > 0)
-    rows = (n_chars + columns - 1) / columns;
+    rows = 1 + (n_chars - 1) / columns;
   else
     rows = 1;
 
+  if (*skip >= rows)
+    {
+      *skip -= rows;
+      g_string_truncate (row_s, 0);
+      return rows;
+    }
+
   p = row_s->str;
-  end = row_s->str + strlen (row_s->str);
-  while (*skip > 0 && p <= end)
+  while (*skip > 0)
     {
       (*skip)--;
       p = cell_advance (p, columns);
     }
 
-  if (p < end || p == row_s->str)
+  if (*p != '\0' || p == row_s->str)
     {
       if (out != NULL)
         {
@@ -433,9 +439,9 @@ column_is_unique (FlatpakTablePrinter *printer, size_t col)
  */
 static void
 print_full (FlatpakTablePrinter *printer,
-            int                  skip,
+            size_t               skip,
             int                  columns,
-            int                 *table_height,
+            size_t              *table_height,
             int                 *table_width,
             GString             *out)
 {
@@ -445,8 +451,8 @@ print_full (FlatpakTablePrinter *printer,
   g_autofree int *shrinks = NULL;
   g_autoptr(GString) row_s = g_string_new ("");
   size_t i, j;
-  int rows = 0;
-  int total_skip = skip;
+  size_t rows = 0;
+  size_t total_skip = skip;
   int width;
   int expand_columns;
   int shrink_columns;
@@ -735,9 +741,9 @@ print_full (FlatpakTablePrinter *printer,
 
 void
 flatpak_table_printer_print_full (FlatpakTablePrinter *printer,
-                                  int                  skip,
+                                  size_t               skip,
                                   int                  columns,
-                                  int                 *table_height,
+                                  size_t              *table_height,
                                   int                 *table_width)
 {
   print_full (printer, skip, columns, table_height, table_width, NULL);
@@ -745,9 +751,9 @@ flatpak_table_printer_print_full (FlatpakTablePrinter *printer,
 
 void
 flatpak_table_printer_print_full_to_string (FlatpakTablePrinter *printer,
-                                            int                  skip,
+                                            size_t               skip,
                                             int                  columns,
-                                            int                 *table_height,
+                                            size_t              *table_height,
                                             int                 *table_width,
                                             GString             *out)
 {

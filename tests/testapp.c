@@ -438,11 +438,34 @@ test_table (void)
 }
 
 static void
+test_table_skip_wrapped_rows (void)
+{
+  g_autoptr(FlatpakTablePrinter) printer = flatpak_table_printer_new ();
+  g_autoptr(GString) out = g_string_new (NULL);
+  size_t rows = 0;
+
+  flatpak_table_printer_add_span (printer, "abcdef");
+  flatpak_table_printer_finish_row (printer);
+  flatpak_table_printer_add_span (printer, "xy");
+  flatpak_table_printer_finish_row (printer);
+  flatpak_table_printer_add_span (printer, "last");
+  flatpak_table_printer_finish_row (printer);
+
+  flatpak_table_printer_print_full_to_string (printer, 3, 3, &rows, NULL, out);
+  g_assert_cmpuint (rows, ==, 5);
+  g_assert_cmpstr (out->str, ==, "last");
+  g_string_truncate (out, 0);
+  flatpak_table_printer_print_full_to_string (printer, (size_t) G_MAXINT + 1, 3, &rows, NULL, out);
+  g_assert_cmpstr (out->str, ==, "");
+}
+
+static void
 test_table_decimal (void)
 {
   GPrintFunc print_func;
   FlatpakTablePrinter *printer;
-  int rows, cols;
+  size_t rows;
+  int cols;
 
   g_assert_null (g_print_buffer);
   g_print_buffer = g_string_new ("");
@@ -523,7 +546,8 @@ test_table_expand (void)
 {
   GPrintFunc print_func;
   FlatpakTablePrinter *printer;
-  int rows, cols;
+  size_t rows;
+  int cols;
 
   g_assert_null (g_print_buffer);
   g_print_buffer = g_string_new ("");
@@ -582,7 +606,8 @@ test_table_shrink (void)
 {
   GPrintFunc print_func;
   FlatpakTablePrinter *printer;
-  int rows, cols;
+  size_t rows;
+  int cols;
 
   g_assert_null (g_print_buffer);
   g_print_buffer = g_string_new ("");
@@ -649,7 +674,8 @@ test_table_shrink_more (void)
 {
   GPrintFunc print_func;
   FlatpakTablePrinter *printer;
-  int rows, cols;
+  size_t rows;
+  int cols;
 
   g_assert_null (g_print_buffer);
   g_print_buffer = g_string_new ("");
@@ -772,6 +798,7 @@ main (int argc, char *argv[])
   g_test_add_func ("/app/parse-numbers", test_parse_numbers);
   g_test_add_func ("/app/string-ellipsize", test_string_ellipsize);
   g_test_add_func ("/app/table", test_table);
+  g_test_add_func ("/app/table-skip-wrapped-rows", test_table_skip_wrapped_rows);
   g_test_add_func ("/app/table-decimal", test_table_decimal);
   g_test_add_func ("/app/table-expand", test_table_expand);
   g_test_add_func ("/app/table-shrink", test_table_shrink);
