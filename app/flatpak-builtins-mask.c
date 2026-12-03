@@ -85,7 +85,7 @@ flatpak_builtin_mask (int argc, char **argv, GCancellable *cancellable, GError *
     }
   else
     {
-      for (int i = 1; i < argc; i++)
+      for (size_t i = 1; i < (size_t) argc; i++)
         {
           const char *pattern = argv[i];
 

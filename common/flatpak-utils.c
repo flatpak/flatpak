@@ -1089,9 +1089,7 @@ flatpak_quote_argv (const char *argv[],
                     gssize      len)
 {
   GString *res = g_string_new ("");
-  size_t count = len == -1 ? g_strv_length ((char **) argv) : (size_t) MAX (len, 0);
-
-  for (size_t i = 0; i < count; i++)
+  for (size_t i = 0; len == -1 ? argv[i] != NULL : i < (size_t) MAX (len, 0); i++)
     {
       if (i != 0)
         g_string_append_c (res, ' ');

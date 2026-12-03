@@ -34,8 +34,8 @@ main (int argc,
 {
   g_info ("This is a mock implementation of `flatpak run` for the portal");
 
-  for (int i = 0; i < argc; i++)
-    g_print ("argv[%d] = %s\n", i, argv[i]);
+  for (size_t i = 0; i < (size_t) argc; i++)
+    g_print ("argv[%zu] = %s\n", i, argv[i]);
 
   for (size_t i = 0; envp != NULL && envp[i] != NULL; i++)
     {
@@ -49,7 +49,7 @@ main (int argc,
         }
     }
 
-  for (int i = 0; i < argc; i++)
+  for (size_t i = 0; i < (size_t) argc; i++)
     {
       if (g_str_has_prefix (argv[i], "--env-fd="))
         {
