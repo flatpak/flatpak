@@ -32,10 +32,10 @@
  */
 #if 0
 void
-flatpak_completion_debug (const gchar *format, ...)
+flatpak_completion_debug (const char *format, ...)
 {
   va_list var_args;
-  gchar *s;
+  char *s;
   static FILE *f = NULL;
 
   va_start (var_args, format);
@@ -48,7 +48,7 @@ flatpak_completion_debug (const gchar *format, ...)
 }
 #else
 void
-flatpak_completion_debug (const gchar *format, ...)
+flatpak_completion_debug (const char *format, ...)
 {
 }
 #endif
@@ -124,7 +124,7 @@ flatpak_complete_ref_id (FlatpakCompletion *completion,
   if (refs == NULL)
     return;
 
-  for (int i = 0; i < refs->len; i++)
+  for (size_t i = 0; i < refs->len; i++)
     {
       FlatpakDecomposed *ref = g_ptr_array_index (refs, i);
       g_autofree char *id = flatpak_decomposed_dup_id (ref);
@@ -139,7 +139,7 @@ flatpak_complete_ref_branch (FlatpakCompletion *completion,
   if (refs == NULL)
     return;
 
-  for (int i = 0; i < refs->len; i++)
+  for (size_t i = 0; i < refs->len; i++)
     {
       FlatpakDecomposed *ref = g_ptr_array_index (refs, i);
       g_autofree char *branch = flatpak_decomposed_dup_branch (ref);
@@ -173,10 +173,10 @@ flatpak_complete_ref (FlatpakCompletion *completion,
     }
 }
 
-static int
+static size_t
 find_current_element (const char *str)
 {
-  int count = 0;
+  size_t count = 0;
 
   if (g_str_has_prefix (str, "app/"))
     str += strlen ("app/");
@@ -207,10 +207,10 @@ flatpak_complete_partial_ref (FlatpakCompletion *completion,
   g_autofree char *arch = NULL;
   g_autofree char *branch = NULL;
   g_autoptr(GPtrArray) refs = NULL;
-  int element;
+  size_t element;
   const char *cur_parts[4] = { NULL };
   g_autoptr(GError) error = NULL;
-  int i;
+  size_t i;
 
   pref = completion->cur;
   element = find_current_element (pref);
@@ -257,7 +257,7 @@ flatpak_complete_partial_ref (FlatpakCompletion *completion,
   for (i = 0; refs != NULL && i < refs->len; i++)
     {
       FlatpakDecomposed *ref = g_ptr_array_index (refs, i);
-      int j;
+      size_t j;
       g_autoptr(GString) comp = NULL;
       g_auto(GStrv) parts = g_strsplit (flatpak_decomposed_get_ref (ref), "/", 0);
 
@@ -301,12 +301,9 @@ static gboolean
 switch_already_in_line (FlatpakCompletion *completion,
                         GOptionEntry      *entry)
 {
-  guint i = 0;
-  guint line_part_len = 0;
-
-  for (; i < completion->original_argc; ++i)
+  for (size_t i = 0; completion->original_argv[i] != NULL; ++i)
     {
-      line_part_len = strlen (completion->original_argv[i]);
+      size_t line_part_len = strlen (completion->original_argv[i]);
       if (line_part_len > 2 &&
           g_strcmp0 (&completion->original_argv[i][2], entry->long_name) == 0)
         return TRUE;
@@ -343,7 +340,7 @@ flatpak_complete_options (FlatpakCompletion *completion,
                           GOptionEntry      *entries)
 {
   GOptionEntry *e = entries;
-  int i;
+  size_t i;
 
   if (completion->cur == NULL || completion->cur[0] != '-')
     return;
@@ -457,7 +454,7 @@ flatpak_complete_column (FlatpakCompletion *completion,
 
   if (used[0] != NULL)
     {
-      int i;
+      size_t i;
 
       if (g_strv_contains ((const char * const *) used, column))
         return;
@@ -484,7 +481,7 @@ void
 flatpak_complete_columns (FlatpakCompletion *completion,
                           Column            *columns)
 {
-  int i;
+  size_t i;
   const char *list = NULL;
   g_auto(GStrv) used = NULL;
 
@@ -515,12 +512,13 @@ flatpak_complete_context (FlatpakCompletion *completion)
   flatpak_complete_options (completion, flatpak_context_get_option_entries ());
 }
 
-static gchar *
+static char *
 pick_word_at (const char *s,
               int         cursor,
               int        *out_word_begins_at)
 {
-  int begin, end;
+  size_t begin = cursor;
+  size_t end;
 
   if (s[0] == '\0')
     {
@@ -536,16 +534,15 @@ pick_word_at (const char *s,
       return g_strdup ("");
     }
 
-  while (cursor > 0 && !is_word_separator (s[cursor - 1]))
-    cursor--;
-  begin = cursor;
+  while (begin > 0 && !is_word_separator (s[begin - 1]))
+    begin--;
 
   end = begin;
   while (!is_word_separator (s[end]) && s[end] != '\0')
     end++;
 
   if (out_word_begins_at != NULL)
-    *out_word_begins_at = begin;
+    *out_word_begins_at = (int) begin;
 
   return g_strndup (s + begin, end - begin);
 }
@@ -562,7 +559,7 @@ parse_completion_line_to_argv (const char        *initial_completion_line,
   /* Make a shallow copy of argv, which will be our "working set" */
   completion->argc = completion->original_argc;
   completion->argv = g_memdup2 (completion->original_argv,
-                                sizeof (gchar *) * (completion->original_argc + 1));
+                                sizeof (char *) * ((size_t) completion->original_argc + 1));
 
   return parse_result;
 }
@@ -577,7 +574,6 @@ flatpak_completion_new (const char *arg_line,
   long point;
   char *endp;
   int cur_begin;
-  int i;
 
   errno = 0;
   point = strtol (arg_point, &endp, 10);
@@ -606,7 +602,7 @@ flatpak_completion_new (const char *arg_line,
   completion->cur = pick_word_at (completion->line, completion->point, &cur_begin);
   if (cur_begin > 0)
     {
-      gint prev_end;
+      int prev_end;
       for (prev_end = cur_begin - 1; prev_end >= 0; prev_end--)
         {
           if (!is_word_separator (completion->line[prev_end]))
@@ -639,7 +635,7 @@ flatpak_completion_new (const char *arg_line,
     }
 
   flatpak_completion_debug ("completion_argv %i:", completion->original_argc);
-  for (i = 0; i < completion->original_argc; i++)
+  for (size_t i = 0; completion->original_argv[i] != NULL; i++)
     flatpak_completion_debug ("%s", completion->original_argv[i]);
 
   flatpak_completion_debug ("----");

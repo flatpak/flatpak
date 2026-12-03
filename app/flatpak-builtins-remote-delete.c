@@ -74,7 +74,7 @@ flatpak_builtin_remote_delete (int argc, char **argv, GCancellable *cancellable,
     {
       g_autoptr(GPtrArray) refs = NULL;
       g_autoptr(GPtrArray) refs_to_remove = NULL;
-      int i;
+      size_t i;
 
       refs = flatpak_dir_find_installed_refs (preferred_dir, NULL, NULL, NULL, FLATPAK_KINDS_APP | FLATPAK_KINDS_RUNTIME, 0, error);
       if (refs == NULL)
@@ -141,7 +141,7 @@ flatpak_complete_remote_delete (FlatpakCompletion *completion)
 {
   g_autoptr(GOptionContext) context = NULL;
   g_autoptr(GPtrArray) dirs = NULL;
-  int i;
+  size_t i;
 
   context = g_option_context_new ("");
   if (!flatpak_option_context_parse (context, delete_options, &completion->argc, &completion->argv,
@@ -159,7 +159,7 @@ flatpak_complete_remote_delete (FlatpakCompletion *completion)
       for (i = 0; i < dirs->len; i++)
         {
           FlatpakDir *dir = g_ptr_array_index (dirs, i);
-          int j;
+          size_t j;
           g_auto(GStrv) remotes = flatpak_dir_list_remotes (dir, NULL, NULL);
           if (remotes == NULL)
             return FALSE;

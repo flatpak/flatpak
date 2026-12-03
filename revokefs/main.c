@@ -45,7 +45,7 @@
 #include "libglnx.h"
 
 /* fh >= REMOTE_FD_OFFSET means the fd is in the writer side, otherwise it is local */
-#define REMOTE_FD_OFFSET ((guint64)G_MAXUINT32)
+#define REMOTE_FD_OFFSET ((uint64_t)G_MAXUINT32)
 
 // Global to store our read-write path
 static char *base_path = NULL;

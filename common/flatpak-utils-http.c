@@ -20,6 +20,8 @@
 
 #include "config.h"
 
+#include <stdint.h>
+
 #include <gio/gio.h>
 #include <glib-unix.h>
 #include "flatpak-utils-http-private.h"
@@ -254,7 +256,7 @@ flatpak_get_certificates_for_uri (const char  *uri,
                                 system_certs_d, NULL);
   certs_path = g_strsplit (certs_path_str, ":", -1);
 
-  for (int i = 0; certs_path[i]; i++)
+  for (size_t i = 0; certs_path[i]; i++)
     {
       g_autoptr(GFile) certs_dir = g_file_new_for_path (certs_path[i]);
       g_autoptr(GFile) host_dir = g_file_get_child (certs_dir, hostport);
@@ -886,7 +888,7 @@ flatpak_download_http_uri (FlatpakHttpSession    *http_session,
 {
   g_auto(LoadUriData) data = { NULL };
   g_autoptr(GError) local_error = NULL;
-  guint n_retries_remaining = DEFAULT_N_NETWORK_RETRIES;
+  unsigned int n_retries_remaining = DEFAULT_N_NETWORK_RETRIES;
   g_autoptr(GMainContextPopDefault) main_context = NULL;
   gboolean success = FALSE;
 
@@ -1193,7 +1195,7 @@ set_cache_http_data_from_headers (CacheHttpData *cache_data,
               char *end;
 
               char *max_age = value;
-              gint64 max_age_sec = g_ascii_strtoll (max_age,  &end, 10);
+              int64_t max_age_sec = g_ascii_strtoll (max_age,  &end, 10);
               if (*max_age != '\0' && *end == '\0')
                 {
                   cache_data->expires = (g_get_real_time () / G_USEC_PER_SEC) + max_age_sec;
@@ -1242,7 +1244,7 @@ flatpak_cache_http_uri (FlatpakHttpSession    *http_session,
 {
   g_auto(LoadUriData) data = { NULL };
   g_autoptr(GError) local_error = NULL;
-  guint n_retries_remaining = DEFAULT_N_NETWORK_RETRIES;
+  unsigned int n_retries_remaining = DEFAULT_N_NETWORK_RETRIES;
   g_autoptr(CacheHttpData) cache_data = NULL;
   g_autoptr(GMainContextPopDefault) main_context = NULL;
   g_autofree char *parent_path = g_path_get_dirname (dest_subpath);

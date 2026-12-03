@@ -38,7 +38,7 @@ flatpak_auth_new_for_remote (FlatpakDir *dir,
   g_auto(GStrv) keys = NULL;
   g_autoptr(GVariantBuilder) auth_options_builder = g_variant_builder_new (G_VARIANT_TYPE ("a{sv}"));
   OstreeRepo *repo;
-  int i;
+  size_t i;
 
   if (!flatpak_dir_ensure_repo (dir, cancellable, error))
     return NULL;
@@ -99,8 +99,8 @@ flatpak_auth_create_request_path (const char *peer,
                                   const char *token,
                                   GError **error)
 {
-  g_autofree gchar *escaped_peer = NULL;
-  int i;
+  g_autofree char *escaped_peer = NULL;
+  size_t i;
 
   for (i = 0; token[i]; i++)
     {

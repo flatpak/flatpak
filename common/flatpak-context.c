@@ -22,8 +22,10 @@
  */
 
 #include "config.h"
+
 #include "flatpak-context-private.h"
 
+#include <stdint.h>
 #include <string.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -115,7 +117,7 @@ FlatpakContextConditions flatpak_context_true_conditions =
   FLATPAK_CONTEXT_CONDITION_HAS_USB_DEV;
 
 static const char *parse_negated (const char *option, gboolean *negated);
-static guint32 flatpak_context_bitmask_from_string (const char *name, const char **names);
+static uint32_t flatpak_context_bitmask_from_string (const char *name, const char **names);
 
 typedef struct FlatpakPermission FlatpakPermission;
 
@@ -399,7 +401,7 @@ flatpak_permission_compute_allowed (FlatpakPermission                *permission
       const char *conditional = permission->conditionals->pdata[i];
       gboolean negated;
       const char *condition_str;
-      guint32 condition;
+      uint32_t condition;
 
       condition_str = parse_negated (conditional, &negated);
       condition =
@@ -598,12 +600,12 @@ flatpak_permissions_to_strv (GHashTable *permissions,
   return (char **)g_ptr_array_free (g_steal_pointer (&res), FALSE);
 }
 
-static guint32
+static uint32_t
 flatpak_permissions_compute_allowed (GHashTable                        *permissions,
                                      const char                       **names,
                                      FlatpakContextConditionEvaluator   evaluator)
 {
-  guint32 bitmask = 0;
+  uint32_t bitmask = 0;
 
   for (size_t i = 0; names[i] != NULL; i++)
     {
@@ -1224,10 +1226,10 @@ flatpak_context_free (FlatpakContext *context)
   g_slice_free (FlatpakContext, context);
 }
 
-static guint32
+static uint32_t
 flatpak_context_bitmask_from_string (const char *name, const char **names)
 {
-  guint32 i;
+  size_t i;
 
   for (i = 0; names[i] != NULL; i++)
     {
@@ -1257,13 +1259,12 @@ static FlatpakPolicy
 flatpak_policy_from_string (const char *string, GError **error)
 {
   const char *policies[] = { "none", "see", "talk", "own", NULL };
-  int i;
   g_autofree char *values = NULL;
 
-  for (i = 0; policies[i]; i++)
+  for (size_t i = 0; policies[i]; i++)
     {
       if (strcmp (string, policies[i]) == 0)
-        return i;
+        return (FlatpakPolicy) i;
     }
 
   values = g_strjoinv (", ", (char **) policies);
@@ -1433,7 +1434,7 @@ flatpak_context_apply_generic_policy (FlatpakContext *context,
 {
   GPtrArray *new = g_ptr_array_new ();
   const char **old_v;
-  int i;
+  size_t i;
 
   g_assert (strchr (key, '.') != NULL);
 
@@ -2058,7 +2059,7 @@ flatpak_context_merge (FlatpakContext *context,
   while (g_hash_table_iter_next (&iter, &key, &value))
     {
       const char **policy_values = (const char **) value;
-      int i;
+      size_t i;
 
       for (i = 0; policy_values[i] != NULL; i++)
         flatpak_context_apply_generic_policy (context, (char *) key, policy_values[i]);
@@ -2403,7 +2404,7 @@ flatpak_context_parse_env_block (FlatpakContext *context,
                                  GError **error)
 {
   g_auto(GStrv) env_vars = NULL;
-  int i;
+  size_t i;
 
   env_vars = flatpak_parse_env_block (data, length, error);
   if (env_vars == NULL)
@@ -2998,7 +2999,7 @@ flatpak_context_load_metadata (FlatpakContext *context,
     {
       const char *group = groups[i];
       const char *subsystem;
-      int j;
+      size_t j;
 
       if (g_str_has_prefix (group, FLATPAK_METADATA_GROUP_PREFIX_POLICY))
         {
@@ -3010,7 +3011,7 @@ flatpak_context_load_metadata (FlatpakContext *context,
               const char *key = keys[j];
               g_autofree char *policy_key = g_strdup_printf ("%s.%s", subsystem, key);
               g_auto(GStrv) values = NULL;
-              int k;
+              size_t k;
 
               values = g_key_file_get_string_list (metakey, group, key, NULL, NULL);
               for (k = 0; values != NULL && values[k] != NULL; k++)
@@ -3114,7 +3115,7 @@ flatpak_context_save_metadata (FlatpakContext *context,
   GHashTableIter iter;
   gpointer key, value;
   g_auto(GStrv) groups = NULL;
-  int i;
+  size_t i;
 
   shared = flatpak_permissions_to_strv (context->shares_permissions, flatten);
   sockets = flatpak_permissions_to_strv (context->socket_permissions, flatten);
@@ -3394,7 +3395,7 @@ adds_generic_policy (GHashTable *old, GHashTable *new)
   GLNX_HASH_TABLE_FOREACH_KV (new, const char *, key, GPtrArray *, new_values)
     {
       GPtrArray *old_values = g_hash_table_lookup (old, key);
-      int i;
+      size_t i;
 
       if (new_values == NULL || new_values->len == 0)
         continue;
@@ -3814,7 +3815,7 @@ flatpak_context_export (FlatpakContext *context,
                         GFile          *app_id_dir,
                         GPtrArray       *extra_app_id_dirs,
                         gboolean        do_create,
-                        gchar         **xdg_dirs_conf_out,
+                        char          **xdg_dirs_conf_out,
                         gboolean       *home_access_out)
 {
   gboolean home_access = FALSE;
@@ -4011,7 +4012,7 @@ flatpak_context_export (FlatpakContext *context,
   if (app_id_dir)
     {
       g_autoptr(GFile) apps_dir = g_file_get_parent (app_id_dir);
-      int i;
+      size_t i;
       /* Hide the .var/app dir by default (unless explicitly made visible) */
       if (!flatpak_exports_add_path_tmpfs (exports,
                                            flatpak_file_get_path_cached (apps_dir),
@@ -4109,7 +4110,7 @@ flatpak_context_get_exports_full (FlatpakContext *context,
                                   GPtrArray      *extra_app_id_dirs,
                                   gboolean        do_create,
                                   gboolean        include_default_dirs,
-                                  gchar         **xdg_dirs_conf_out,
+                                  char          **xdg_dirs_conf_out,
                                   gboolean       *home_access_out)
 {
   g_autoptr(FlatpakExports) exports = flatpak_exports_new ();

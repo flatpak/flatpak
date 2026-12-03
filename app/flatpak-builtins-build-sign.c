@@ -58,7 +58,7 @@ flatpak_builtin_build_sign (int argc, char **argv, GCancellable *cancellable, GE
   const char *branch;
   const char *id = NULL;
   g_autofree char *commit_checksum = NULL;
-  int i;
+  size_t i;
   char **iter;
   g_autoptr(GPtrArray) refs = g_ptr_array_new_with_free_func (g_free);
   const char *collection_id;

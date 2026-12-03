@@ -23,7 +23,7 @@
 #include <fuse_lowlevel.h>
 #endif
 
-gchar *cannot_use_fuse = NULL;
+char *cannot_use_fuse = NULL;
 
 /*
  * If we cannot use FUSE, set cannot_use_fuse and return %FALSE.
@@ -31,8 +31,8 @@ gchar *cannot_use_fuse = NULL;
 gboolean
 check_fuse (void)
 {
-  g_autofree gchar *fusermount = NULL;
-  g_autofree gchar *path = NULL;
+  g_autofree char *fusermount = NULL;
+  g_autofree char *path = NULL;
   static const char * const argv[] = { "flatpak-fuse-test", NULL };
   struct fuse_args args = FUSE_ARGS_INIT (G_N_ELEMENTS (argv) - 1, (char **) argv);
   g_autoptr(GError) error = NULL;

@@ -132,7 +132,7 @@ ls_remote (GPtrArray     *dirs,
   g_autoptr(FlatpakTablePrinter) printer = NULL;
   guint n_keys;
   g_autofree FlatpakDecomposed **keys = NULL;
-  int i, j;
+  size_t i, j;
   FlatpakKinds match_kinds;
   g_autofree char *match_id = NULL;
   g_autofree char *match_arch = NULL;
@@ -478,13 +478,13 @@ flatpak_builtin_remote_ls (int argc, char **argv, GCancellable *cancellable, GEr
     }
   else
     {
-      int i;
+      size_t i;
 
       for (i = 0; i < dirs->len; i++)
         {
           FlatpakDir *dir = g_ptr_array_index (dirs, i);
           g_auto(GStrv) remotes = NULL;
-          int j;
+          size_t j;
 
           remotes = flatpak_dir_list_remotes (dir, cancellable, error);
           if (remotes == NULL)
@@ -534,7 +534,7 @@ flatpak_complete_remote_ls (FlatpakCompletion *completion)
 {
   g_autoptr(GOptionContext) context = NULL;
   g_autoptr(GPtrArray) dirs = NULL;
-  int i;
+  size_t i;
 
   context = g_option_context_new ("");
 
@@ -554,7 +554,7 @@ flatpak_complete_remote_ls (FlatpakCompletion *completion)
       for (i = 0; i < dirs->len; i++)
         {
           FlatpakDir *dir = g_ptr_array_index (dirs, i);
-          int j;
+          size_t j;
           g_auto(GStrv) remotes = flatpak_dir_list_remotes (dir, NULL, NULL);
           if (remotes == NULL)
             return FALSE;

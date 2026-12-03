@@ -53,7 +53,7 @@ list_for_app (XdpDbusPermissionStore *store,
               GError                **error)
 {
   char **ids;
-  int i;
+  size_t i;
 
   if (!xdp_dbus_permission_store_call_list_sync (store, table, &ids, NULL, error))
     return FALSE;
@@ -110,7 +110,7 @@ flatpak_builtin_permission_show (int argc, char **argv,
   XdpDbusPermissionStore *store = NULL;
   const char *app_id;
   g_autoptr(FlatpakTablePrinter) printer = NULL;
-  int i;
+  size_t i;
   g_auto(GStrv) tables = NULL;
 
   context = g_option_context_new (_("APP_ID - Show permissions for an app"));
@@ -150,9 +150,9 @@ flatpak_builtin_permission_show (int argc, char **argv,
   if (tables == NULL)
     return FALSE;
 
-  for (i = 0; tables[i]; i++)
+  for (size_t t = 0; tables[t]; t++)
     {
-      if (!list_for_app (store, tables[i], app_id, printer, error))
+      if (!list_for_app (store, tables[t], app_id, printer, error))
         return FALSE;
     }
 

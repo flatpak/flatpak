@@ -52,8 +52,8 @@ static GOptionEntry options[] = {
 
 typedef struct CommitAndSubpaths
 {
-  gchar  *commit;
-  gchar **subpaths;
+  char  *commit;
+  char **subpaths;
 } CommitAndSubpaths;
 
 static void
@@ -301,7 +301,7 @@ ostree_create_usb (GOptionContext *context,
 {
   g_autoptr(OstreeAsyncProgressFinish) progress = NULL;
   g_auto(GLnxConsoleRef) console = { 0, };
-  guint num_refs = 0;
+  size_t num_refs = 0;
 
   /* Open the destination repository on the USB stick or create it if it doesn’t exist.
    * Check it’s below @mount_root_path, and that it’s not the same as the source
@@ -439,8 +439,8 @@ ostree_create_usb (GOptionContext *context,
         {
           /* Relative to .ostree/repos.d. */
           g_autofree char *relative_dest_repo_path = g_build_filename ("..", "..", dest_repo_path, NULL);
-          guint i;
-          const guint max_attempts = 100;
+          unsigned int i;
+          const unsigned int max_attempts = 100;
 
           for (i = 0; i < max_attempts; i++)
             {
@@ -461,7 +461,7 @@ ostree_create_usb (GOptionContext *context,
   /* Report success to the user. */
   g_autofree char *src_repo_path = g_file_get_path (ostree_repo_get_path (src_repo));
 
-  g_print ("Copied %u/%u refs successfully from ‘%s’ to ‘%s’ repository in ‘%s’.\n", num_refs, num_refs,
+  g_print ("Copied %zu/%zu refs successfully from ‘%s’ to ‘%s’ repository in ‘%s’.\n", num_refs, num_refs,
            src_repo_path, dest_repo_path, mount_root_path);
 
   return TRUE;
@@ -477,7 +477,7 @@ flatpak_builtin_create_usb (int argc, char **argv, GCancellable *cancellable, GE
   g_autoptr(GHashTable) remote_arch_map = NULL;
   FlatpakDir *dir = NULL;
   char **prefs = NULL;
-  unsigned int i, n_prefs;
+  size_t i, n_prefs;
   FlatpakKinds kinds;
   OstreeRepo *src_repo;
 
@@ -540,7 +540,7 @@ flatpak_builtin_create_usb (int argc, char **argv, GCancellable *cancellable, GE
       g_autofree char *remote = NULL;
       g_autofree char *ref_collection_id = NULL;
       g_autoptr(OstreeCollectionRef) collection_ref = NULL;
-      unsigned int j = 0;
+      size_t j = 0;
       const char **arches;
       FlatpakKinds installed_ref_kind = 0;
 
@@ -832,7 +832,7 @@ flatpak_complete_create_usb (FlatpakCompletion *completion)
   g_autoptr(GOptionContext) context = NULL;
   g_autoptr(GPtrArray) dirs = NULL;
   FlatpakKinds kinds;
-  int i;
+  size_t i;
 
   context = g_option_context_new ("");
   if (!flatpak_option_context_parse (context, options, &completion->argc, &completion->argv,

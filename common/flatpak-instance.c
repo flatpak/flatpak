@@ -598,10 +598,10 @@ flatpak_instance_ensure_per_app_dev_shm (const char *app_id,
    * we do this for right now is /dev/shm. */
   static const char link_name[] = "dev-shm";
   static const char parent[] = "/dev/shm";
-  g_autofree gchar *flag_file = NULL;
-  g_autofree gchar *path = NULL;
-  g_autofree gchar *per_app_parent = NULL;
-  g_autofree gchar *per_app_dir = NULL;
+  g_autofree char *flag_file = NULL;
+  g_autofree char *path = NULL;
+  g_autofree char *per_app_parent = NULL;
+  g_autofree char *per_app_dir = NULL;
   glnx_autofd int flag_fd = -1;
   glnx_autofd int per_app_dir_fd = -1;
 

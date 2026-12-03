@@ -143,7 +143,7 @@ context_parse_argv (FlatpakContext *context,
   g_autoptr(GOptionGroup) group = NULL;
   g_autoptr(GPtrArray) args = g_ptr_array_new_with_free_func (g_free);
   g_auto(GStrv) argv = NULL;
-  guint i;
+  size_t i;
 
   g_ptr_array_add (args, g_strdup ("argv[0]"));
 
@@ -504,7 +504,7 @@ test_context_bus_policy_args (void)
   g_autoptr(GPtrArray) args = g_ptr_array_new_with_free_func (g_free);
   g_autoptr(GError) local_error = NULL;
   gpointer value;
-  guint i;
+  size_t i;
 
   context_parse_args (context, &local_error,
                       "--own-name=org.example.Own",

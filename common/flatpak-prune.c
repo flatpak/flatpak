@@ -22,6 +22,7 @@
 
 #include <glib/gi18n-lib.h>
 
+#include <stdint.h>
 #include <string.h>
 #include <stdlib.h>
 #include <ctype.h>
@@ -350,7 +351,7 @@ traverse_commit_parents_unlocked (OstreeRepo      *repo,
  */
 
 #define FLATPAK_OSTREE_OBJECT_NAME_LEN (32 + 1)
-typedef guint8 FlatpakOstreeObjectName[FLATPAK_OSTREE_OBJECT_NAME_LEN];
+typedef uint8_t FlatpakOstreeObjectName[FLATPAK_OSTREE_OBJECT_NAME_LEN];
 
 #define FLATPAK_OSTREE_OBJECT_NAME_ELEMENT_TYPE "(yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy)" /* 32 + 1 bytes, is a fixed type */
 
@@ -361,7 +362,7 @@ flatpak_ostree_object_name_serialize (FlatpakOstreeObjectName *name,
 {
   ostree_checksum_inplace_to_bytes (checksum, &(*name)[0]);
   g_assert (objtype < 255);
-  (*name)[32] = (guint8) objtype;
+  (*name)[32] = (uint8_t) objtype;
 }
 
 static gint
@@ -375,17 +376,17 @@ static guint
 flatpak_ostree_object_name_hash (gconstpointer a)
 {
   const FlatpakOstreeObjectName *name = a;
-  const guint8 *data = &(*name)[0];
+  const uint8_t *data = &(*name)[0];
 
   /* The checksum is essentially all random, so any 4 bytes of it should
      be a good hash value. However, we avoid using the first ones, because
      those are the ones that will be first compared on a hash collision,
      so if they were always the same that would waste 4 comparisons. */
   return
-    ((guint32) data[32]) |
-    ((guint32) data[31]) << 8 |
-    ((guint32) data[30]) << 16 |
-    ((guint32) data[29]) << 24;
+    ((uint32_t) data[32]) |
+    ((uint32_t) data[31]) << 8 |
+    ((uint32_t) data[30]) << 16 |
+    ((uint32_t) data[29]) << 24;
 }
 
 static gboolean
@@ -595,8 +596,8 @@ typedef struct {
   OstreeRepo *repo;
   FlatpakOstreeObjectNameBag *reachable;
   gboolean dont_prune;
-  guint n_reachable;
-  guint n_unreachable;
+  size_t n_reachable;
+  size_t n_unreachable;
   guint64 freed_bytes;
 } OtPruneData;
 
@@ -716,12 +717,12 @@ prune_unreachable_loose_objects (OstreeRepo                  *self,
                                  GCancellable                *cancellable,
                                  GError                     **error)
 {
- static const gchar hexchars[] = "0123456789abcdef";
+ static const char hexchars[] = "0123456789abcdef";
  int dfd = ostree_repo_get_dfd (self);
 
  g_return_val_if_fail (error == NULL || *error == NULL, FALSE);
 
- for (guint c = 0; c < 256; c++)
+ for (unsigned int c = 0; c < 256; c++)
    {
      char buf[] = "objects/XX";
      buf[8] = hexchars[c >> 4];
@@ -738,8 +739,8 @@ gboolean
 flatpak_repo_prune (OstreeRepo    *repo,
                     int            depth,
                     gboolean       dry_run,
-                    int           *out_objects_total,
-                    int           *out_objects_pruned,
+                    size_t        *out_objects_total,
+                    size_t        *out_objects_pruned,
                     guint64       *out_pruned_object_size_total,
                     GCancellable  *cancellable,
                     GError       **error)
@@ -752,12 +753,18 @@ flatpak_repo_prune (OstreeRepo    *repo,
   if (ostree_repo_get_mode (repo) != OSTREE_REPO_MODE_ARCHIVE)
     {
       OstreeRepoPruneFlags flags = OSTREE_REPO_PRUNE_FLAGS_REFS_ONLY;
+      int total, pruned;
+
       if (dry_run)
         flags |= OSTREE_REPO_PRUNE_FLAGS_NO_PRUNE;
 
-      return ostree_repo_prune (repo, flags, depth,
-                                out_objects_total, out_objects_pruned, out_pruned_object_size_total,
-                                cancellable, error);
+      if (!ostree_repo_prune (repo, flags, depth, &total, &pruned, out_pruned_object_size_total,
+                              cancellable, error))
+        return FALSE;
+
+      *out_objects_total = (unsigned int) total;
+      *out_objects_pruned = (unsigned int) pruned;
+      return TRUE;
     }
 
   {
@@ -831,4 +838,3 @@ flatpak_repo_prune (OstreeRepo    *repo,
   *out_pruned_object_size_total = data.freed_bytes;
   return TRUE;
 }
-

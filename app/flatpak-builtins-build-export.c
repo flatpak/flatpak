@@ -20,6 +20,7 @@
 
 #include "config.h"
 
+#include <stdint.h>
 #include <locale.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -159,7 +160,7 @@ typedef struct
 static gboolean
 matches_patterns (const char **patterns, const char *path)
 {
-  int i;
+  size_t i;
 
   if (patterns == NULL)
     return FALSE;
@@ -179,7 +180,7 @@ commit_filter (OstreeRepo *repo,
                GFileInfo  *file_info,
                CommitData *commit_data)
 {
-  guint mode;
+  unsigned int mode;
 
   /* No user info */
   g_file_info_set_attribute_uint32 (file_info, "unix::uid", 0);
@@ -228,7 +229,7 @@ add_file_to_mtree (GFile             *file,
   g_autoptr(GInputStream) raw_input = NULL;
   g_autoptr(GInputStream) input = NULL;
   guint64 length;
-  g_autofree guchar *child_file_csum = NULL;
+  g_autofree unsigned char *child_file_csum = NULL;
   g_autofree char *tmp_checksum = NULL;
 
   file_info = g_file_query_info (file,
@@ -362,7 +363,7 @@ add_args (GPtrArray *argv_array, ...)
   const char *arg;
 
   va_start (args, argv_array);
-  while ((arg = va_arg (args, const gchar *)))
+  while ((arg = va_arg (args, const char *)))
     g_ptr_array_add (argv_array, g_strdup (arg));
   va_end (args);
 }
@@ -625,7 +626,7 @@ get_subsets (char **subsets, GVariant **out)
   if (subsets == NULL)
     return FALSE;
 
-  for (int i = 0; subsets[i] != NULL; i++)
+  for (size_t i = 0; subsets[i] != NULL; i++)
     {
       const char *subset = subsets[i];
       if (*subset != 0)
@@ -679,7 +680,7 @@ collect_extra_data (GKeyFile *metakey, GVariantDict *metadata_dict, GError **err
   g_auto(GStrv) keys = NULL;
   g_autoptr(GVariantBuilder) extra_data_sources_builder = NULL;
   g_autoptr(GVariant) extra_data_sources = NULL;
-  int i;
+  size_t i;
 
   keys = g_key_file_get_keys (metakey, "Extra Data", NULL, NULL);
   if (keys == NULL)
@@ -700,7 +701,7 @@ collect_extra_data (GKeyFile *metakey, GVariantDict *metadata_dict, GError **err
           g_autofree char *name_key = NULL;
           g_autofree char *checksum = NULL;
           g_autofree char *name = NULL;
-          guint64 size, installed_size;
+          uint64_t size, installed_size;
 
           checksum_key = g_strconcat ("checksum", suffix, NULL);
           size_key = g_strconcat ("size", suffix, NULL);
@@ -1052,7 +1053,7 @@ flatpak_builtin_build_export (int argc, char **argv, GCancellable *cancellable, 
   g_variant_dict_insert_value (&metadata_dict, "ostree.collection-binding",
                                g_variant_new_string ((collection_id != NULL) ? collection_id : ""));
   g_variant_dict_insert_value (&metadata_dict, "ostree.ref-binding",
-                               g_variant_new_strv ((const gchar * const *) &full_branch, 1));
+                               g_variant_new_strv ((const char * const *) &full_branch, 1));
   g_variant_dict_insert_value (&metadata_dict, "xa.ref", g_variant_new_string (full_branch));
 
   g_variant_dict_insert_value (&metadata_dict, "xa.metadata", g_variant_new_string (metadata_contents));

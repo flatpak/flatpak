@@ -23,6 +23,7 @@
 
 #include <glib/gi18n-lib.h>
 
+#include <stdint.h>
 #include <string.h>
 #include <stdlib.h>
 #include <ctype.h>
@@ -411,7 +412,7 @@ static struct
 const char *
 flatpak_get_compat_arch (const char *kernel_arch)
 {
-  int i;
+  size_t i;
 
   /* Also add all other arches that are compatible with the kernel arch */
   for (i = 0; i < G_N_ELEMENTS (compat_arches); i++)
@@ -426,7 +427,7 @@ flatpak_get_compat_arch (const char *kernel_arch)
 const char *
 flatpak_get_compat_arch_reverse (const char *compat_arch)
 {
-  int i;
+  size_t i;
 
   /* Also add all other arches that are compatible with the kernel arch */
   for (i = 0; i < G_N_ELEMENTS (compat_arches); i++)
@@ -799,7 +800,7 @@ flatpak_parse_filters (const char *data,
                        GError **error)
 {
   g_auto(GStrv) lines = NULL;
-  int i;
+  size_t i;
   g_autoptr(GString) allow_regexp = g_string_new ("^(");
   g_autoptr(GString) deny_regexp = g_string_new ("^(");
   gboolean has_allow = FALSE;
@@ -832,15 +833,15 @@ flatpak_parse_filters (const char *data,
 
           glob = line_get_word (&line);
           if (glob == NULL)
-            return flatpak_fail_error (error, FLATPAK_ERROR_INVALID_DATA, _("Missing glob on line %d"), i + 1);
+            return flatpak_fail_error (error, FLATPAK_ERROR_INVALID_DATA, _("Missing glob on line %zu"), i + 1);
 
           next = line_get_word (&line);
           if (next != NULL)
-            return flatpak_fail_error (error, FLATPAK_ERROR_INVALID_DATA, _("Trailing text on line %d"), i + 1);
+            return flatpak_fail_error (error, FLATPAK_ERROR_INVALID_DATA, _("Trailing text on line %zu"), i + 1);
 
           ref_regexp = flatpak_filter_glob_to_regexp (glob, FALSE, error);
           if (ref_regexp == NULL)
-            return glnx_prefix_error (error, _("on line %d"), i + 1);
+            return glnx_prefix_error (error, _("on line %zu"), i + 1);
 
           if (strcmp (command, "allow") == 0)
             {
@@ -862,7 +863,7 @@ flatpak_parse_filters (const char *data,
         }
       else
         {
-          return flatpak_fail_error (error, FLATPAK_ERROR_INVALID_DATA, _("Unexpected word '%s' on line %d"), command, i + 1);
+          return flatpak_fail_error (error, FLATPAK_ERROR_INVALID_DATA, _("Unexpected word '%s' on line %zu"), command, i + 1);
         }
     }
 
@@ -1104,12 +1105,7 @@ flatpak_quote_argv (const char *argv[],
                     gssize      len)
 {
   GString *res = g_string_new ("");
-  int i;
-
-  if (len == -1)
-    len = g_strv_length ((char **) argv);
-
-  for (i = 0; i < len; i++)
+  for (size_t i = 0; len == -1 ? argv[i] != NULL : i < (size_t) MAX (len, 0); i++)
     {
       if (i != 0)
         g_string_append_c (res, ' ');
@@ -1141,9 +1137,9 @@ flatpak_build_file_va (GFile  *base,
                        va_list args)
 {
   g_autoptr(GFile) res = g_object_ref (base);
-  const gchar *arg;
+  const char *arg;
 
-  while ((arg = va_arg (args, const gchar *)))
+  while ((arg = va_arg (args, const char *)))
     {
       g_autoptr(GFile) child = g_file_resolve_relative_path (res, arg);
       g_set_object (&res, child);
@@ -1972,7 +1968,7 @@ char **
 flatpak_strv_sort_by_length (const char * const *strv)
 {
   GPtrArray *array;
-  int i;
+  size_t i;
 
   if (strv == NULL)
     return NULL;
@@ -1994,7 +1990,7 @@ flatpak_strv_merge (char   **strv1,
                     char   **strv2)
 {
   GPtrArray *array;
-  int i;
+  size_t i;
 
   /* Maybe either (or both) is unspecified */
   if (strv1 == NULL)
@@ -2044,7 +2040,7 @@ flatpak_subpaths_merge (char **subpaths1,
 gboolean
 flatpak_g_ptr_array_contains_string (GPtrArray *array, const char *str)
 {
-  int i;
+  size_t i;
 
   for (i = 0; i < array->len; i++)
     {
@@ -2063,7 +2059,7 @@ flatpak_check_required_version (const char *ref,
   const char *group;
   int max_required_major = 0, max_required_minor = 0;
   const char *max_required_version = "0.0";
-  int i;
+  size_t i;
 
   if (g_str_has_prefix (ref, "app/"))
     group = "Application";
@@ -2221,8 +2217,8 @@ gboolean
 flatpak_dconf_path_is_similar (const char *path1,
                                const char *path2)
 {
-  int i1, i2;
-  int num_components = -1;
+  size_t i1, i2;
+  size_t matching_slashes = 0;
 
   for (i1 = i2 = 0; path1[i1] != '\0'; i1++, i2++)
     {
@@ -2248,7 +2244,7 @@ flatpak_dconf_path_is_similar (const char *path1,
       if (tolower (path1[i1]) == tolower (path2[i2]))
         {
           if (path1[i1] == '/')
-            num_components++;
+            matching_slashes++;
           continue;
         }
 
@@ -2259,10 +2255,8 @@ flatpak_dconf_path_is_similar (const char *path1,
       break;
     }
 
-  /* Skip over any versioning if we have at least a TLD and
-   * domain name, so 2 components */
-  /* We need at least TLD, and domain name, so 2 components */
-  if (num_components >= 2)
+  /* Ignore version digits only after a common prefix such as /org/gnome/. */
+  if (matching_slashes >= 3)
     {
       while (isdigit (path1[i1]))
         i1++;
@@ -2646,7 +2640,7 @@ int
 flatpak_parse_fd (const char  *fd_string,
                   GError     **error)
 {
-  guint64 parsed;
+  uint64_t parsed;
   char *endptr;
   int fd;
   struct stat stbuf;

@@ -19,6 +19,8 @@
 
 #include "config.h"
 
+#include <stdint.h>
+
 #include <glib.h>
 #include <glib/gstdio.h>
 
@@ -43,7 +45,7 @@ opt_fd_cb (const char *name,
            GError **error)
 {
   char *endptr;
-  gint64 i64 = g_ascii_strtoll (value, &endptr, 10);
+  int64_t i64 = g_ascii_strtoll (value, &endptr, 10);
   int fd;
   int fd_flags;
 

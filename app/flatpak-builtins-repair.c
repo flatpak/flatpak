@@ -322,7 +322,7 @@ flatpak_builtin_repair (int argc, char **argv, GCancellable *cancellable, GError
   g_autoptr(FlatpakTransaction) transaction = NULL;
   OstreeRepo *repo;
   g_autoptr(GFile) file = NULL;
-  int i;
+  size_t i;
 
   context = g_option_context_new (_("- Repair a flatpak installation"));
   g_option_context_set_translation_domain (context, GETTEXT_PACKAGE);
@@ -426,7 +426,7 @@ flatpak_builtin_repair (int argc, char **argv, GCancellable *cancellable, GError
     if (flatpak_fancy_output () && i != 1)
       g_print ("\033[A\r\033[K");
 
-    g_print (_("[%d/%d] Verifying %s…\n"), i, g_hash_table_size (all_refs), refspec);
+    g_print (_("[%zu/%u] Verifying %s…\n"), i, g_hash_table_size (all_refs), refspec);
 
     status = fsck_commit (repo, checksum, object_status_cache);
     if (status != FSCK_STATUS_OK)
@@ -512,9 +512,9 @@ flatpak_builtin_repair (int argc, char **argv, GCancellable *cancellable, GError
   flatpak_transaction_set_reinstall (transaction, TRUE);
   flatpak_transaction_set_disable_auto_pin (transaction, TRUE);
 
-  for (i = 0; i < refs->len; i++)
+  for (size_t ref_index = 0; ref_index < refs->len; ref_index++)
     {
-      FlatpakDecomposed *ref = g_ptr_array_index (refs, i);
+      FlatpakDecomposed *ref = g_ptr_array_index (refs, ref_index);
       transaction_add_local_ref (dir, transaction, ref);
     }
 

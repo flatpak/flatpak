@@ -22,6 +22,8 @@
 #ifndef __REVOKEFS_WRITER_H__
 #define __REVOKEFS_WRITER_H__
 
+#include <stdint.h>
+
 int request_mkdir(int writer_socket, const char *path, mode_t mode);
 int request_rmdir (int writer_socket, const char *path);
 int request_unlink (int writer_socket, const char *path);
@@ -62,17 +64,17 @@ typedef enum {
 } RevokefsOps;
 
 typedef struct {
-  guint32 op;
-  guint64 arg1;
-  guint64 arg2;
-  guint64 arg3;
-  guchar data[];
+  uint32_t op;
+  uint64_t arg1;
+  uint64_t arg2;
+  uint64_t arg3;
+  unsigned char data[];
 } RevokefsRequest;
 
 typedef struct {
-  gint32 result;
+  int32_t result;
 
-  guchar data[];
+  unsigned char data[];
 } RevokefsResponse;
 
 #define REQUEST_SIZE(__data_size) (sizeof(RevokefsRequest) + (__data_size))
