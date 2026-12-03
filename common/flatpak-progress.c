@@ -172,10 +172,10 @@ flatpak_progress_new (FlatpakProgressCallback callback,
   return retval;
 }
 
-static inline guint
-get_write_progress (guint outstanding_writes)
+static inline unsigned int
+get_write_progress (unsigned int outstanding_writes)
 {
-  return outstanding_writes > 0 ? (guint) (3 / (double) outstanding_writes) : 3;
+  return outstanding_writes > 0 ? 3u / outstanding_writes : 3u;
 }
 
 static void
