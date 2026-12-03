@@ -286,19 +286,20 @@ ok "repair and reuse an unchanged subsummary"
 
 $FLATPAK build-update-repo ${GPGARGS} --no-update-appstream repos/test >&2
 index_digest=$(sha256 < repos/test/summary.idx)
-legacy_sig="repos/test/summaries/$(printf '%064d' 0).idx.sig"
 corrected_sig="repos/test/summaries/${index_digest}.idx.sig"
-mv "$corrected_sig" "$legacy_sig"
-cp repos/test/summary.idx.sig expected.sig
+obsolete_sig="repos/test/summaries/$(printf '%064d' 0).idx.sig"
+cp "$corrected_sig" expected.sig
+cp "$corrected_sig" "$obsolete_sig"
+chmod 000 "$obsolete_sig"
+printf 'stale' > repos/test/summary.idx.sig
 $FLATPAK build-update-repo --title="Next signed index" ${GPGARGS} --no-update-appstream repos/test >&2
 assert_not_streq "$(sha256 < repos/test/summary.idx)" "$index_digest"
-cmp expected.sig "$legacy_sig"
+assert_not_has_file "$obsolete_sig"
 cmp expected.sig "$corrected_sig"
 $FLATPAK build-update-repo --no-update-appstream repos/test >&2
-assert_not_has_file "$legacy_sig"
 assert_not_has_file "$corrected_sig"
 
-ok "keep a legacy index signature for one update"
+ok "keep the previous digest-named signature after an interrupted update"
 
 previous_digest=$(active_subset_for_arch repos/test aarch64)
 while read -r ref; do
