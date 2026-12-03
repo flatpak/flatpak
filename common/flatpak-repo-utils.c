@@ -499,22 +499,18 @@ flatpak_repo_collect_sizes (OstreeRepo   *repo,
   return _flatpak_repo_collect_sizes (repo, root, NULL, installed_size, download_size, cancellable, error);
 }
 
-void
-flatpak_commit_add_extra_data_sizes (GVariant *commitv,
-                                     guint64  *installed_size,
-                                     guint64  *download_size)
+size_t
+flatpak_add_extra_data_sizes (GVariant *extra_data_sources,
+                              guint64  *installed_size,
+                              guint64  *download_size)
 {
-  g_autoptr(GVariant) extra_data_sources = NULL;
   gsize n_extra_data;
   size_t i;
 
-  extra_data_sources = flatpak_commit_get_extra_data_sources (commitv, NULL);
   if (extra_data_sources == NULL)
-    return;
+    return 0;
 
   n_extra_data = g_variant_n_children (extra_data_sources);
-  if (n_extra_data == 0)
-    return;
 
   for (i = 0; i < n_extra_data; i++)
     {
@@ -531,22 +527,16 @@ flatpak_commit_add_extra_data_sizes (GVariant *commitv,
       if (download_size)
         *download_size += extra_download_size;
     }
+  return n_extra_data;
 }
 
-static void
-flatpak_repo_collect_extra_data_sizes (OstreeRepo *repo,
-                                       const char *rev,
-                                       guint64    *installed_size,
-                                       guint64    *download_size)
+void
+flatpak_commit_add_extra_data_sizes (GVariant *commitv,
+                                     guint64  *installed_size,
+                                     guint64  *download_size)
 {
-  g_autoptr(GVariant) commitv = NULL;
-
-  if (!ostree_repo_load_variant (repo,
-                                 OSTREE_OBJECT_TYPE_COMMIT,
-                                 rev, &commitv, NULL))
-    return;
-
-  flatpak_commit_add_extra_data_sizes (commitv, installed_size, download_size);
+  g_autoptr(GVariant) sources = flatpak_commit_get_extra_data_sources (commitv, NULL);
+  flatpak_add_extra_data_sizes (sources, installed_size, download_size);
 }
 
 /* Loads the old compat summary file from a local repo */
@@ -1091,11 +1081,11 @@ read_commit_data (OstreeRepo   *repo,
       return NULL;
     }
 
-  flatpak_repo_collect_extra_data_sizes (repo, rev, &installed_size, &download_size);
+  flatpak_add_extra_data_sizes (extra_data_sources, &installed_size, &total_extra_data_download_size);
 
   rev_data = g_new0 (CommitData, 1);
   rev_data->installed_size = installed_size;
-  rev_data->download_size = download_size;
+  rev_data->download_size = download_size + total_extra_data_download_size;
   rev_data->metadata_contents = g_steal_pointer (&metadata_contents);
   rev_data->subsets = g_steal_pointer (&subsets);
   rev_data->commit_size = g_variant_get_size (commit_v);
@@ -1105,18 +1095,6 @@ read_commit_data (OstreeRepo   *repo,
   g_variant_lookup (commit_metadata, OSTREE_COMMIT_META_KEY_ENDOFLIFE_REBASE, "&s", &eol_rebase);
   if (g_variant_lookup (commit_metadata, "xa.token-type", "i", &token_type))
     token_type = GINT32_FROM_LE(token_type);
-
-  for (size_t i = 0; i < n_extra_data; i++)
-    {
-      guint64 extra_download_size;
-      flatpak_repo_parse_extra_data_sources (extra_data_sources, i,
-                                             NULL,
-                                             &extra_download_size,
-                                             NULL,
-                                             NULL,
-                                             NULL);
-      total_extra_data_download_size += extra_download_size;
-    }
 
   if (eol || eol_rebase || token_type >= 0 || n_extra_data > 0)
     {

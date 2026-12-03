@@ -6533,35 +6533,6 @@ extra_data_progress_report (guint64  downloaded_bytes,
   flatpak_progress_update_extra_data (progress, downloaded_bytes);
 }
 
-static void
-compute_extra_data_download_size (GVariant *extra_data_sources,
-                                  guint64  *out_n_extra_data,
-                                  guint64  *out_total_download_size)
-{
-  size_t i;
-  size_t n_extra_data = 0;
-  uint64_t total_download_size = 0;
-
-  if (extra_data_sources != NULL)
-    {
-      n_extra_data = g_variant_n_children (extra_data_sources);
-      for (i = 0; i < n_extra_data; i++)
-        {
-          guint64 download_size;
-          flatpak_repo_parse_extra_data_sources (extra_data_sources, i,
-                                                 NULL,
-                                                 &download_size,
-                                                 NULL,
-                                                 NULL,
-                                                 NULL);
-          total_download_size += download_size;
-        }
-    }
-
-  *out_n_extra_data = n_extra_data;
-  *out_total_download_size = total_download_size;
-}
-
 static gboolean
 flatpak_dir_setup_extra_data (FlatpakDir                           *self,
                               FlatpakRemoteState                   *state,
@@ -6618,7 +6589,7 @@ flatpak_dir_setup_extra_data (FlatpakDir                           *self,
             return FALSE;
 
           extra_data_sources = flatpak_commit_get_extra_data_sources (commitv, NULL);
-          compute_extra_data_download_size (extra_data_sources, &n_extra_data, &total_download_size);
+          n_extra_data = flatpak_add_extra_data_sizes (extra_data_sources, NULL, &total_download_size);
         }
     }
 
@@ -6948,12 +6919,9 @@ flatpak_dir_mirror_oci_extra_data (FlatpakDir          *self,
     return TRUE;
 
   {
-    guint64 n_extra_data = 0;
     guint64 total_download_size = 0;
+    size_t n_extra_data = flatpak_add_extra_data_sizes (extra_data_sources, NULL, &total_download_size);
 
-    compute_extra_data_download_size (extra_data_sources,
-                                      &n_extra_data,
-                                      &total_download_size);
     flatpak_progress_init_extra_data (progress,
                                       n_extra_data,
                                       total_download_size);
