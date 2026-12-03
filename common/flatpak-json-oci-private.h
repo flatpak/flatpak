@@ -92,7 +92,7 @@ struct _FlatpakOciVersioned
 {
   FlatpakJson parent;
 
-  int         version;
+  int64_t     version;
   char       *mediatype;
 };
 
