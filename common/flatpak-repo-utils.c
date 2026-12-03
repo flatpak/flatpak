@@ -2345,8 +2345,11 @@ flatpak_repo_gc_digested_summaries (OstreeRepo *repo,
             }
           else if (strcmp (ext, ".delta") == 0)
             {
-              const char *dash = strchr (dent->d_name, '-');
-              if (dash != NULL && dash < ext && (ext - dash) == 1 + 64)
+              const char *hex = "0123456789abcdef";
+              if (ext - dent->d_name == 2 * OSTREE_SHA256_STRING_LEN + 1 &&
+                  dent->d_name[OSTREE_SHA256_STRING_LEN] == '-' &&
+                  strspn (dent->d_name, hex) == OSTREE_SHA256_STRING_LEN &&
+                  strspn (dent->d_name + OSTREE_SHA256_STRING_LEN + 1, hex) == OSTREE_SHA256_STRING_LEN)
                 {
                   if (g_hash_table_contains (published_deltas, dent->d_name))
                     {
