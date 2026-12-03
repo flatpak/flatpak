@@ -104,51 +104,35 @@ flatpak_fail_error (GError **error, FlatpakError code, const char *fmt, ...)
   return FALSE;
 }
 
-GBytes *
-flatpak_zlib_compress_bytes (GBytes *bytes,
-                             int level,
-                             GError **error)
+static GBytes *
+convert_bytes (GBytes *bytes, GConverter *converter, GError **error)
 {
-  g_autoptr(GZlibCompressor) compressor = NULL;
-  g_autoptr(GOutputStream) out = NULL;
-  g_autoptr(GOutputStream) mem = NULL;
+  g_autoptr(GInputStream) in = g_memory_input_stream_new_from_bytes (bytes);
+  g_autoptr(GOutputStream) mem = g_memory_output_stream_new_resizable ();
+  g_autoptr(GOutputStream) out = g_converter_output_stream_new (mem, converter);
 
-  mem = g_memory_output_stream_new_resizable ();
-
-  compressor = g_zlib_compressor_new (G_ZLIB_COMPRESSOR_FORMAT_GZIP, level);
-  out = g_converter_output_stream_new (mem, G_CONVERTER (compressor));
-
-  if (!g_output_stream_write_all (out, g_bytes_get_data (bytes, NULL), g_bytes_get_size (bytes),
-                                  NULL, NULL, error))
-    return NULL;
-
-  if (!g_output_stream_close (out, NULL, error))
+  /* Stream in chunks: zlib's per-call byte counts are unsigned ints. */
+  if (g_output_stream_splice (out, in, G_OUTPUT_STREAM_SPLICE_CLOSE_TARGET, NULL, error) < 0)
     return NULL;
 
   return g_memory_output_stream_steal_as_bytes (G_MEMORY_OUTPUT_STREAM (mem));
 }
 
 GBytes *
+flatpak_zlib_compress_bytes (GBytes *bytes,
+                             int level,
+                             GError **error)
+{
+  g_autoptr(GZlibCompressor) compressor = g_zlib_compressor_new (G_ZLIB_COMPRESSOR_FORMAT_GZIP, level);
+  return convert_bytes (bytes, G_CONVERTER (compressor), error);
+}
+
+GBytes *
 flatpak_zlib_decompress_bytes (GBytes *bytes,
                                GError **error)
 {
-  g_autoptr(GZlibDecompressor) decompressor = NULL;
-  g_autoptr(GOutputStream) out = NULL;
-  g_autoptr(GOutputStream) mem = NULL;
-
-  mem = g_memory_output_stream_new_resizable ();
-
-  decompressor = g_zlib_decompressor_new (G_ZLIB_COMPRESSOR_FORMAT_GZIP);
-  out = g_converter_output_stream_new (mem, G_CONVERTER (decompressor));
-
-  if (!g_output_stream_write_all (out, g_bytes_get_data (bytes, NULL), g_bytes_get_size (bytes),
-                                  NULL, NULL, error))
-    return NULL;
-
-  if (!g_output_stream_close (out, NULL, error))
-    return NULL;
-
-  return g_memory_output_stream_steal_as_bytes (G_MEMORY_OUTPUT_STREAM (mem));
+  g_autoptr(GZlibDecompressor) decompressor = g_zlib_decompressor_new (G_ZLIB_COMPRESSOR_FORMAT_GZIP);
+  return convert_bytes (bytes, G_CONVERTER (decompressor), error);
 }
 
 GBytes *

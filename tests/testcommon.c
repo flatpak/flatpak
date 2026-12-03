@@ -2,6 +2,7 @@
 
 #include <locale.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 
@@ -14,6 +15,58 @@
 #include "flatpak-repo-utils-private.h"
 #include "flatpak-run-private.h"
 #include "flatpak-run-x11-private.h"
+
+static void
+test_gzip_large_input (void)
+{
+#if GLIB_SIZEOF_SIZE_T > 4
+  const size_t size = (size_t) G_MAXUINT + 1;
+  unsigned char *data;
+  g_autoptr(GBytes) input = NULL;
+  g_autoptr(GBytes) compressed = NULL;
+  g_autofree char *expected = NULL;
+  g_autoptr(GChecksum) actual = g_checksum_new (G_CHECKSUM_SHA256);
+  g_autoptr(GInputStream) source = NULL;
+  g_autoptr(GZlibDecompressor) gzip = NULL;
+  g_autoptr(GInputStream) decoded = NULL;
+  g_autoptr(GError) error = NULL;
+  unsigned char buffer[65536];
+  gssize n;
+  size_t total = 0;
+
+  if (!g_test_slow ())
+    {
+      g_test_skip ("Reading 4 GiB requires slow mode");
+      return;
+    }
+
+  /* Untouched anonymous pages read as zero without allocating 4 GiB of RAM. */
+  data = mmap (NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  g_assert_true (data != MAP_FAILED);
+  data[size - 1] = 1;
+  input = g_bytes_new_static (data, size);
+  expected = g_compute_checksum_for_bytes (G_CHECKSUM_SHA256, input);
+  compressed = flatpak_zlib_compress_bytes (input, 1, &error);
+  g_assert_no_error (error);
+  g_assert_nonnull (compressed);
+
+  source = g_memory_input_stream_new_from_bytes (compressed);
+  gzip = g_zlib_decompressor_new (G_ZLIB_COMPRESSOR_FORMAT_GZIP);
+  decoded = g_converter_input_stream_new (source, G_CONVERTER (gzip));
+  while ((n = g_input_stream_read (decoded, buffer, sizeof buffer, NULL, &error)) > 0)
+    {
+      g_checksum_update (actual, buffer, n);
+      total += n;
+    }
+  g_assert_no_error (error);
+  g_assert_cmpuint (total, ==, size);
+  g_assert_cmpstr (g_checksum_get_string (actual), ==, expected);
+  g_clear_pointer (&input, g_bytes_unref);
+  munmap (data, size);
+#else
+  g_test_skip ("4 GiB cannot fit in size_t");
+#endif
+}
 
 static void
 test_summary_diff_chunk_size (void)
@@ -1575,6 +1628,7 @@ main (int argc, char *argv[])
   g_test_add_func ("/common/oci-image-history", test_oci_image_history);
   g_test_add_func ("/common/extra-data-sizes", test_extra_data_sizes);
   g_test_add_func ("/common/summary-diff-chunk-size", test_summary_diff_chunk_size);
+  g_test_add_func ("/common/gzip-large-input", test_gzip_large_input);
   g_test_add_func ("/common/subpaths-merge", test_subpaths_merge);
   g_test_add_func ("/common/appdata", test_parse_appdata);
   g_test_add_func ("/common/appdata-nested-names", test_parse_appdata_nested_names);
