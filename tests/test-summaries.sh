@@ -264,10 +264,15 @@ assert_not_file_has_content httpd-log summaries/${OLD_ACTIVE_SUBSET}-${ACTIVE_SU
 
 ok subsummary fetching and caching
 
-summary_file="repos/test/summaries/${ACTIVE_SUBSET}.gz"
+repair_digest=$(active_subset_for_arch repos/test aarch64)
+healthy_digest=$(active_subset_for_arch repos/test x86_64)
+summary_file="repos/test/summaries/${repair_digest}.gz"
+healthy_file="repos/test/summaries/${healthy_digest}.gz"
+healthy_stat=$(stat -c '%i %y' "$healthy_file")
 printf 'incomplete' | gzip > "$summary_file"
 $FLATPAK build-update-repo --no-update-appstream repos/test >&2
-assert_streq "$(gunzip_sha256 "$summary_file")" "$ACTIVE_SUBSET"
+assert_streq "$(gunzip_sha256 "$summary_file")" "$repair_digest"
+assert_streq "$(stat -c '%i %y' "$healthy_file")" "$healthy_stat"
 repaired_stat=$(stat -c '%i %y' "$summary_file")
 $FLATPAK build-update-repo --no-update-appstream repos/test >&2
 assert_streq "$(stat -c '%i %y' "$summary_file")" "$repaired_stat"

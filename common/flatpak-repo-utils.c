@@ -812,12 +812,20 @@ flatpak_repo_save_digested_summary (OstreeRepo   *repo,
 
   path = g_build_filename ("summaries", filename, NULL);
 
-  if (g_hash_table_contains (verified_digests, digest) &&
-      fstatat (repo_dfd, path, &stbuf, 0) == 0 &&
-      stbuf.st_size != 0)
+  if (fstatat (repo_dfd, path, &stbuf, 0) == 0 && stbuf.st_size != 0)
     {
-      g_info ("Reusing digested summary at %s for %s", path, name);
-      return g_steal_pointer (&digest);
+      if (!g_hash_table_contains (verified_digests, digest))
+        {
+          g_autoptr(GVariant) existing = flatpak_repo_load_digested_summary (repo, digest, NULL);
+          if (existing != NULL)
+            g_hash_table_add (verified_digests, g_strdup (digest));
+        }
+
+      if (g_hash_table_contains (verified_digests, digest))
+        {
+          g_info ("Reusing digested summary at %s for %s", path, name);
+          return g_steal_pointer (&digest);
+        }
     }
 
   compressed_data = flatpak_zlib_compress_bytes (data, -1, error);
