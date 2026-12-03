@@ -251,6 +251,12 @@ redraw (FlatpakCliTransaction *self)
   return FALSE;
 }
 
+static size_t
+get_operation_row (FlatpakTransactionOperation *op)
+{
+  return GPOINTER_TO_SIZE (g_object_get_data (G_OBJECT (op), "row"));
+}
+
 static void
 set_op_progress (FlatpakCliTransaction       *self,
                  FlatpakTransactionOperation *op,
@@ -258,7 +264,7 @@ set_op_progress (FlatpakCliTransaction       *self,
 {
   if (flatpak_fancy_output ())
     {
-      size_t row = GPOINTER_TO_SIZE (g_object_get_data (G_OBJECT (op), "row"));
+      size_t row = get_operation_row (op);
       g_autofree char *cell = g_strdup_printf ("[%s]", progress);
       flatpak_table_printer_set_cell (self->printer, row, 1, cell);
     }
@@ -368,15 +374,13 @@ progress_changed_cb (FlatpakTransactionProgress *progress,
           g_autofree char *formatted_max = NULL;
           g_autofree char *formatted = NULL;
           g_autofree char *text = NULL;
-          size_t row;
 
           // avoid "bytes"
           formatted = transferred < 1000 ? g_format_size (1000) : g_format_size (transferred);
           formatted_max = max < 1000 ? g_format_size (1000) : g_format_size (max);
 
           text = g_strdup_printf ("%s / %s", formatted, formatted_max);
-          row = GPOINTER_TO_SIZE (g_object_get_data (G_OBJECT (op), "row"));
-          flatpak_table_printer_set_decimal_cell (cli->printer, row, cli->download_col, text);
+          flatpak_table_printer_set_decimal_cell (cli->printer, get_operation_row (op), cli->download_col, text);
         }
       if (!redraw (cli))
         g_print ("\r%s", str->str); /* redraw failed, just update the progress */
@@ -1366,13 +1370,14 @@ transaction_ready_pre_auth (FlatpakTransaction *transaction)
   if (ops == NULL)
     return TRUE;
 
-  self->n_ops = g_list_length (ops);
+  self->n_ops = 0;
 
   for (l = ops; l != NULL; l = l->next)
     {
       FlatpakTransactionOperation *op = l->data;
       FlatpakTransactionOperationType type = flatpak_transaction_operation_get_operation_type (op);
 
+      self->n_ops++;
       switch (type)
         {
         case FLATPAK_TRANSACTION_OPERATION_UNINSTALL:

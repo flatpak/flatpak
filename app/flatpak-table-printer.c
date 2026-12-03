@@ -813,7 +813,7 @@ flatpak_table_printer_get_current_row (FlatpakTablePrinter *printer)
 static void
 set_cell (FlatpakTablePrinter *printer,
           size_t               r,
-          int                  c,
+          size_t               c,
           const char          *text,
           int                  align,
           int                  append)
@@ -847,7 +847,7 @@ set_cell (FlatpakTablePrinter *printer,
 void
 flatpak_table_printer_set_cell (FlatpakTablePrinter *printer,
                                 size_t               r,
-                                int                  c,
+                                size_t               c,
                                 const char          *text)
 {
   set_cell (printer, r, c, text, -1, 0);
@@ -856,7 +856,7 @@ flatpak_table_printer_set_cell (FlatpakTablePrinter *printer,
 void
 flatpak_table_printer_append_cell (FlatpakTablePrinter *printer,
                                    size_t               r,
-                                   int                  c,
+                                   size_t               c,
                                    const char          *text)
 {
   set_cell (printer, r, c, text, -1, 1);
@@ -865,7 +865,7 @@ flatpak_table_printer_append_cell (FlatpakTablePrinter *printer,
 void
 flatpak_table_printer_append_cell_with_comma (FlatpakTablePrinter *printer,
                                               size_t               r,
-                                              int                  c,
+                                              size_t               c,
                                               const char          *text)
 {
   set_cell (printer, r, c, text, -1, 2);
@@ -874,7 +874,7 @@ flatpak_table_printer_append_cell_with_comma (FlatpakTablePrinter *printer,
 void
 flatpak_table_printer_append_cell_with_comma_unique (FlatpakTablePrinter *printer,
                                                      size_t               r,
-                                                     int                  c,
+                                                     size_t               c,
                                                      const char          *text)
 {
   Row *row;
@@ -909,7 +909,7 @@ flatpak_table_printer_append_cell_with_comma_unique (FlatpakTablePrinter *printe
 void
 flatpak_table_printer_set_decimal_cell (FlatpakTablePrinter *printer,
                                         size_t               r,
-                                        int                  c,
+                                        size_t               c,
                                         const char          *text)
 {
   int align = -1;

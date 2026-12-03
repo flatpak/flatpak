@@ -185,9 +185,9 @@ print_info (OstreeRepo *repo,
 }
 
 static gboolean
-merge_subset_into_existing_row (FlatpakTablePrinter *printer,
-                                const char          *ref,
-                                const char          *subset)
+reuse_existing_ref_row (FlatpakTablePrinter *printer,
+                        const char          *ref,
+                        const char          *subset)
 {
   size_t row;
   if (!flatpak_table_printer_lookup_row (printer, ref, &row))
@@ -246,7 +246,7 @@ print_branches_for_subsummary (FlatpakTablePrinter *printer,
           if (data == NULL)
             continue;
 
-          if (merge_subset_into_existing_row (printer, ref, subset))
+          if (reuse_existing_ref_row (printer, ref, subset))
             continue;
 
           g_variant_get (data, "(tt&s)", &installed_size, &download_size, &metadata);
@@ -296,7 +296,7 @@ print_branches_for_subsummary (FlatpakTablePrinter *printer,
               g_autofree char *installed = g_format_size (GUINT64_FROM_BE (installed_size));
               g_autofree char *download = g_format_size (GUINT64_FROM_BE (download_size));
 
-              if (merge_subset_into_existing_row (printer, ref, subset))
+              if (reuse_existing_ref_row (printer, ref, subset))
                 continue;
 
               flatpak_table_printer_set_key (printer, ref);

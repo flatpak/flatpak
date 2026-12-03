@@ -76,23 +76,23 @@ void                flatpak_table_printer_print_full_to_string (FlatpakTablePrin
 size_t              flatpak_table_printer_get_current_row (FlatpakTablePrinter *printer);
 void                flatpak_table_printer_set_cell (FlatpakTablePrinter *printer,
                                                     size_t               row,
-                                                    int                  col,
+                                                    size_t               col,
                                                     const char          *cell);
 void                flatpak_table_printer_append_cell (FlatpakTablePrinter *printer,
                                                        size_t               row,
-                                                       int                  col,
+                                                       size_t               col,
                                                        const char          *cell);
 void                flatpak_table_printer_append_cell_with_comma (FlatpakTablePrinter *printer,
                                                                   size_t               row,
-                                                                  int                  col,
+                                                                  size_t               col,
                                                                   const char          *cell);
 void                flatpak_table_printer_append_cell_with_comma_unique (FlatpakTablePrinter *printer,
                                                                          size_t               row,
-                                                                         int                  col,
+                                                                         size_t               col,
                                                                          const char          *cell);
 void                flatpak_table_printer_set_decimal_cell (FlatpakTablePrinter *printer,
                                                             size_t               row,
-                                                            int                  col,
+                                                            size_t               col,
                                                             const char          *cell);
 void               flatpak_table_printer_set_column_expand (FlatpakTablePrinter *printer,
                                                             int                  col,

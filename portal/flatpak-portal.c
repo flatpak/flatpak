@@ -2514,9 +2514,21 @@ transaction_ready (FlatpakTransaction *transaction,
   int status;
   GList *l;
 
-  d->n_ops = g_list_length (ops);
+  d->n_ops = 0;
   d->op = 0;
   d->progress = 0;
+
+  for (l = ops; l != NULL; l = l->next)
+    {
+      if (d->n_ops == G_MAXUINT32)
+        {
+          g_autoptr(GError) error = g_error_new_literal (G_DBUS_ERROR, G_DBUS_ERROR_LIMITS_EXCEEDED,
+                                                         _("Too many operations in update"));
+          send_progress (d->out, 0, 0, 0, PROGRESS_STATUS_ERROR, error);
+          return FALSE;
+        }
+      d->n_ops++;
+    }
 
   for (l = ops; l != NULL; l = l->next)
     {
