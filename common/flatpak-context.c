@@ -1259,13 +1259,12 @@ static FlatpakPolicy
 flatpak_policy_from_string (const char *string, GError **error)
 {
   const char *policies[] = { "none", "see", "talk", "own", NULL };
-  int i;
   g_autofree char *values = NULL;
 
-  for (i = 0; policies[i]; i++)
+  for (size_t i = 0; policies[i]; i++)
     {
       if (strcmp (string, policies[i]) == 0)
-        return i;
+        return (FlatpakPolicy) i;
     }
 
   values = g_strjoinv (", ", (char **) policies);
