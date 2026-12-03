@@ -798,13 +798,21 @@ flatpak_load_uri_full (FlatpakHttpSession    *http_session,
   if (g_ascii_strncasecmp (uri, "file:", 5) == 0)
     {
       g_autoptr(GFile) file = g_file_new_for_uri (uri);
-      char *contents;
-      gsize len;
+      g_autoptr(GFileInputStream) in = g_file_read (file, cancellable, error);
+      g_autoptr(GString) contents = NULL;
+      char buffer[32768];
+      gssize n;
 
-      if (!g_file_load_contents (file, cancellable, &contents, &len, NULL, error))
+      if (in == NULL)
         return NULL;
 
-      return g_bytes_new_take (g_steal_pointer (&contents), len);
+      contents = g_string_new (NULL);
+      while ((n = g_input_stream_read (G_INPUT_STREAM (in), buffer, sizeof buffer, cancellable, error)) > 0)
+        g_string_append_len (contents, buffer, n);
+      if (n < 0)
+        return NULL;
+
+      return g_string_free_to_bytes (g_steal_pointer (&contents));
     }
 
   main_context = flatpak_main_context_new_default ();
