@@ -96,20 +96,23 @@ n_histories() {
 
 verify_subsummaries() {
     REPO=$1
+    shift
+    local -A expected=()
 
     ACTIVE_SUBSETS=$(active_subsets $REPO)
-    for SUBSET in $ACTIVE_SUBSETS; do
-        assert_has_file $REPO/summaries/$SUBSET.gz
+    for SUBSET in $ACTIVE_SUBSETS "$@"; do
+        expected[$SUBSET]=1
     done
 
     N_HISTORIES=$(n_histories $REPO)
 
     N_DELTAS=0
     for DELTA_FILE in $REPO/summaries/*.delta; do
+        [[ -f "$DELTA_FILE" ]] || continue
         DELTA=$(basename $DELTA_FILE .delta)
-        # shellcheck disable=SC2034
         FROM=$(echo "$DELTA" | cut -d "-" -f 1)
         TO=$(echo $DELTA | cut -d "-" -f 2)
+        expected[$FROM]=1
 
         # All TO should be in an active SUBSET
         if [[ "$ACTIVE_SUBSETS" != *"$TO"* ]]; then
@@ -119,18 +122,16 @@ verify_subsummaries() {
     done
     assert_streq "$N_DELTAS" "$N_HISTORIES"
 
-    N_OLD=0
+    for DIGEST in "${!expected[@]}"; do
+        assert_has_file "$REPO/summaries/$DIGEST.gz"
+    done
     for SUMMARY_FILE in $REPO/summaries/*.gz; do
         DIGEST=$(basename $SUMMARY_FILE .gz)
         COMPUTED_DIGEST=$(gunzip_sha256 $SUMMARY_FILE)
         assert_streq "$DIGEST" "$COMPUTED_DIGEST"
 
-        if [[ "$ACTIVE_SUBSETS" != *"$DIGEST"* ]]; then
-            N_OLD=$(($N_OLD+1))
-        fi
+        [[ -n "${expected[$DIGEST]:-}" ]] || assert_not_reached "Unexpected subsummary: $DIGEST"
     done
-    assert_streq "$N_OLD" "$N_HISTORIES"
-
 }
 
 set +x
@@ -304,9 +305,9 @@ while read -r ref; do
     ostree --repo=repos/test refs --delete "$ref"
 done < <(ostree --repo=repos/test refs | grep -E '/aarch64(/|$)')
 $FLATPAK build-update-repo --no-update-appstream repos/test >&2
-assert_streq "$(gunzip_sha256 "repos/test/summaries/$previous_digest.gz")" "$previous_digest"
+verify_subsummaries repos/test "$previous_digest"
 $FLATPAK build-update-repo --no-update-appstream repos/test >&2
-assert_not_has_file "repos/test/summaries/$previous_digest.gz"
+verify_subsummaries repos/test
 
 ok "retain a previous subsummary for one update without delta history"
 
