@@ -8914,12 +8914,11 @@ export_desktop_file (const char         *app,
       old_exec = g_key_file_get_string (keyfile, groups[i], "Exec", NULL);
       if (old_exec && g_shell_parse_argv (old_exec, &old_argc, &old_argv, NULL) && old_argc >= 1)
         {
-          int j;
           g_autofree char *command = maybe_quote (old_argv[0]);
 
           g_string_append_printf (new_exec, " --command=%s", command);
 
-          for (j = 1; j < old_argc; j++)
+          for (size_t j = 1; j < (size_t) old_argc; j++)
             {
               if (strcasecmp (old_argv[j], "%f") == 0 ||
                   strcasecmp (old_argv[j], "%u") == 0)
@@ -8932,7 +8931,7 @@ export_desktop_file (const char         *app,
           g_string_append (new_exec, " ");
           g_string_append (new_exec, escaped_app);
 
-          for (j = 1; j < old_argc; j++)
+          for (size_t j = 1; j < (size_t) old_argc; j++)
             {
               g_autofree char *arg = maybe_quote (old_argv[j]);
 

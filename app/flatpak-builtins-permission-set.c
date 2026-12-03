@@ -224,13 +224,13 @@ flatpak_complete_permission_set (FlatpakCompletion *completion)
         const char **vals = get_permission_values_for_table (completion->argv[1]);
         for (i = 0; vals != NULL && vals[i] != NULL; i++)
           {
-            int j;
-            for (j = 4; j < completion->argc; j++)
+            size_t j;
+            for (j = 4; j < (size_t) completion->argc; j++)
               {
                 if (strcmp (completion->argv[j], vals[i]) == 0)
                   break;
               }
-            if (j == completion->argc)
+            if (j == (size_t) completion->argc)
               flatpak_complete_word (completion, "%s ", vals[i]);
           }
       }
