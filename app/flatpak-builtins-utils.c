@@ -311,6 +311,18 @@ flatpak_get_choice_count (size_t   count,
   return TRUE;
 }
 
+static char **
+allocate_choice_names (size_t   count,
+                       gboolean include_all,
+                       int     *out_count,
+                       GError **error)
+{
+  if (!flatpak_get_choice_count (count, include_all, out_count, error))
+    return NULL;
+
+  return g_new0 (char *, (size_t) *out_count + 1);
+}
+
 gboolean
 flatpak_resolve_duplicate_remotes (GPtrArray    *dirs,
                                    const char   *remote_name,
@@ -351,10 +363,10 @@ flatpak_resolve_duplicate_remotes (GPtrArray    *dirs,
         return flatpak_fail (error, _("Remote ‘%s’ found in multiple installations, unable to proceed in non-interactive mode"), remote_name);
 
       int n_choices;
-      if (!flatpak_get_choice_count (dirs_with_remote->len, FALSE, &n_choices, error))
+      g_auto(GStrv) names = allocate_choice_names (dirs_with_remote->len, FALSE, &n_choices, error);
+      if (names == NULL)
         return FALSE;
 
-      g_auto(GStrv) names = g_new0 (char *, (size_t) n_choices + 1);
       for (i = 0; i < dirs_with_remote->len; i++)
         {
           FlatpakDir *dir = g_ptr_array_index (dirs_with_remote, i);
@@ -584,10 +596,10 @@ flatpak_resolve_matching_installed_refs (gboolean    assume_yes,
       else
         {
           int n_choices;
-          if (!flatpak_get_choice_count (ref_dir_pairs->len, !only_one, &n_choices, error))
+          g_auto(GStrv) names = allocate_choice_names (ref_dir_pairs->len, !only_one, &n_choices, error);
+          if (names == NULL)
             return FALSE;
 
-          g_auto(GStrv) names = g_new0 (char *, (size_t) n_choices + 1);
           for (i = 0; i < ref_dir_pairs->len; i++)
             {
               RefDirPair *pair = g_ptr_array_index (ref_dir_pairs, i);
@@ -652,10 +664,10 @@ flatpak_resolve_matching_remotes (GPtrArray      *remote_dir_pairs,
   else
     {
       int n_choices;
-      if (!flatpak_get_choice_count (remote_dir_pairs->len, FALSE, &n_choices, error))
+      g_auto(GStrv) names = allocate_choice_names (remote_dir_pairs->len, FALSE, &n_choices, error);
+      if (names == NULL)
         return FALSE;
 
-      g_auto(GStrv) names = g_new0 (char *, (size_t) n_choices + 1);
       for (size_t i = 0; i < remote_dir_pairs->len; i++)
         {
           RemoteDirPair *pair = g_ptr_array_index (remote_dir_pairs, i);
