@@ -1,17 +1,216 @@
 #include "config.h"
 
+#include <errno.h>
 #include <locale.h>
+#include <stdio.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/types.h>
 #include <sys/wait.h>
+#include <unistd.h>
 
 #include <glib.h>
 #include "flatpak.h"
 #include "flatpak-utils-private.h"
 #include "flatpak-appdata-private.h"
 #include "flatpak-progress-private.h"
+#include "flatpak-repo-utils-private.h"
 #include "flatpak-run-private.h"
 #include "flatpak-run-x11-private.h"
+
+static gssize
+write_no_bytes (GOutputStream *stream,
+                const void    *buffer,
+                gsize          count,
+                GCancellable  *cancellable,
+                GError       **error)
+{
+  return 0;
+}
+
+static void
+test_gzip_no_progress (void)
+{
+  if (g_test_subprocess ())
+    {
+      g_autoptr(GBytes) plain = g_bytes_new_static ("test", 4);
+      g_autoptr(GError) error = NULL;
+      g_autoptr(GBytes) compressed = flatpak_zlib_compress_bytes (plain, 1, &error);
+      g_autoptr(GBytes) result = NULL;
+      GOutputStreamClass *stream_class = g_type_class_ref (G_TYPE_CONVERTER_OUTPUT_STREAM);
+
+      g_assert_no_error (error);
+      stream_class->write_fn = write_no_bytes;
+      result = flatpak_zlib_decompress_bytes (compressed, &error);
+      g_assert_error (error, G_IO_ERROR, G_IO_ERROR_INVALID_DATA);
+      g_assert_null (result);
+      g_type_class_unref (stream_class);
+      return;
+    }
+
+  g_test_trap_subprocess (NULL, 5 * G_USEC_PER_SEC, 0);
+  g_test_trap_assert_passed ();
+}
+
+static void
+test_gzip_multiple_chunks (void)
+{
+  static const unsigned char data[2 * 65536 + 1] = {
+    [0] = 1, [65536] = 2, [2 * 65536] = 3
+  };
+  g_autoptr(GBytes) input = g_bytes_new_static (data, sizeof data);
+  g_autoptr(GError) error = NULL;
+  g_autoptr(GBytes) compressed = flatpak_zlib_compress_bytes (input, 0, &error);
+  g_autoptr(GBytes) decoded = NULL;
+
+  g_assert_no_error (error);
+  g_assert_cmpuint (g_bytes_get_size (compressed), >, 65536);
+  decoded = flatpak_zlib_decompress_bytes (compressed, &error);
+  g_assert_no_error (error);
+  g_assert_nonnull (decoded);
+  g_assert_true (g_bytes_equal (decoded, input));
+}
+
+static void
+test_gzip_large_input (void)
+{
+#if GLIB_SIZEOF_SIZE_T > 4
+  const size_t size = (size_t) 8 << 30;
+  const size_t page_size = getpagesize ();
+  const size_t mapping_size = 16 * 1024 * 1024;
+  FILE *backing;
+  unsigned char *data;
+  g_autoptr(GBytes) input = NULL;
+  g_autoptr(GBytes) compressed = NULL;
+  g_autofree char *expected = NULL;
+  g_autoptr(GChecksum) actual = g_checksum_new (G_CHECKSUM_SHA256);
+  g_autoptr(GInputStream) source = NULL;
+  g_autoptr(GZlibDecompressor) gzip = NULL;
+  g_autoptr(GInputStream) decoded = NULL;
+  g_autoptr(GError) error = NULL;
+  unsigned char buffer[65536];
+  gssize n;
+  size_t total = 0;
+
+  if (!g_test_slow ())
+    {
+      g_test_skip ("Reading 8 GiB requires slow mode");
+      return;
+    }
+
+  data = mmap (NULL, size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  if (data == MAP_FAILED && errno == ENOMEM)
+    {
+      g_test_skip ("Cannot reserve 8 GiB for the gzip input");
+      return;
+    }
+  g_assert_true (data != MAP_FAILED);
+  backing = tmpfile ();
+  g_assert_nonnull (backing);
+  g_assert_cmpint (ftruncate (fileno (backing), mapping_size), ==, 0);
+  for (size_t offset = 0; offset < size; offset += mapping_size)
+    g_assert_true (mmap (data + offset, mapping_size, PROT_READ, MAP_PRIVATE | MAP_FIXED,
+                         fileno (backing), 0) == data + offset);
+  fclose (backing);
+  g_assert_cmpint (mprotect (data + size - page_size, page_size, PROT_READ | PROT_WRITE), ==, 0);
+  data[size - 1] = 1;
+  input = g_bytes_new_static (data, size);
+  expected = flatpak_summary_digest (input);
+  compressed = flatpak_zlib_compress_bytes (input, 1, &error);
+  g_assert_no_error (error);
+  g_assert_nonnull (compressed);
+
+  source = g_memory_input_stream_new_from_bytes (compressed);
+  gzip = g_zlib_decompressor_new (G_ZLIB_COMPRESSOR_FORMAT_GZIP);
+  decoded = g_converter_input_stream_new (source, G_CONVERTER (gzip));
+  while ((n = g_input_stream_read (decoded, buffer, sizeof buffer, NULL, &error)) > 0)
+    {
+      g_checksum_update (actual, buffer, n);
+      total += n;
+    }
+  g_assert_no_error (error);
+  g_assert_cmpuint (total, ==, size);
+  g_assert_cmpstr (g_checksum_get_string (actual), ==, expected);
+  g_clear_pointer (&input, g_bytes_unref);
+  munmap (data, size);
+#else
+  g_test_skip ("8 GiB cannot fit in size_t");
+#endif
+}
+
+static void
+test_summary_diff_operation_table (void)
+{
+  static const char reuse_one_byte[] = FLATPAK_SUMMARY_DIFF_HEADER
+                                       "\x01\x00\x00\x00"
+                                       "\x01\x00\x00\x00";
+  g_autoptr(GBytes) old = g_bytes_new_static ("x", 1);
+  const size_t table_end = sizeof reuse_one_byte - 1;
+
+  for (size_t len = table_end - 1; len <= table_end; len++)
+    {
+      g_autoptr(GBytes) raw = g_bytes_new_static (reuse_one_byte, len);
+      g_autoptr(GError) error = NULL;
+      g_autoptr(GBytes) diff = flatpak_zlib_compress_bytes (raw, -1, &error);
+      g_autoptr(GBytes) result = NULL;
+
+      g_assert_no_error (error);
+      result = flatpak_summary_apply_diff (old, diff, &error);
+      if (len == table_end)
+        {
+          g_assert_no_error (error);
+          g_assert_nonnull (result);
+          g_assert_true (g_bytes_equal (result, old));
+        }
+      else
+        {
+          g_assert_error (error, G_IO_ERROR, G_IO_ERROR_FAILED);
+          g_assert_null (result);
+        }
+    }
+}
+
+static void
+test_summary_diff_output_size (void)
+{
+  const size_t limit = G_MAXINT32;
+
+  g_assert_true (flatpak_summary_diff_output_fits (0, limit));
+  g_assert_false (flatpak_summary_diff_output_fits (0, limit + 1));
+  g_assert_true (flatpak_summary_diff_output_fits (limit - 1, 1));
+  g_assert_false (flatpak_summary_diff_output_fits (limit - 1, 2));
+  g_assert_false (flatpak_summary_diff_output_fits (G_MAXSIZE, 1));
+}
+
+static void
+test_summary_diff_chunk_size (void)
+{
+  static const char expected[] = FLATPAK_SUMMARY_DIFF_HEADER
+                                 "\x03\x00\x00\x00"
+                                 "\xff\xff\xff\x1f"
+                                 "\x01\x00\x00\x10"
+                                 "\x01\x00\x00\x20" "x";
+  const FlatpakSummaryDiffOp entries[] = { { FLATPAK_SUMMARY_DIFF_OP_SKIP_OLD, 0x10000000 }, { FLATPAK_SUMMARY_DIFF_OP_DATA, 1 } };
+  g_autoptr(GArray) ops = g_array_new (FALSE, FALSE, sizeof (FlatpakSummaryDiffOp));
+  g_autoptr(GByteArray) payload = g_byte_array_new ();
+  g_autoptr(GError) error = NULL;
+  g_autoptr(GBytes) encoded = NULL;
+
+  g_array_append_vals (ops, entries, G_N_ELEMENTS (entries));
+  g_byte_array_append (payload, (const uint8_t *) "x", 1);
+  encoded = flatpak_summary_diff_encode (ops, payload, &error);
+  g_assert_no_error (error);
+  g_assert_nonnull (encoded);
+  g_assert_cmpmem (g_bytes_get_data (encoded, NULL), g_bytes_get_size (encoded),
+                   expected, sizeof expected - 1);
+#if GLIB_SIZEOF_SIZE_T > 4
+  g_array_index (ops, FlatpakSummaryDiffOp, 0).size = (size_t) G_MAXUINT32 * FLATPAK_SUMMARY_DIFF_LENGTH_MASK;
+  g_clear_pointer (&encoded, g_bytes_unref);
+  encoded = flatpak_summary_diff_encode (ops, payload, &error);
+  g_assert_error (error, FLATPAK_SUMMARY_DIFF_ERROR, FLATPAK_SUMMARY_DIFF_ERROR_TOO_LARGE);
+  g_assert_null (encoded);
+#endif
+}
 
 static void
 test_has_path_prefix (void)
@@ -1500,6 +1699,12 @@ main (int argc, char *argv[])
   g_test_add_func ("/common/valid-name", test_valid_name);
   g_test_add_func ("/common/string-to-unsigned", test_string_to_unsigned);
   g_test_add_func ("/common/levenshtein", test_levenshtein);
+  g_test_add_func ("/common/summary-diff-chunk-size", test_summary_diff_chunk_size);
+  g_test_add_func ("/common/summary-diff-output-size", test_summary_diff_output_size);
+  g_test_add_func ("/common/summary-diff-operation-table", test_summary_diff_operation_table);
+  g_test_add_func ("/common/gzip-large-input", test_gzip_large_input);
+  g_test_add_func ("/common/gzip-no-progress", test_gzip_no_progress);
+  g_test_add_func ("/common/gzip-multiple-chunks", test_gzip_multiple_chunks);
   g_test_add_func ("/common/subpaths-merge", test_subpaths_merge);
   g_test_add_func ("/common/appdata", test_parse_appdata);
   g_test_add_func ("/common/appdata-nested-names", test_parse_appdata_nested_names);
