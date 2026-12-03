@@ -522,16 +522,15 @@ flatpak_oci_manifest_descriptor_get_ref (FlatpakOciManifestDescriptor *m)
   return g_hash_table_lookup (m->parent.annotations, "org.opencontainers.image.ref.name");
 }
 
-static int
+static gboolean
 index_find_ref (FlatpakOciIndex *self,
-                const char      *ref)
+                const char      *ref,
+                size_t          *index_out)
 {
-  int i;
-
   if (self->manifests == NULL)
-    return -1;
+    return FALSE;
 
-  for (i = 0; self->manifests[i] != NULL; i++)
+  for (size_t i = 0; self->manifests[i] != NULL; i++)
     {
       const char *m_ref = flatpak_oci_manifest_descriptor_get_ref (self->manifests[i]);
 
@@ -539,19 +538,22 @@ index_find_ref (FlatpakOciIndex *self,
         continue;
 
       if (strcmp (ref, m_ref) == 0)
-        return i;
+        {
+          *index_out = i;
+          return TRUE;
+        }
     }
 
-  return -1;
+  return FALSE;
 }
 
 FlatpakOciManifestDescriptor *
 flatpak_oci_index_get_manifest (FlatpakOciIndex *self,
                                 const char      *ref)
 {
-  int i = index_find_ref (self, ref);
+  size_t i;
 
-  if (i >= 0)
+  if (index_find_ref (self, ref, &i))
     return self->manifests[i];
 
   return NULL;
@@ -604,15 +606,19 @@ gboolean
 flatpak_oci_index_remove_manifest (FlatpakOciIndex *self,
                                    const char      *ref)
 {
-  int i = index_find_ref (self, ref);
+  size_t i;
 
-  if (i < 0)
+  if (!index_find_ref (self, ref, &i))
     return FALSE;
 
   flatpak_oci_manifest_descriptor_free (self->manifests[i]);
 
-  for (; self->manifests[i] != NULL; i++)
-    self->manifests[i] = self->manifests[i + 1];
+  do
+    {
+      self->manifests[i] = self->manifests[i + 1];
+      i++;
+    }
+  while (self->manifests[i] != NULL);
 
   return TRUE;
 }

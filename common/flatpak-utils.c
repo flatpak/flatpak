@@ -800,7 +800,7 @@ flatpak_parse_filters (const char *data,
                        GError **error)
 {
   g_auto(GStrv) lines = NULL;
-  int i;
+  size_t i;
   g_autoptr(GString) allow_regexp = g_string_new ("^(");
   g_autoptr(GString) deny_regexp = g_string_new ("^(");
   gboolean has_allow = FALSE;
@@ -833,15 +833,15 @@ flatpak_parse_filters (const char *data,
 
           glob = line_get_word (&line);
           if (glob == NULL)
-            return flatpak_fail_error (error, FLATPAK_ERROR_INVALID_DATA, _("Missing glob on line %d"), i + 1);
+            return flatpak_fail_error (error, FLATPAK_ERROR_INVALID_DATA, _("Missing glob on line %zu"), i + 1);
 
           next = line_get_word (&line);
           if (next != NULL)
-            return flatpak_fail_error (error, FLATPAK_ERROR_INVALID_DATA, _("Trailing text on line %d"), i + 1);
+            return flatpak_fail_error (error, FLATPAK_ERROR_INVALID_DATA, _("Trailing text on line %zu"), i + 1);
 
           ref_regexp = flatpak_filter_glob_to_regexp (glob, FALSE, error);
           if (ref_regexp == NULL)
-            return glnx_prefix_error (error, _("on line %d"), i + 1);
+            return glnx_prefix_error (error, _("on line %zu"), i + 1);
 
           if (strcmp (command, "allow") == 0)
             {
@@ -863,7 +863,7 @@ flatpak_parse_filters (const char *data,
         }
       else
         {
-          return flatpak_fail_error (error, FLATPAK_ERROR_INVALID_DATA, _("Unexpected word '%s' on line %d"), command, i + 1);
+          return flatpak_fail_error (error, FLATPAK_ERROR_INVALID_DATA, _("Unexpected word '%s' on line %zu"), command, i + 1);
         }
     }
 
@@ -1105,12 +1105,9 @@ flatpak_quote_argv (const char *argv[],
                     gssize      len)
 {
   GString *res = g_string_new ("");
-  int i;
+  size_t count = len == -1 ? g_strv_length ((char **) argv) : (size_t) MAX (len, 0);
 
-  if (len == -1)
-    len = g_strv_length ((char **) argv);
-
-  for (i = 0; i < len; i++)
+  for (size_t i = 0; i < count; i++)
     {
       if (i != 0)
         g_string_append_c (res, ' ');

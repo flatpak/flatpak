@@ -2981,7 +2981,7 @@ regenerate_ld_cache (GPtrArray    *base_argv_array,
   flatpak_bwrap_sort_envp (bwrap);
   flatpak_bwrap_envp_to_args (bwrap);
 
-  if (!flatpak_bwrap_bundle_args (bwrap, 1, -1, FALSE, error))
+  if (!flatpak_bwrap_bundle_args (bwrap, 1, FALSE, error))
     return -1;
 
   flatpak_bwrap_add_args (bwrap,
@@ -3927,7 +3927,7 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
   flatpak_bwrap_sort_envp (bwrap);
   flatpak_bwrap_envp_to_args (bwrap);
 
-  if (!flatpak_bwrap_bundle_args (bwrap, 1, -1, FALSE, error))
+  if (!flatpak_bwrap_bundle_args (bwrap, 1, FALSE, error))
     return FALSE;
 
   flatpak_bwrap_add_args (bwrap, "--", command, NULL);
