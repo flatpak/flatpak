@@ -296,7 +296,7 @@ flatpak_repo_set_collection_id (OstreeRepo *repo,
 
 gboolean
 flatpak_repo_set_summary_history_length (OstreeRepo *repo,
-                                         guint       length,
+                                         unsigned int length,
                                          GError    **error)
 {
   g_autoptr(GKeyFile) config = NULL;
@@ -314,7 +314,7 @@ flatpak_repo_set_summary_history_length (OstreeRepo *repo,
   return TRUE;
 }
 
-guint
+unsigned int
 flatpak_repo_get_summary_history_length (OstreeRepo *repo)
 {
   GKeyFile *config = ostree_repo_get_config (repo);

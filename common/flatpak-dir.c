@@ -2520,7 +2520,7 @@ scan_preinstall_config_files (const char    *config_dir,
       GFileInfo *file_info;
       GFile *path;
       const char *name;
-      uint32_t type;
+      GFileType type;
       g_autoptr(PreinstallConfigFile) config_file = NULL;
 
       if (!g_file_enumerator_iterate (dir_enum,
@@ -6545,7 +6545,7 @@ flatpak_dir_setup_extra_data (FlatpakDir                           *self,
                               GCancellable                         *cancellable,
                               GError                              **error)
 {
-  guint64 n_extra_data = 0;
+  size_t n_extra_data = 0;
   guint64 total_download_size = 0;
 
   /* ostree-metadata and appstreams never have extra data, so ignore those */
