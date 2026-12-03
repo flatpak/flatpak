@@ -6,6 +6,7 @@
 #include <sys/mman.h>
 #include <sys/types.h>
 #include <sys/wait.h>
+#include <unistd.h>
 
 #include <glib.h>
 #include "flatpak.h"
@@ -22,6 +23,7 @@ test_gzip_large_input (void)
 {
 #if GLIB_SIZEOF_SIZE_T > 4
   const size_t size = (size_t) 8 << 30;
+  const size_t page_size = getpagesize ();
   unsigned char *data;
   g_autoptr(GBytes) input = NULL;
   g_autoptr(GBytes) compressed = NULL;
@@ -42,13 +44,14 @@ test_gzip_large_input (void)
     }
 
   /* Untouched anonymous pages read as zero without allocating 8 GiB of RAM. */
-  data = mmap (NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  data = mmap (NULL, size, PROT_READ, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
   if (data == MAP_FAILED && errno == ENOMEM)
     {
       g_test_skip ("Cannot reserve 8 GiB for the gzip input");
       return;
     }
   g_assert_true (data != MAP_FAILED);
+  g_assert_cmpint (mprotect (data + size - page_size, page_size, PROT_READ | PROT_WRITE), ==, 0);
   data[size - 1] = 1;
   input = g_bytes_new_static (data, size);
   expected = flatpak_summary_digest (input);
