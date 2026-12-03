@@ -1368,7 +1368,7 @@ diff_encode (DiffData *data, GError **error)
       while (size > 0)
         {
           /* We leave a nibble at the top for the op */
-          uint32_t opdata = (uint64_t)size & 0x0fffffff;
+          uint32_t opdata = MIN (size, 0x0fffffffU);
           size -= opdata;
 
           opdata = opdata | ((0xf & op->kind) << 28);
