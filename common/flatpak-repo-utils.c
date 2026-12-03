@@ -727,6 +727,7 @@ flatpak_repo_load_digested_summary (OstreeRepo *repo,
   g_autoptr(GMappedFile) mfile = NULL;
   g_autoptr(GBytes) bytes = NULL;
   g_autoptr(GBytes) compressed_bytes = NULL;
+  g_autofree char *actual_digest = NULL;
   g_autofree char *path = NULL;
   g_autofree char *filename = NULL;
 
@@ -749,6 +750,14 @@ flatpak_repo_load_digested_summary (OstreeRepo *repo,
   if (bytes == NULL)
     return NULL;
 
+  actual_digest = g_compute_checksum_for_bytes (G_CHECKSUM_SHA256, bytes);
+  if (strcmp (actual_digest, digest) != 0)
+    {
+      flatpak_fail_error (error, FLATPAK_ERROR_INVALID_DATA,
+                          _("Invalid checksum for indexed summary %s"), digest);
+      return NULL;
+    }
+
   return g_variant_ref_sink (g_variant_new_from_bytes (OSTREE_SUMMARY_GVARIANT_FORMAT, bytes, TRUE));
 }
 
@@ -756,6 +765,7 @@ static char *
 flatpak_repo_save_digested_summary (OstreeRepo   *repo,
                                     const char   *name,
                                     GVariant     *summary,
+                                    GHashTable   *verified_digests,
                                     GCancellable *cancellable,
                                     GError      **error)
 {
@@ -780,12 +790,20 @@ flatpak_repo_save_digested_summary (OstreeRepo   *repo,
 
   path = g_build_filename ("summaries", filename, NULL);
 
-  /* Check for pre-existing (non-truncated) copy and avoid re-writing it */
-  if (fstatat (repo_dfd, path, &stbuf, 0) == 0 &&
-      stbuf.st_size != 0)
+  if (fstatat (repo_dfd, path, &stbuf, 0) == 0 && stbuf.st_size != 0)
     {
-      g_info ("Reusing digested summary at %s for %s", path, name);
-      return g_steal_pointer (&digest);
+      if (!g_hash_table_contains (verified_digests, digest))
+        {
+          g_autoptr(GVariant) existing = flatpak_repo_load_digested_summary (repo, digest, NULL);
+          if (existing != NULL)
+            g_hash_table_add (verified_digests, g_strdup (digest));
+        }
+
+      if (g_hash_table_contains (verified_digests, digest))
+        {
+          g_info ("Reusing digested summary at %s for %s", path, name);
+          return g_steal_pointer (&digest);
+        }
     }
 
   data = g_variant_get_data_as_bytes (summary);
@@ -801,20 +819,19 @@ flatpak_repo_save_digested_summary (OstreeRepo   *repo,
     return NULL;
 
   g_info ("Wrote digested summary at %s for %s", path, name);
+  g_hash_table_add (verified_digests, g_strdup (digest));
   return g_steal_pointer (&digest);
 }
 
 static gboolean
 flatpak_repo_save_digested_summary_delta (OstreeRepo   *repo,
-                                          const char   *from_digest,
-                                          const char   *to_digest,
+                                          const char   *filename,
                                           GBytes       *delta,
                                           GCancellable *cancellable,
                                           GError      **error)
 {
   int repo_dfd = ostree_repo_get_dfd (repo);
   g_autofree char *path = NULL;
-  g_autofree char *filename = g_strconcat (from_digest, "-", to_digest, ".delta", NULL);
   struct stat stbuf;
 
   if (!glnx_shutil_mkdir_p_at (repo_dfd, "summaries",
@@ -878,7 +895,8 @@ commit_data_cache_new (void)
 
 static GHashTable *
 populate_commit_data_cache (OstreeRepo *repo,
-                            GVariant *index_v)
+                            GVariant *index_v,
+                            GHashTable *verified_digests)
 {
 
   VarSummaryIndexRef index = var_summary_index_from_gvariant (index_v);
@@ -931,6 +949,7 @@ populate_commit_data_cache (OstreeRepo *repo,
           g_info ("Failed to load digested summary %s, not using cache", digest);
           return NULL;
         }
+      g_hash_table_add (verified_digests, g_strdup (digest));
 
       /* Note that all summaries referred to by the index is in new format */
       summary = var_summary_from_gvariant (summary_v);
@@ -2092,8 +2111,9 @@ add_to_history (OstreeRepo      *repo,
                 GVariant        *current_digest_v,
                 GVariant        *current_content,
                 GHashTable      *digested_summary_cache,
+                GHashTable      *published_deltas,
                 guint           *history_len,
-                guint            max_history_length,
+                unsigned int     max_history_length,
                 GCancellable    *cancellable,
                 GError         **error)
 {
@@ -2101,6 +2121,7 @@ add_to_history (OstreeRepo      *repo,
   g_autofree char *old_digest = NULL;
   g_autoptr(GVariant) old_content = NULL;
   g_autofree char *current_digest = NULL;
+  g_autofree char *filename = NULL;
   g_autoptr(GBytes) subsummary_diff = NULL;
 
   /* Limit history length */
@@ -2122,12 +2143,14 @@ add_to_history (OstreeRepo      *repo,
 
   current_digest = ostree_checksum_from_bytes_v (current_digest_v);
 
-  if (!flatpak_repo_save_digested_summary_delta (repo, old_digest, current_digest,
+  filename = g_strconcat (old_digest, "-", current_digest, ".delta", NULL);
+  if (!flatpak_repo_save_digested_summary_delta (repo, filename,
                                                  subsummary_diff, cancellable, error))
     return FALSE;
 
   *history_len += 1;
   g_variant_builder_add_value (history_builder, old_digest_v);
+  g_hash_table_add (published_deltas, g_steal_pointer (&filename));
 
   return TRUE;
 }
@@ -2136,7 +2159,7 @@ static GVariant *
 generate_summary_index (OstreeRepo   *repo,
                         GVariant     *old_index_v,
                         GHashTable   *summaries,
-                        GHashTable   *digested_summaries,
+                        GHashTable   *published_deltas,
                         GHashTable   *digested_summary_cache,
                         const char  **gpg_key_ids,
                         const char   *gpg_homedir,
@@ -2181,7 +2204,7 @@ generate_summary_index (OstreeRepo   *repo,
 
               /* Add current as first in history */
               if (!add_to_history (repo, history_builder, parent, digest_v, subsummary_content, digested_summary_cache,
-                                   &history_len, max_history_length, cancellable, error))
+                                   published_deltas, &history_len, max_history_length, cancellable, error))
                 return FALSE;
 
               /* Add previous history */
@@ -2191,7 +2214,7 @@ generate_summary_index (OstreeRepo   *repo,
                 {
                   VarChecksumRef c = var_arrayof_checksum_get_at (history, i);
                   if (!add_to_history (repo, history_builder, c, digest_v, subsummary_content, digested_summary_cache,
-                                       &history_len, max_history_length, cancellable, error))
+                                       published_deltas, &history_len, max_history_length, cancellable, error))
                     return FALSE;
                 }
             }
@@ -2217,7 +2240,8 @@ static gboolean
 flatpak_repo_gc_digested_summaries (OstreeRepo *repo,
                                     const char *index_digest,           /* The digest of the current (new) index (if any) */
                                     const char *old_index_digest,       /* The digest of the previous index (if any) */
-                                    GHashTable *digested_summaries,     /* generated */
+                                    GHashTable *previous_subsummaries,
+                                    GHashTable *published_deltas,
                                     GHashTable *digested_summary_cache, /* generated + referenced */
                                     GCancellable *cancellable,
                                     GError **error)
@@ -2259,7 +2283,8 @@ flatpak_repo_gc_digested_summaries (OstreeRepo *repo,
               g_autofree char *sha256 = g_strndup (dent->d_name, 64);
 
               /* Keep all the referenced summaries */
-              if (g_hash_table_contains (digested_summary_cache, sha256))
+              if (g_hash_table_contains (digested_summary_cache, sha256) ||
+                  g_hash_table_contains (previous_subsummaries, sha256))
                 {
                   g_info ("Keeping referenced summary %s", dent->d_name);
                   continue;
@@ -2269,15 +2294,15 @@ flatpak_repo_gc_digested_summaries (OstreeRepo *repo,
             }
           else if (strcmp (ext, ".delta") == 0)
             {
-              const char *dash = strchr (dent->d_name, '-');
-              if (dash != NULL && dash < ext && (ext - dash) == 1 + 64)
+              const char *hex = "0123456789abcdef";
+              if (ext - dent->d_name == 2 * OSTREE_SHA256_STRING_LEN + 1 &&
+                  dent->d_name[OSTREE_SHA256_STRING_LEN] == '-' &&
+                  strspn (dent->d_name, hex) == OSTREE_SHA256_STRING_LEN &&
+                  strspn (dent->d_name + OSTREE_SHA256_STRING_LEN + 1, hex) == OSTREE_SHA256_STRING_LEN)
                 {
-                  g_autofree char *to_sha256 = g_strndup (dash + 1, 64);
-
-                  /* Only keep deltas going to a generated summary */
-                  if (g_hash_table_contains (digested_summaries, to_sha256))
+                  if (g_hash_table_contains (published_deltas, dent->d_name))
                     {
-                      g_info ("Keeping delta to generated summary %s", dent->d_name);
+                      g_info ("Keeping published delta %s", dent->d_name);
                       continue;
                     }
                   /* Remove rest */
@@ -2337,6 +2362,8 @@ flatpak_repo_update (OstreeRepo   *repo,
                      GError      **error)
 {
   g_autoptr(GHashTable) commit_data_cache = NULL;
+  g_autoptr(GHashTable) verified_digests = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
+  g_autoptr(GHashTable) previous_subsummaries = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
   g_autoptr(GVariant) compat_summary = NULL;
   g_autoptr(GVariant) summary_index = NULL;
   g_autoptr(GVariant) old_index = NULL;
@@ -2346,7 +2373,7 @@ flatpak_repo_update (OstreeRepo   *repo,
   g_autoptr(GHashTable) arches = NULL;
   g_autoptr(GHashTable) subsets = NULL;
   g_autoptr(GHashTable) summaries = NULL;
-  g_autoptr(GHashTable) digested_summaries = NULL;
+  g_autoptr(GHashTable) published_deltas = NULL;
   g_autoptr(GHashTable) digested_summary_cache = NULL;
   g_autoptr(GBytes) index_sig = NULL;
   time_t old_compat_sig_mtime;
@@ -2364,7 +2391,7 @@ flatpak_repo_update (OstreeRepo   *repo,
 
   old_index = flatpak_repo_load_summary_index (repo, NULL);
   if (old_index)
-    commit_data_cache = populate_commit_data_cache (repo, old_index);
+    commit_data_cache = populate_commit_data_cache (repo, old_index, verified_digests);
 
   if (commit_data_cache == NULL) /* No index or failed to load it */
     commit_data_cache = commit_data_cache_new ();
@@ -2376,8 +2403,7 @@ flatpak_repo_update (OstreeRepo   *repo,
     summary_arches = g_key_file_get_string_list (config, "flatpak", "summary-arches", NULL, NULL);
 
   summaries = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, g_free);
-  /* These are the ones we generated */
-  digested_summaries = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, (GDestroyNotify)g_variant_unref);
+  published_deltas = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
   /* These are the ones generated or references */
   digested_summary_cache = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, (GDestroyNotify)g_variant_unref);
 
@@ -2442,18 +2468,18 @@ flatpak_repo_update (OstreeRepo   *repo,
               if (arch_summary == NULL)
                 return FALSE;
 
-              digest = flatpak_repo_save_digested_summary (repo, name, arch_summary, cancellable, error);
+              digest = flatpak_repo_save_digested_summary (repo, name, arch_summary, verified_digests,
+                                                          cancellable, error);
               if (digest == NULL)
                 return FALSE;
 
-              g_hash_table_insert (digested_summaries, g_strdup (digest), g_variant_ref (arch_summary));
               /* Prime summary cache with generated summaries */
               g_hash_table_insert (digested_summary_cache, g_strdup (digest), g_variant_ref (arch_summary));
               g_hash_table_insert (summaries, g_steal_pointer (&name), g_steal_pointer (&digest));
             }
         }
 
-      summary_index = generate_summary_index (repo, old_index, summaries, digested_summaries, digested_summary_cache,
+      summary_index = generate_summary_index (repo, old_index, summaries, published_deltas, digested_summary_cache,
                                               gpg_key_ids, gpg_homedir,
                                               cancellable, error);
       if (summary_index == NULL)
@@ -2485,6 +2511,23 @@ flatpak_repo_update (OstreeRepo   *repo,
     old_index_digest = g_compute_checksum_for_data (G_CHECKSUM_SHA256,
                                                     g_variant_get_data (old_index),
                                                     g_variant_get_size (old_index));
+
+  if (!disable_index && old_index_digest != NULL)
+    {
+      VarSummaryIndexRef index = var_summary_index_from_gvariant (old_index);
+      VarSummaryIndexSubsummariesRef entries = var_summary_index_get_subsummaries (index);
+      size_t n_entries = var_summary_index_subsummaries_get_length (entries);
+
+      for (size_t i = 0; i < n_entries; i++)
+        {
+          VarSummaryIndexSubsummariesEntryRef entry = var_summary_index_subsummaries_get_at (entries, i);
+          VarSubsummaryRef subsummary = var_summary_index_subsummaries_entry_get_value (entry);
+          size_t len;
+          const unsigned char *checksum = var_subsummary_peek_checksum (subsummary, &len);
+          if (len == OSTREE_SHA256_DIGEST_LEN)
+            g_hash_table_add (previous_subsummaries, ostree_checksum_from_bytes (checksum));
+        }
+    }
 
   /* Release the memory-mapped summary index file before replacing it,
      to avoid failure on filesystems like cifs */
@@ -2522,7 +2565,9 @@ flatpak_repo_update (OstreeRepo   *repo,
     }
 
   if (!disable_index &&
-      !flatpak_repo_gc_digested_summaries (repo, index_digest, old_index_digest, digested_summaries, digested_summary_cache, cancellable, error))
+      !flatpak_repo_gc_digested_summaries (repo, index_digest, old_index_digest,
+                                           previous_subsummaries, published_deltas, digested_summary_cache,
+                                           cancellable, error))
     return FALSE;
 
   return TRUE;
