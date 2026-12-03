@@ -1,6 +1,7 @@
 #include "config.h"
 
 #include <locale.h>
+#include <stdint.h>
 #include <string.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -10,8 +11,48 @@
 #include "flatpak-utils-private.h"
 #include "flatpak-appdata-private.h"
 #include "flatpak-progress-private.h"
+#include "flatpak-repo-utils-private.h"
 #include "flatpak-run-private.h"
 #include "flatpak-run-x11-private.h"
+
+static void
+test_summary_extra_data_count (void)
+{
+  uint32_t count_le;
+  g_autoptr(GError) error = NULL;
+
+  g_assert_true (flatpak_summary_encode_extra_data_count (1, "test", &count_le, &error));
+  g_assert_cmpuint (GUINT32_FROM_LE (count_le), ==, 1);
+  g_assert_true (flatpak_summary_encode_extra_data_count (UINT32_MAX, "test", &count_le, &error));
+  g_assert_cmpuint (GUINT32_FROM_LE (count_le), ==, UINT32_MAX);
+#if SIZE_MAX > UINT32_MAX
+  g_assert_false (flatpak_summary_encode_extra_data_count ((size_t) UINT32_MAX + 1, "test", &count_le, &error));
+  g_assert_error (error, FLATPAK_ERROR, FLATPAK_ERROR_INVALID_DATA);
+#endif
+}
+
+static void
+test_extra_data_sizes (void)
+{
+  GVariantBuilder builder;
+  g_autoptr(GVariant) sources = NULL;
+  const char *checksum = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+  uint64_t installed = 100;
+  uint64_t download = 10;
+
+  g_variant_builder_init (&builder, G_VARIANT_TYPE ("a(ayttays)"));
+  g_variant_builder_add (&builder, "(^aytt@ays)", "first",
+                         GUINT64_TO_BE (3), GUINT64_TO_BE (11),
+                         ostree_checksum_to_bytes_v (checksum), "https://example.org/first");
+  g_variant_builder_add (&builder, "(^aytt@ays)", "second",
+                         GUINT64_TO_BE (5), GUINT64_TO_BE (17),
+                         ostree_checksum_to_bytes_v (checksum), "https://example.org/second");
+  sources = g_variant_ref_sink (g_variant_builder_end (&builder));
+
+  g_assert_cmpuint (flatpak_count_extra_data_sources_and_add_sizes (sources, &installed, &download), ==, 2);
+  g_assert_cmpuint (installed, ==, 128);
+  g_assert_cmpuint (download, ==, 18);
+}
 
 static void
 test_has_path_prefix (void)
@@ -1500,6 +1541,8 @@ main (int argc, char *argv[])
   g_test_add_func ("/common/valid-name", test_valid_name);
   g_test_add_func ("/common/string-to-unsigned", test_string_to_unsigned);
   g_test_add_func ("/common/levenshtein", test_levenshtein);
+  g_test_add_func ("/common/extra-data-sizes", test_extra_data_sizes);
+  g_test_add_func ("/common/summary-extra-data-count", test_summary_extra_data_count);
   g_test_add_func ("/common/subpaths-merge", test_subpaths_merge);
   g_test_add_func ("/common/appdata", test_parse_appdata);
   g_test_add_func ("/common/appdata-nested-names", test_parse_appdata_nested_names);
