@@ -301,12 +301,9 @@ static gboolean
 switch_already_in_line (FlatpakCompletion *completion,
                         GOptionEntry      *entry)
 {
-  int i = 0;
-  size_t line_part_len = 0;
-
-  for (; i < completion->original_argc; ++i)
+  for (size_t i = 0; completion->original_argv[i] != NULL; ++i)
     {
-      line_part_len = strlen (completion->original_argv[i]);
+      size_t line_part_len = strlen (completion->original_argv[i]);
       if (line_part_len > 2 &&
           g_strcmp0 (&completion->original_argv[i][2], entry->long_name) == 0)
         return TRUE;
@@ -562,7 +559,7 @@ parse_completion_line_to_argv (const char        *initial_completion_line,
   /* Make a shallow copy of argv, which will be our "working set" */
   completion->argc = completion->original_argc;
   completion->argv = g_memdup2 (completion->original_argv,
-                                sizeof (char *) * (completion->original_argc + 1));
+                                sizeof (char *) * ((size_t) completion->original_argc + 1));
 
   return parse_result;
 }
@@ -577,7 +574,6 @@ flatpak_completion_new (const char *arg_line,
   long point;
   char *endp;
   int cur_begin;
-  int i;
 
   errno = 0;
   point = strtol (arg_point, &endp, 10);
@@ -639,7 +635,7 @@ flatpak_completion_new (const char *arg_line,
     }
 
   flatpak_completion_debug ("completion_argv %i:", completion->original_argc);
-  for (i = 0; i < completion->original_argc; i++)
+  for (size_t i = 0; completion->original_argv[i] != NULL; i++)
     flatpak_completion_debug ("%s", completion->original_argv[i]);
 
   flatpak_completion_debug ("----");

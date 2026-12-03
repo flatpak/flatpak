@@ -274,7 +274,7 @@ on_cancelled (GCancellable *cancellable,
   polkit_agent_session_cancel (listener->active_session);
 }
 
-static gchar *
+static char *
 identity_to_human_readable_string (PolkitIdentity *identity)
 {
   char *ret;
