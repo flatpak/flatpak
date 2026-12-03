@@ -1500,7 +1500,7 @@ flatpak_summary_apply_diff (GBytes *old,
   g_autoptr(GBytes) uncompressed = NULL;
   const unsigned char *diffdata;
   gsize diff_size;
-  uint32_t *ops;
+  const uint32_t *ops;
   uint32_t n_ops;
   gsize data_offset;
   gsize data_size;
@@ -1526,19 +1526,15 @@ flatpak_summary_apply_diff (GBytes *old,
       return NULL;
     }
 
-  n_ops = GUINT32_FROM_LE (*(uint32_t *)(diffdata+4));
-  ops = (uint32_t *)(diffdata+8);
-
-  data_offset = 4 + 4 + 4 * n_ops;
-
-  /* All ops must fit in diff, and avoid wrapping the multiply */
-  if (data_offset > diff_size ||
-      (data_offset - 4 - 4) / 4 != n_ops)
+  n_ops = GUINT32_FROM_LE (*(const uint32_t *)(diffdata + 4));
+  if (n_ops > (diff_size - 8) / sizeof *ops)
     {
       flatpak_fail (error, "Invalid summary diff");
       return NULL;
     }
 
+  ops = (const uint32_t *)(diffdata + 8);
+  data_offset = 8 + (gsize) n_ops * sizeof *ops;
   data = diffdata + data_offset;
   data_size = diff_size - data_offset;
 
