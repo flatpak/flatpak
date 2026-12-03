@@ -1450,12 +1450,11 @@ get_remote_state (FlatpakDir   *dir,
   return state;
 }
 
-/* Note: cached == TRUE here means prefer-cache, not only-cache */
 gboolean
 ensure_remote_state_arch (FlatpakDir         *dir,
                           FlatpakRemoteState *state,
                           const char         *arch,
-                          gboolean            cached,
+                          gboolean            prefer_cache,
                           gboolean            only_sideloaded,
                           GCancellable       *cancellable,
                           GError            **error)
@@ -1467,7 +1466,7 @@ ensure_remote_state_arch (FlatpakDir         *dir,
   if (only_sideloaded)
     return TRUE;
 
-  if (flatpak_remote_state_ensure_subsummary (state, dir, arch, cached, cancellable, &local_error))
+  if (flatpak_remote_state_ensure_subsummary (state, dir, arch, prefer_cache, cancellable, &local_error))
     return TRUE;
 
   if (!g_error_matches (local_error, FLATPAK_ERROR, FLATPAK_ERROR_NOT_CACHED))
@@ -1479,11 +1478,10 @@ ensure_remote_state_arch (FlatpakDir         *dir,
   return flatpak_remote_state_ensure_subsummary (state, dir, arch, FALSE, cancellable, error);
 }
 
-/* Note: cached == TRUE here means prefer-cache, not only-cache */
 gboolean
 ensure_remote_state_all_arches (FlatpakDir         *dir,
                                 FlatpakRemoteState *state,
-                                gboolean            cached,
+                                gboolean            prefer_cache,
                                 gboolean            only_sideloaded,
                                 GCancellable       *cancellable,
                                 GError            **error)
@@ -1491,7 +1489,7 @@ ensure_remote_state_all_arches (FlatpakDir         *dir,
   if (only_sideloaded)
     return TRUE;
 
-  if (cached)
+  if (prefer_cache)
     {
       /* First try cached, this will not error on uncached arches */
       if (!flatpak_remote_state_ensure_subsummary_all_arches (state, dir, TRUE, cancellable, error))

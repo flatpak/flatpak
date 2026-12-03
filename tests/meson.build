@@ -401,6 +401,7 @@ tests = {
   'documents': {},
   'build-update-repo': {},
   'http-utils': {'depends': [httpcache_exe]},
+  'make-test-runtime': {},
   'run': {'timeout': 90, 'wrap': [
     'user,nodeltas',
     'user,deltas',
