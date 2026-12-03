@@ -314,22 +314,23 @@ flatpak_table_printer_sort (FlatpakTablePrinter *printer, GCompareFunc cmp)
   g_ptr_array_sort_with_data (printer->rows, cmp_row, cmp);
 }
 
-int
-flatpak_table_printer_lookup_row (FlatpakTablePrinter *printer, const char *key)
+gboolean
+flatpak_table_printer_lookup_row (FlatpakTablePrinter *printer, const char *key, size_t *row_out)
 {
   gpointer value;
 
-  if (g_hash_table_lookup_extended (printer->rows_ht, key, NULL, &value))
-    return GPOINTER_TO_INT(value);
+  if (!g_hash_table_lookup_extended (printer->rows_ht, key, NULL, &value))
+    return FALSE;
 
-  return -1;
+  *row_out = GPOINTER_TO_SIZE (value);
+  return TRUE;
 }
 
 void
 flatpak_table_printer_finish_row (FlatpakTablePrinter *printer)
 {
   Row *row;
-  int row_nr = flatpak_table_printer_get_current_row (printer);
+  size_t row_nr = flatpak_table_printer_get_current_row (printer);
 
   if (printer->current->len == 0)
     return; /* Ignore empty rows */
@@ -340,7 +341,7 @@ flatpak_table_printer_finish_row (FlatpakTablePrinter *printer)
   row->key = g_steal_pointer (&printer->key);
   g_ptr_array_add (printer->rows, row);
   if (row->key)
-    g_hash_table_insert (printer->rows_ht, row->key, GINT_TO_POINTER (row_nr));
+    g_hash_table_insert (printer->rows_ht, row->key, GSIZE_TO_POINTER (row_nr));
   printer->current = g_ptr_array_new_with_free_func (free_cell);
 }
 
@@ -797,7 +798,7 @@ flatpak_table_printer_print_json (FlatpakTablePrinter *printer)
   g_print ("%s\n", json_string);
 }
 
-int
+size_t
 flatpak_table_printer_get_current_row (FlatpakTablePrinter *printer)
 {
   return printer->rows->len;
@@ -805,7 +806,7 @@ flatpak_table_printer_get_current_row (FlatpakTablePrinter *printer)
 
 static void
 set_cell (FlatpakTablePrinter *printer,
-          int                  r,
+          size_t               r,
           int                  c,
           const char          *text,
           int                  align,
@@ -839,7 +840,7 @@ set_cell (FlatpakTablePrinter *printer,
 
 void
 flatpak_table_printer_set_cell (FlatpakTablePrinter *printer,
-                                int                  r,
+                                size_t               r,
                                 int                  c,
                                 const char          *text)
 {
@@ -848,7 +849,7 @@ flatpak_table_printer_set_cell (FlatpakTablePrinter *printer,
 
 void
 flatpak_table_printer_append_cell (FlatpakTablePrinter *printer,
-                                   int                  r,
+                                   size_t               r,
                                    int                  c,
                                    const char          *text)
 {
@@ -857,7 +858,7 @@ flatpak_table_printer_append_cell (FlatpakTablePrinter *printer,
 
 void
 flatpak_table_printer_append_cell_with_comma (FlatpakTablePrinter *printer,
-                                              int                  r,
+                                              size_t               r,
                                               int                  c,
                                               const char          *text)
 {
@@ -866,7 +867,7 @@ flatpak_table_printer_append_cell_with_comma (FlatpakTablePrinter *printer,
 
 void
 flatpak_table_printer_append_cell_with_comma_unique (FlatpakTablePrinter *printer,
-                                                     int                  r,
+                                                     size_t               r,
                                                      int                  c,
                                                      const char          *text)
 {
@@ -901,7 +902,7 @@ flatpak_table_printer_append_cell_with_comma_unique (FlatpakTablePrinter *printe
 
 void
 flatpak_table_printer_set_decimal_cell (FlatpakTablePrinter *printer,
-                                        int                  r,
+                                        size_t               r,
                                         int                  c,
                                         const char          *text)
 {

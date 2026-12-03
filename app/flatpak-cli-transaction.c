@@ -65,7 +65,7 @@ struct _FlatpakCliTransaction
   int                  download_col;
 
   FlatpakTablePrinter *printer;
-  int                  progress_row;
+  size_t               progress_row;
   char                *progress_msg;
   int                  speed_len;
 
@@ -260,7 +260,7 @@ set_op_progress (FlatpakCliTransaction       *self,
 {
   if (flatpak_fancy_output ())
     {
-      int row = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (op), "row"));
+      size_t row = GPOINTER_TO_SIZE (g_object_get_data (G_OBJECT (op), "row"));
       g_autofree char *cell = g_strdup_printf ("[%s]", progress);
       flatpak_table_printer_set_cell (self->printer, row, 1, cell);
     }
@@ -370,14 +370,14 @@ progress_changed_cb (FlatpakTransactionProgress *progress,
           g_autofree char *formatted_max = NULL;
           g_autofree char *formatted = NULL;
           g_autofree char *text = NULL;
-          int row;
+          size_t row;
 
           // avoid "bytes"
           formatted = transferred < 1000 ? g_format_size (1000) : g_format_size (transferred);
           formatted_max = max < 1000 ? g_format_size (1000) : g_format_size (max);
 
           text = g_strdup_printf ("%s / %s", formatted, formatted_max);
-          row = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (op), "row"));
+          row = GPOINTER_TO_SIZE (g_object_get_data (G_OBJECT (op), "row"));
           flatpak_table_printer_set_decimal_cell (cli->printer, row, cli->download_col, text);
         }
       if (!redraw (cli))
@@ -1461,7 +1461,8 @@ transaction_ready_pre_auth (FlatpakTransaction *transaction)
       flatpak_table_printer_set_column_title (printer, i++, text);
     }
 
-  for (l = ops, i = 1; l != NULL; l = l->next, i++)
+  size_t op_number = 0;
+  for (l = ops; l != NULL; l = l->next)
     {
       FlatpakTransactionOperation *op = l->data;
       FlatpakTransactionOperationType type = flatpak_transaction_operation_get_operation_type (op);
@@ -1470,7 +1471,7 @@ transaction_ready_pre_auth (FlatpakTransaction *transaction)
       g_autofree char *id = flatpak_decomposed_dup_id (ref);
       const char *branch = flatpak_decomposed_get_branch (ref);
       g_autofree char *arch = flatpak_decomposed_dup_arch (ref);
-      g_autofree char *rownum = g_strdup_printf ("%2d.", i);
+      g_autofree char *rownum = g_strdup_printf ("%2zu.", ++op_number);
 
       flatpak_table_printer_add_column (printer, rownum);
       flatpak_table_printer_add_column (printer, "   ");
@@ -1504,7 +1505,7 @@ transaction_ready_pre_auth (FlatpakTransaction *transaction)
           flatpak_table_printer_add_decimal_column (printer, text);
         }
 
-      g_object_set_data (G_OBJECT (op), "row", GINT_TO_POINTER (flatpak_table_printer_get_current_row (printer)));
+      g_object_set_data (G_OBJECT (op), "row", GSIZE_TO_POINTER (flatpak_table_printer_get_current_row (printer)));
       flatpak_table_printer_finish_row (printer);
     }
 

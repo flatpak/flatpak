@@ -184,6 +184,20 @@ print_info (OstreeRepo *repo,
   g_print (_("%zd summary branches\n"), g_variant_n_children (refs));
 }
 
+static gboolean
+merge_subset_into_existing_row (FlatpakTablePrinter *printer,
+                                const char          *ref,
+                                const char          *subset)
+{
+  size_t row;
+  if (!flatpak_table_printer_lookup_row (printer, ref, &row))
+    return FALSE;
+
+  if (subset != NULL)
+    flatpak_table_printer_append_cell_with_comma_unique (printer, row, 3, subset);
+  return TRUE;
+}
+
 static void
 print_branches_for_subsummary (FlatpakTablePrinter *printer,
                                const char *subsummary,
@@ -232,13 +246,8 @@ print_branches_for_subsummary (FlatpakTablePrinter *printer,
           if (data == NULL)
             continue;
 
-          int old_row = flatpak_table_printer_lookup_row (printer, ref);
-          if (old_row >= 0)
-            {
-              if (subset)
-                flatpak_table_printer_append_cell_with_comma_unique (printer, old_row, 3, subset);
-              continue;
-            }
+          if (merge_subset_into_existing_row (printer, ref, subset))
+            continue;
 
           g_variant_get (data, "(tt&s)", &installed_size, &download_size, &metadata);
 
@@ -287,13 +296,8 @@ print_branches_for_subsummary (FlatpakTablePrinter *printer,
               g_autofree char *installed = g_format_size (GUINT64_FROM_BE (installed_size));
               g_autofree char *download = g_format_size (GUINT64_FROM_BE (download_size));
 
-              int old_row = flatpak_table_printer_lookup_row (printer, ref);
-              if (old_row >= 0)
-                {
-                  if (subset)
-                    flatpak_table_printer_append_cell_with_comma_unique (printer, old_row, 3, subset);
-                  continue;
-                }
+              if (merge_subset_into_existing_row (printer, ref, subset))
+                continue;
 
               flatpak_table_printer_set_key (printer, ref);
               flatpak_table_printer_add_column (printer, ref);
