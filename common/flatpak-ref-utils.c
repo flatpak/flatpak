@@ -1487,14 +1487,7 @@ flatpak_decomposed_is_arches (FlatpakDecomposed  *ref,
 {
   const char *ref_arch = flatpak_decomposed_peek_arch (ref, NULL);
 
-  if (len < 0)
-    {
-      len = 0;
-      while (arches[len] != NULL)
-        len++;
-    }
-
-  for (size_t i = 0; i < (size_t) len; i++)
+  for (size_t i = 0; len < 0 ? arches[i] != NULL : i < (size_t) len; i++)
     {
       if (slashed_str_equal (ref_arch, arches[i]))
         return TRUE;
