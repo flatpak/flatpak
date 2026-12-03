@@ -829,47 +829,42 @@ parse_ellipsize_suffix (const char           *p,
   return TRUE;
 }
 
-int
+Column *
 find_column (Column     *columns,
              const char *name,
              GError    **error)
 {
-  int i;
-  int candidate;
+  Column *candidate = NULL;
   const char *p = strchr (name, ':');
 
-  candidate = -1;
-  for (i = 0; columns[i].name; i++)
+  for (Column *col = columns; col->name != NULL; col++)
     {
-      if (g_str_equal (columns[i].name, name) ||
-          (p != 0 && strncmp (columns[i].name, name, p - name) == 0))
+      if (g_str_equal (col->name, name) ||
+          (p != NULL && strncmp (col->name, name, p - name) == 0))
         {
-          candidate = i;
+          candidate = col;
           break;
         }
-      else if (g_str_has_prefix (columns[i].name, name))
+      else if (g_str_has_prefix (col->name, name))
         {
-          if (candidate == -1)
-            {
-              candidate = i;
-            }
-          else
+          if (candidate != NULL)
             {
               flatpak_fail (error, _("Ambiguous column: %s"), name);
-              return -1;
+              return NULL;
             }
+          candidate = col;
         }
     }
 
-  if (candidate >= 0)
+  if (candidate != NULL)
     {
-      if (p && !parse_ellipsize_suffix (p, &columns[candidate].ellipsize, error))
-        return -1;
+      if (p && !parse_ellipsize_suffix (p, &candidate->ellipsize, error))
+        return NULL;
       return candidate;
     }
 
   flatpak_fail (error, _("Unknown column: %s"), name);
-  return -1;
+  return NULL;
 }
 
 static Column *
@@ -878,16 +873,16 @@ column_filter (Column     *columns,
                GError    **error)
 {
   g_auto(GStrv) cols = g_strsplit (col_arg, ",", 0);
-  int n_cols = g_strv_length (cols);
+  size_t n_cols = g_strv_length (cols);
   g_autofree Column *result = g_new0 (Column, n_cols + 1);
-  int i;
+  size_t i;
 
   for (i = 0; i < n_cols; i++)
     {
-      int idx = find_column (columns, cols[i], error);
-      if (idx < 0)
+      Column *column = find_column (columns, cols[i], error);
+      if (column == NULL)
         return NULL;
-      result[i] = columns[idx];
+      result[i] = *column;
     }
 
   return g_steal_pointer (&result);
