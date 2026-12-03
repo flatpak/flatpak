@@ -517,7 +517,8 @@ pick_word_at (const char *s,
               int         cursor,
               int        *out_word_begins_at)
 {
-  int begin, end;
+  size_t begin = cursor;
+  size_t end;
 
   if (s[0] == '\0')
     {
@@ -533,16 +534,15 @@ pick_word_at (const char *s,
       return g_strdup ("");
     }
 
-  while (cursor > 0 && !is_word_separator (s[cursor - 1]))
-    cursor--;
-  begin = cursor;
+  while (begin > 0 && !is_word_separator (s[begin - 1]))
+    begin--;
 
   end = begin;
   while (!is_word_separator (s[end]) && s[end] != '\0')
     end++;
 
   if (out_word_begins_at != NULL)
-    *out_word_begins_at = begin;
+    *out_word_begins_at = (int) begin;
 
   return g_strndup (s + begin, end - begin);
 }
