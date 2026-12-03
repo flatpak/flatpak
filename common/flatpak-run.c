@@ -2723,14 +2723,13 @@ add_rest_args (FlatpakBwrap   *bwrap,
                gboolean        file_forwarding,
                gboolean        document_portal_available,
                char           *args[],
-               int             n_args,
+               size_t          n_args,
                GError        **error)
 {
   g_autoptr(AutoXdpDbusDocuments) documents = NULL;
   gboolean forwarding = FALSE;
   gboolean forwarding_uri = FALSE;
   gboolean can_forward = TRUE;
-  int i;
 
   if (file_forwarding && !document_portal_available)
     {
@@ -2753,7 +2752,7 @@ add_rest_args (FlatpakBwrap   *bwrap,
         }
     }
 
-  for (i = 0; i < n_args; i++)
+  for (size_t i = 0; i < n_args; i++)
     {
       g_autoptr(GFile) file = NULL;
 
@@ -3256,7 +3255,7 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
                  const char          *cwd,
                  const char          *custom_command,
                  char                *args[],
-                 int                  n_args,
+                 size_t               n_args,
                  int                  instance_id_fd_arg,
                  const char * const  *run_environ,
                  char               **instance_dir_out,
