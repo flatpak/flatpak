@@ -341,9 +341,8 @@ flatpak_table_printer_finish_row (FlatpakTablePrinter *printer)
   printer->current = g_ptr_array_new_with_free_func (free_cell);
 }
 
-/* Return how many terminal rows we produced (with wrapping to columns)
- * while skipping 'skip' many of them. 'skip' is updated to reflect
- * how many we skipped.
+/* Return the wrapped row count, including skipped rows. On return,
+ * *skip is the number of terminal rows still to skip.
  *
  * The output is written to `out`, or printed if NULL.
  */
