@@ -202,6 +202,9 @@ test_choice_count (void)
   g_assert_cmpint (count, ==, G_MAXINT);
   g_assert_false (flatpak_get_choice_count (G_MAXINT, TRUE, &count, &error));
   g_assert_nonnull (error);
+  g_clear_error (&error);
+  g_assert_false (flatpak_get_choice_count ((size_t) G_MAXINT + 1, FALSE, &count, &error));
+  g_assert_nonnull (error);
 }
 
 static void
