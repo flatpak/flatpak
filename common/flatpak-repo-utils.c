@@ -764,6 +764,18 @@ flatpak_summary_digest (GBytes *bytes)
 }
 
 static char *
+summary_index_digest (GVariant *index)
+{
+  g_autoptr(GBytes) bytes = NULL;
+
+  if (index == NULL)
+    return NULL;
+
+  bytes = g_variant_get_data_as_bytes (index);
+  return flatpak_summary_digest (bytes);
+}
+
+static char *
 flatpak_repo_save_digested_summary (OstreeRepo   *repo,
                                     const char   *name,
                                     GVariant     *summary,
@@ -2481,16 +2493,8 @@ flatpak_repo_update (OstreeRepo   *repo,
         return FALSE;
     }
 
-  if (summary_index)
-    {
-      g_autoptr(GBytes) bytes = g_variant_get_data_as_bytes (summary_index);
-      index_digest = flatpak_summary_digest (bytes);
-    }
-  if (old_index)
-    {
-      g_autoptr(GBytes) bytes = g_variant_get_data_as_bytes (old_index);
-      old_index_digest = flatpak_summary_digest (bytes);
-    }
+  index_digest = summary_index_digest (summary_index);
+  old_index_digest = summary_index_digest (old_index);
 
   /* Release the memory-mapped summary index file before replacing it,
      to avoid failure on filesystems like cifs */
