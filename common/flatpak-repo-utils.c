@@ -1291,8 +1291,8 @@ typedef struct {
 } DiffOp;
 
 typedef struct {
-  const guchar *old_data;
-  const guchar *new_data;
+  const unsigned char *old_data;
+  const unsigned char *new_data;
 
   GArray *ops;
   GArray *data;
@@ -1378,7 +1378,7 @@ diff_emit_skip (DiffData *data,
 static void
 diff_emit_data (DiffData *data,
                 gsize size,
-                const guchar *new_data)
+                const unsigned char *new_data)
 {
   DiffOp *op;
 
@@ -1650,8 +1650,8 @@ flatpak_summary_generate_diff (GVariant *old_v,
         {
           /* same ref */
           diff_consume_block (&data,
-                              (const guchar *)old_entry.base - (const guchar *)old.base, old_entry.size,
-                              (const guchar *)new_entry.base - (const guchar *)new.base, new_entry.size);
+                              (const unsigned char *) old_entry.base - (const unsigned char *) old.base, old_entry.size,
+                              (const unsigned char *) new_entry.base - (const unsigned char *) new.base, new_entry.size);
           old_i++;
           new_i++;
         }
@@ -1660,14 +1660,14 @@ flatpak_summary_generate_diff (GVariant *old_v,
           /* new added */
           diff_consume_block (&data,
                               -1, 0,
-                              (const guchar *)new_entry.base - (const guchar *)new.base, new_entry.size);
+                              (const unsigned char *) new_entry.base - (const unsigned char *) new.base, new_entry.size);
           new_i++;
         }
       else
         {
           /* old removed */
           diff_consume_block (&data,
-                              (const guchar *)old_entry.base - (const guchar *)old.base, old_entry.size,
+                              (const unsigned char *) old_entry.base - (const unsigned char *) old.base, old_entry.size,
                               -1, 0);
           old_i++;
         }
