@@ -411,7 +411,7 @@ flatpak_polkit_agent_text_listener_initiate_authentication (PolkitAgentListener 
       goto out;
     }
 
-  g_assert (g_list_length (identities) >= 1);
+  g_assert (identities != NULL);
 
   if (flatpak_fancy_output ())
     {
@@ -426,7 +426,7 @@ flatpak_polkit_agent_text_listener_initiate_authentication (PolkitAgentListener 
   fprintf (listener->tty, "%s\n", message);
 
   /* handle multiple identities by asking which one to use */
-  if (g_list_length (identities) > 1)
+  if (identities->next != NULL)
     {
       identity = choose_identity (listener, identities);
       if (identity == NULL)

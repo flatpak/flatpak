@@ -134,7 +134,7 @@ struct _FlatpakTransactionOperation
   char                           *eol_rebase;
   gint32                          token_type;
   GVariant                       *summary_metadata; /* Additional metadatafield for commit from summary */
-  int                             run_after_count;
+  size_t                          run_after_count;
   int                             run_after_prio; /* Higher => run later (when it becomes runnable). Used to run related ops (runtime extensions) before deps (apps using the runtime) */
   GList                          *run_before_ops;
   gboolean                        run_last;  /* Run this after all the other apps that are not run_last */

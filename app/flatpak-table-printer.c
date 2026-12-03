@@ -131,17 +131,15 @@ peek_table_column (FlatpakTablePrinter *printer,
 
 static TableColumn *
 get_table_column (FlatpakTablePrinter *printer,
-                  int                  column)
+                  size_t               column)
 {
-  TableColumn *col = NULL;
-
-  if (column < printer->columns->len)
-    col = g_ptr_array_index (printer->columns, column);
+  TableColumn *col = peek_table_column (printer, column);
 
   if (col == NULL)
     {
       col = g_new0 (TableColumn, 1);
-      g_ptr_array_insert (printer->columns, column, col);
+      g_assert (column == printer->columns->len);
+      g_ptr_array_add (printer->columns, col);
     }
 
   return col;
@@ -149,7 +147,7 @@ get_table_column (FlatpakTablePrinter *printer,
 
 void
 flatpak_table_printer_set_column_title (FlatpakTablePrinter *printer,
-                                        int                  column,
+                                        size_t               column,
                                         const char          *text)
 {
   TableColumn *col = get_table_column (printer, column);
@@ -162,9 +160,7 @@ flatpak_table_printer_set_columns (FlatpakTablePrinter *printer,
                                    Column              *columns,
                                    gboolean             defaults)
 {
-  int i;
-
-  for (i = 0; columns[i].name; i++)
+  for (size_t i = 0; columns[i].name; i++)
     {
       flatpak_table_printer_set_column_title (printer, i, _(columns[i].title));
       flatpak_table_printer_set_column_expand (printer, i, columns[i].expand);
@@ -923,7 +919,7 @@ flatpak_table_printer_set_decimal_cell (FlatpakTablePrinter *printer,
 
 void
 flatpak_table_printer_set_column_expand (FlatpakTablePrinter *printer,
-                                         int                  column,
+                                         size_t               column,
                                          gboolean             expand)
 {
   TableColumn *col = get_table_column (printer, column);
@@ -933,7 +929,7 @@ flatpak_table_printer_set_column_expand (FlatpakTablePrinter *printer,
 
 void
 flatpak_table_printer_set_column_ellipsize (FlatpakTablePrinter *printer,
-                                            int                  column,
+                                            size_t               column,
                                             FlatpakEllipsizeMode mode)
 {
   TableColumn *col = get_table_column (printer, column);
@@ -944,7 +940,7 @@ flatpak_table_printer_set_column_ellipsize (FlatpakTablePrinter *printer,
 /* Specifies that the column should be skipped if all values are the same */
 void
 flatpak_table_printer_set_column_skip_unique (FlatpakTablePrinter *printer,
-                                              int                  column,
+                                              size_t               column,
                                               gboolean             skip_unique)
 {
   TableColumn *col = get_table_column (printer, column);
@@ -959,7 +955,7 @@ flatpak_table_printer_set_column_skip_unique (FlatpakTablePrinter *printer,
  */
 void
 flatpak_table_printer_set_column_skip_unique_string (FlatpakTablePrinter *printer,
-                                                     int                  column,
+                                                     size_t               column,
                                                      const char          *str)
 {
   TableColumn *col = get_table_column (printer, column);

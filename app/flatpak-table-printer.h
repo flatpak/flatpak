@@ -30,7 +30,7 @@ typedef struct FlatpakTablePrinter FlatpakTablePrinter;
 FlatpakTablePrinter *flatpak_table_printer_new (void);
 void                flatpak_table_printer_free (FlatpakTablePrinter *printer);
 void                flatpak_table_printer_set_column_title (FlatpakTablePrinter *printer,
-                                                            int                  column,
+                                                            size_t               column,
                                                             const char          *title);
 void                flatpak_table_printer_set_columns (FlatpakTablePrinter *printer,
                                                        Column              *columns,
@@ -95,16 +95,16 @@ void                flatpak_table_printer_set_decimal_cell (FlatpakTablePrinter 
                                                             size_t               col,
                                                             const char          *cell);
 void               flatpak_table_printer_set_column_expand (FlatpakTablePrinter *printer,
-                                                            int                  col,
+                                                            size_t               col,
                                                             gboolean             expand);
 void               flatpak_table_printer_set_column_ellipsize (FlatpakTablePrinter *printer,
-                                                               int                  col,
+                                                               size_t               col,
                                                                FlatpakEllipsizeMode mode);
 void               flatpak_table_printer_set_column_skip_unique (FlatpakTablePrinter *printer,
-                                                                 int                  column,
+                                                                 size_t               column,
                                                                  gboolean             skip_unique);
 void               flatpak_table_printer_set_column_skip_unique_string (FlatpakTablePrinter *printer,
-                                                                        int                  column,
+                                                                        size_t               column,
                                                                         const char          *str);
 
 
