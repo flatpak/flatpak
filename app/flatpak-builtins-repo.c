@@ -173,15 +173,29 @@ print_info (OstreeRepo *repo,
 
   if ((gpg_keys = g_variant_lookup_value (meta, "xa.gpg-keys", G_VARIANT_TYPE_BYTESTRING)) != NULL)
     {
-      const guchar *gpg_data = g_variant_get_data (gpg_keys);
+      const unsigned char *gpg_data = g_variant_get_data (gpg_keys);
       gsize gpg_size = g_variant_get_size (gpg_keys);
-      g_autofree gchar *gpg_data_checksum = g_compute_checksum_for_data (G_CHECKSUM_SHA256, gpg_data, gpg_size);
+      g_autofree char *gpg_data_checksum = g_compute_checksum_for_data (G_CHECKSUM_SHA256, gpg_data, gpg_size);
 
       g_print (_("GPG key hash: %s\n"), gpg_data_checksum);
     }
 
   refs = g_variant_get_child_value (summary, 0);
   g_print (_("%zd summary branches\n"), g_variant_n_children (refs));
+}
+
+static gboolean
+reuse_existing_ref_row (FlatpakTablePrinter *printer,
+                        const char          *ref,
+                        const char          *subset)
+{
+  size_t row;
+  if (!flatpak_table_printer_lookup_row (printer, ref, &row))
+    return FALSE;
+
+  if (subset != NULL)
+    flatpak_table_printer_append_cell_with_comma_unique (printer, row, 3, subset);
+  return TRUE;
 }
 
 static void
@@ -232,13 +246,8 @@ print_branches_for_subsummary (FlatpakTablePrinter *printer,
           if (data == NULL)
             continue;
 
-          int old_row = flatpak_table_printer_lookup_row (printer, ref);
-          if (old_row >= 0)
-            {
-              if (subset)
-                flatpak_table_printer_append_cell_with_comma_unique (printer, old_row, 3, subset);
-              continue;
-            }
+          if (reuse_existing_ref_row (printer, ref, subset))
+            continue;
 
           g_variant_get (data, "(tt&s)", &installed_size, &download_size, &metadata);
 
@@ -287,13 +296,8 @@ print_branches_for_subsummary (FlatpakTablePrinter *printer,
               g_autofree char *installed = g_format_size (GUINT64_FROM_BE (installed_size));
               g_autofree char *download = g_format_size (GUINT64_FROM_BE (download_size));
 
-              int old_row = flatpak_table_printer_lookup_row (printer, ref);
-              if (old_row >= 0)
-                {
-                  if (subset)
-                    flatpak_table_printer_append_cell_with_comma_unique (printer, old_row, 3, subset);
-                  continue;
-                }
+              if (reuse_existing_ref_row (printer, ref, subset))
+                continue;
 
               flatpak_table_printer_set_key (printer, ref);
               flatpak_table_printer_add_column (printer, ref);
@@ -351,7 +355,7 @@ print_branches (OstreeRepo *repo,
           const char *name = var_summary_index_subsummaries_entry_get_key (entry);
           VarSubsummaryRef subsummary = var_summary_index_subsummaries_entry_get_value (entry);
           gsize checksum_bytes_len;
-          const guchar *checksum_bytes;
+          const unsigned char *checksum_bytes;
           g_autofree char *digest = NULL;
           g_autoptr(GVariant) subsummary_v = NULL;
           g_autoptr(GError) error = NULL;
@@ -405,7 +409,7 @@ print_subsets (OstreeRepo *repo,
           const char *name = var_summary_index_subsummaries_entry_get_key (entry);
           VarSubsummaryRef subsummary = var_summary_index_subsummaries_entry_get_value (entry);
           gsize checksum_bytes_len;
-          const guchar *checksum_bytes;
+          const unsigned char *checksum_bytes;
           g_autofree char *digest = NULL;
           VarArrayofChecksumRef history = var_subsummary_get_history (subsummary);
           gsize history_len = var_arrayof_checksum_get_length (history);
@@ -463,7 +467,7 @@ print_metadata (OstreeRepo *repo,
               const char *name = var_summary_index_subsummaries_entry_get_key (entry);
               VarSubsummaryRef subsummary = var_summary_index_subsummaries_entry_get_value (entry);
               gsize checksum_bytes_len;
-              const guchar *checksum_bytes;
+              const unsigned char *checksum_bytes;
 
               if (strcmp (name, arch) == 0)
                 {
@@ -535,10 +539,10 @@ print_metadata (OstreeRepo *repo,
 }
 
 static void
-dump_indented_lines (const gchar *data)
+dump_indented_lines (const char *data)
 {
   const char * indent = "    ";
-  const gchar *pos;
+  const char *pos;
 
   for (;;)
     {
@@ -561,7 +565,7 @@ static void
 dump_deltas_for_commit (GPtrArray  *deltas,
                         const char *checksum)
 {
-  int i;
+  size_t i;
   gboolean header_printed = FALSE;
 
   if (!deltas)
@@ -606,8 +610,8 @@ dump_commit (const char *commit,
              GPtrArray  *deltas,
              GError    **error)
 {
-  const gchar *subject;
-  const gchar *body;
+  const char *subject;
+  const char *body;
   guint64 timestamp;
   g_autofree char *str = NULL;
 
