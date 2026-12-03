@@ -16,6 +16,17 @@
 #include "flatpak-run-x11-private.h"
 
 static void
+test_summary_diff_chunk_size (void)
+{
+  gsize remaining = 0x10000000;
+
+  g_assert_cmpuint (flatpak_summary_diff_take_chunk (&remaining), ==, 0x0fffffff);
+  g_assert_cmpuint (remaining, ==, 1);
+  g_assert_cmpuint (flatpak_summary_diff_take_chunk (&remaining), ==, 1);
+  g_assert_cmpuint (remaining, ==, 0);
+}
+
+static void
 test_extra_data_sizes (void)
 {
   GVariantBuilder builder;
@@ -1563,6 +1574,7 @@ main (int argc, char *argv[])
   g_test_add_func ("/common/oci-schema-version", test_oci_schema_version);
   g_test_add_func ("/common/oci-image-history", test_oci_image_history);
   g_test_add_func ("/common/extra-data-sizes", test_extra_data_sizes);
+  g_test_add_func ("/common/summary-diff-chunk-size", test_summary_diff_chunk_size);
   g_test_add_func ("/common/subpaths-merge", test_subpaths_merge);
   g_test_add_func ("/common/appdata", test_parse_appdata);
   g_test_add_func ("/common/appdata-nested-names", test_parse_appdata_nested_names);

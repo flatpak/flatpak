@@ -170,6 +170,15 @@ GBytes *flatpak_summary_apply_diff (GBytes *old,
                                     GBytes *diff,
                                     GError **error);
 
+/* The high nibble of an encoded operation holds its kind. */
+static inline uint32_t
+flatpak_summary_diff_take_chunk (gsize *remaining)
+{
+  uint32_t chunk = MIN (*remaining, 0x0fffffffU);
+  *remaining -= chunk;
+  return chunk;
+}
+
 typedef enum
 {
   FLATPAK_REPO_UPDATE_FLAG_NONE = 0,

@@ -1367,9 +1367,7 @@ diff_encode (DiffData *data, GError **error)
 
       while (size > 0)
         {
-          /* We leave a nibble at the top for the op */
-          uint32_t opdata = MIN (size, 0x0fffffffU);
-          size -= opdata;
+          uint32_t opdata = flatpak_summary_diff_take_chunk (&size);
 
           opdata = opdata | ((0xf & op->kind) << 28);
 
