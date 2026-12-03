@@ -6634,7 +6634,7 @@ flatpak_dir_setup_extra_data (FlatpakDir                           *self,
 static gboolean
 flatpak_dir_pull_extra_data_to_bytes (FlatpakDir       *self,
                                       GVariant         *extra_data_sources,
-                                      int               extra_data_index,
+                                      size_t            extra_data_index,
                                       FlatpakProgress  *progress,
                                       GBytes          **bytes_out,
                                       const char      **name_out,

@@ -92,7 +92,7 @@ struct FlatpakTablePrinter
   GHashTable *rows_ht;
   char      *key;
   GPtrArray *current;
-  int        n_columns;
+  size_t     n_columns;
 };
 
 FlatpakTablePrinter *
@@ -121,7 +121,7 @@ flatpak_table_printer_free (FlatpakTablePrinter *printer)
 
 static TableColumn *
 peek_table_column (FlatpakTablePrinter *printer,
-                   int                  column)
+                   size_t               column)
 {
   if (column < printer->columns->len)
     return g_ptr_array_index (printer->columns, column);
@@ -399,9 +399,9 @@ string_add_spaces (GString *str, int count)
 }
 
 static gboolean
-column_is_unique (FlatpakTablePrinter *printer, int col)
+column_is_unique (FlatpakTablePrinter *printer, size_t col)
 {
-  TableColumn *column = get_table_column (printer, col);
+  TableColumn *column = g_ptr_array_index (printer->columns, col);
   char *first_row = column->skip_unique_str;
   size_t i;
 
@@ -443,7 +443,7 @@ print_full (FlatpakTablePrinter *printer,
   g_autofree int *rwidths = NULL;
   g_autofree int *shrinks = NULL;
   g_autoptr(GString) row_s = g_string_new ("");
-  int i, j;
+  size_t i, j;
   int rows = 0;
   int total_skip = skip;
   int width;
@@ -515,9 +515,9 @@ print_full (FlatpakTablePrinter *printer,
   for (i = 0; i < printer->n_columns; i++)
     widths[i] = MAX (widths[i], lwidths[i] + rwidths[i]);
 
-  width = printer->n_columns - 1;
+  width = -1;
   for (i = 0; i < printer->n_columns; i++)
-    width += widths[i];
+    width = width + 1 + widths[i];
 
   expand_columns = 0;
   shrink_columns = 0;

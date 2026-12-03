@@ -1209,7 +1209,7 @@ print_permissions (FlatpakCliTransaction *self,
   g_autoptr(FlatpakTablePrinter) printer = NULL;
   int max_permission_width;
   int n_permission_cols;
-  int i, j;
+  int j;
   int rows, cols;
   int table_rows, table_cols;
   const char *on = "";
@@ -1271,14 +1271,14 @@ print_permissions (FlatpakCliTransaction *self,
 
   flatpak_get_window_size (&rows, &cols);
   max_permission_width = 0;
-  for (i = 0; i < permissions->len; i++)
+  for (size_t i = 0; i < permissions->len; i++)
     max_permission_width = MAX (max_permission_width, strlen (g_ptr_array_index (permissions, i)));
 
   /* At least 4 columns, but more if we're guaranteed to fit */
   n_permission_cols =  MAX (4, cols / (max_permission_width + 4));
 
   printer = flatpak_table_printer_new ();
-  for (i = 0; i < permissions->len; i++)
+  for (size_t i = 0; i < permissions->len; i++)
     {
       char *perm = g_ptr_array_index (permissions, i);
       if (i % n_permission_cols == 0)
@@ -1296,7 +1296,7 @@ print_permissions (FlatpakCliTransaction *self,
     }
   flatpak_table_printer_finish_row (printer);
 
-  for (i = 0; i < n_permission_cols; i++)
+  for (int i = 0; i < n_permission_cols; i++)
     flatpak_table_printer_set_column_expand (printer, i, TRUE);
 
   flatpak_table_printer_print_full (printer, 0, cols, &table_rows, &table_cols);

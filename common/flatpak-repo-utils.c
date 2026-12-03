@@ -2094,7 +2094,7 @@ add_to_history (OstreeRepo      *repo,
                 GVariant        *current_digest_v,
                 GVariant        *current_content,
                 GHashTable      *digested_summary_cache,
-                guint           *history_len,
+                size_t          *history_len,
                 guint            max_history_length,
                 GCancellable    *cancellable,
                 GError         **error)
@@ -2175,7 +2175,7 @@ generate_summary_index (OstreeRepo   *repo,
           VarSummaryIndexRef old_index = var_summary_index_from_gvariant (old_index_v);
           VarSummaryIndexSubsummariesRef old_subsummaries = var_summary_index_get_subsummaries (old_index);
           VarSubsummaryRef old_subsummary;
-          guint history_len = 0;
+          size_t history_len = 0;
 
           if (var_summary_index_subsummaries_lookup (old_subsummaries, subsummary, NULL, &old_subsummary))
             {

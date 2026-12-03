@@ -131,7 +131,7 @@ typedef struct
 typedef struct
 {
   FdMapEntry *fd_map;
-  int         fd_map_len;
+  size_t      fd_map_len;
   gboolean    set_tty;
   int         tty;
 } ChildSetupData;
@@ -142,7 +142,7 @@ child_setup_func (gpointer user_data)
   ChildSetupData *data = (ChildSetupData *) user_data;
   FdMapEntry *fd_map = data->fd_map;
   sigset_t set;
-  int i;
+  size_t i;
 
   /* Unblock all signals */
   sigemptyset (&set);
@@ -153,10 +153,10 @@ child_setup_func (gpointer user_data)
     }
 
   /* Reset the handlers for all signals to their defaults. */
-  for (i = 1; i < NSIG; i++)
+  for (int sig = 1; sig < NSIG; sig++)
     {
-      if (i != SIGSTOP && i != SIGKILL)
-        signal (i, SIG_DFL);
+      if (sig != SIGSTOP && sig != SIGKILL)
+        signal (sig, SIG_DFL);
     }
 
   for (i = 0; i < data->fd_map_len; i++)
