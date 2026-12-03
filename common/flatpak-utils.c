@@ -1962,7 +1962,10 @@ static gint
 string_length_compare_func (gconstpointer a,
                             gconstpointer b)
 {
-  return strlen (*(char * const *) a) - strlen (*(char * const *) b);
+  size_t len_a = strlen (*(const char * const *) a);
+  size_t len_b = strlen (*(const char * const *) b);
+
+  return (len_a < len_b) - (len_a > len_b);
 }
 
 /* Sort a string array by decreasing length */
@@ -1975,7 +1978,6 @@ flatpak_strv_sort_by_length (const char * const *strv)
   if (strv == NULL)
     return NULL;
 
-  /* Combine both */
   array = g_ptr_array_new ();
 
   for (i = 0; strv[i] != NULL; i++)
