@@ -43,7 +43,7 @@ flatpak_arch_to_oci_arch (const char *flatpak_arch)
 FlatpakOciDescriptor *
 flatpak_oci_descriptor_new (const char *mediatype,
                             const char *digest,
-                            gint64      size)
+                            int64_t     size)
 {
   FlatpakOciDescriptor *desc = g_new0 (FlatpakOciDescriptor, 1);
 
@@ -186,7 +186,7 @@ flatpak_oci_versioned_from_json (GBytes *bytes,
 {
   g_autoptr(JsonParser) parser = NULL;
   JsonNode *root = NULL;
-  const gchar *mediatype = NULL;
+  const char *mediatype = NULL;
   JsonObject *object;
 
   parser = json_parser_new ();
@@ -250,7 +250,7 @@ flatpak_oci_versioned_get_mediatype (FlatpakOciVersioned *self)
   return self->mediatype;
 }
 
-gint64
+int64_t
 flatpak_oci_versioned_get_version (FlatpakOciVersioned *self)
 {
   return self->version;
@@ -262,7 +262,7 @@ static void
 flatpak_oci_manifest_finalize (GObject *object)
 {
   FlatpakOciManifest *self = (FlatpakOciManifest *) object;
-  int i;
+  size_t i;
 
   for (i = 0; self->layers != NULL && self->layers[i] != NULL; i++)
     flatpak_oci_descriptor_free (self->layers[i]);
@@ -324,16 +324,11 @@ flatpak_oci_manifest_set_config (FlatpakOciManifest   *self,
   self->config.size = desc->size;
 }
 
-static int
-ptrv_count (gpointer *ptrs)
-{
-  int count;
-
-  for (count = 0; ptrs != NULL && ptrs[count] != NULL; count++)
-    ;
-
-  return count;
-}
+#define COUNT_PTRV(ptrs, count) G_STMT_START { \
+  (count) = 0; \
+  while ((ptrs) != NULL && (ptrs)[count] != NULL) \
+    (count)++; \
+} G_STMT_END
 
 void
 flatpak_oci_manifest_set_layer (FlatpakOciManifest   *self,
@@ -348,13 +343,13 @@ void
 flatpak_oci_manifest_set_layers (FlatpakOciManifest    *self,
                                  FlatpakOciDescriptor **descs)
 {
-  int i, count;
+  size_t i, count;
 
   for (i = 0; self->layers != NULL && self->layers[i] != NULL; i++)
     flatpak_oci_descriptor_free (self->layers[i]);
   g_free (self->layers);
 
-  count = ptrv_count ((gpointer *) descs);
+  COUNT_PTRV (descs, count);
 
   self->layers = g_new0 (FlatpakOciDescriptor *, count + 1);
   for (i = 0; i < count; i++)
@@ -366,15 +361,17 @@ flatpak_oci_manifest_set_layers (FlatpakOciManifest    *self,
     }
 }
 
-int
+size_t
 flatpak_oci_manifest_get_n_layers (FlatpakOciManifest *self)
 {
-  return ptrv_count ((gpointer *) self->layers);
+  size_t count;
+  COUNT_PTRV (self->layers, count);
+  return count;
 }
 
 const char *
 flatpak_oci_manifest_get_layer_digest (FlatpakOciManifest *self,
-                                       int                 i)
+                                       size_t              i)
 {
   return self->layers[i]->digest;
 }
@@ -390,7 +387,7 @@ flatpak_oci_manifest_find_delta_for (FlatpakOciManifest *delta_manifest,
                                      const char         *from_diffid,
                                      const char         *to_diffid)
 {
-  int i;
+  size_t i;
 
   if (from_diffid == NULL || to_diffid == NULL)
     return NULL;
@@ -421,7 +418,7 @@ static void
 flatpak_oci_index_finalize (GObject *object)
 {
   FlatpakOciIndex *self = (FlatpakOciIndex *) object;
-  int i;
+  size_t i;
 
   for (i = 0; self->manifests != NULL && self->manifests[i] != NULL; i++)
     flatpak_oci_manifest_descriptor_free (self->manifests[i]);
@@ -483,10 +480,12 @@ manifest_desc_for_desc (FlatpakOciDescriptor *src_descriptor, const char *ref)
   return desc;
 }
 
-int
+size_t
 flatpak_oci_index_get_n_manifests (FlatpakOciIndex *self)
 {
-  return ptrv_count ((gpointer *) self->manifests);
+  size_t count;
+  COUNT_PTRV (self->manifests, count);
+  return count;
 }
 
 void
@@ -495,7 +494,7 @@ flatpak_oci_index_add_manifest (FlatpakOciIndex      *self,
                                 FlatpakOciDescriptor *desc)
 {
   FlatpakOciManifestDescriptor *m;
-  int count;
+  size_t count;
 
   if (ref != NULL)
     flatpak_oci_index_remove_manifest (self, ref);
@@ -522,16 +521,15 @@ flatpak_oci_manifest_descriptor_get_ref (FlatpakOciManifestDescriptor *m)
   return g_hash_table_lookup (m->parent.annotations, "org.opencontainers.image.ref.name");
 }
 
-static int
+static gboolean
 index_find_ref (FlatpakOciIndex *self,
-                const char      *ref)
+                const char      *ref,
+                size_t          *index_out)
 {
-  int i;
-
   if (self->manifests == NULL)
-    return -1;
+    return FALSE;
 
-  for (i = 0; self->manifests[i] != NULL; i++)
+  for (size_t i = 0; self->manifests[i] != NULL; i++)
     {
       const char *m_ref = flatpak_oci_manifest_descriptor_get_ref (self->manifests[i]);
 
@@ -539,19 +537,22 @@ index_find_ref (FlatpakOciIndex *self,
         continue;
 
       if (strcmp (ref, m_ref) == 0)
-        return i;
+        {
+          *index_out = i;
+          return TRUE;
+        }
     }
 
-  return -1;
+  return FALSE;
 }
 
 FlatpakOciManifestDescriptor *
 flatpak_oci_index_get_manifest (FlatpakOciIndex *self,
                                 const char      *ref)
 {
-  int i = index_find_ref (self, ref);
+  size_t i;
 
-  if (i >= 0)
+  if (index_find_ref (self, ref, &i))
     return self->manifests[i];
 
   return NULL;
@@ -604,15 +605,19 @@ gboolean
 flatpak_oci_index_remove_manifest (FlatpakOciIndex *self,
                                    const char      *ref)
 {
-  int i = index_find_ref (self, ref);
+  size_t i;
 
-  if (i < 0)
+  if (!index_find_ref (self, ref, &i))
     return FALSE;
 
   flatpak_oci_manifest_descriptor_free (self->manifests[i]);
 
-  for (; self->manifests[i] != NULL; i++)
-    self->manifests[i] = self->manifests[i + 1];
+  do
+    {
+      self->manifests[i] = self->manifests[i + 1];
+      i++;
+    }
+  while (self->manifests[i] != NULL);
 
   return TRUE;
 }
@@ -621,7 +626,7 @@ FlatpakOciDescriptor *
 flatpak_oci_index_find_delta_for (FlatpakOciIndex *delta_index,
                                   const char      *for_digest)
 {
-  int i;
+  size_t i;
 
   if (delta_index->manifests == NULL)
     return NULL;
@@ -679,7 +684,7 @@ static void
 flatpak_oci_image_finalize (GObject *object)
 {
   FlatpakOciImage *self = (FlatpakOciImage *) object;
-  int i;
+  size_t i;
 
   g_free (self->created);
   g_free (self->author);
@@ -802,10 +807,12 @@ flatpak_oci_image_set_layers (FlatpakOciImage *image,
   image->rootfs.diff_ids = g_strdupv ((char **) layers);
 }
 
-int
+size_t
 flatpak_oci_image_get_n_layers (FlatpakOciImage *image)
 {
-  return ptrv_count ((gpointer *) image->rootfs.diff_ids);
+  size_t count;
+  COUNT_PTRV (image->rootfs.diff_ids, count);
+  return count;
 }
 
 GHashTable *
@@ -835,7 +842,7 @@ flatpak_oci_export_labels (GHashTable *source,
     "org.flatpak.download-size",
     "org.flatpak.metadata",
   };
-  int i;
+  size_t i;
 
   if (source == NULL)
     return;
@@ -865,29 +872,17 @@ flatpak_oci_copy_labels (GHashTable *source,
                           g_strdup ((char *) value));
 }
 
-int
+FlatpakOciImageHistory *
 flatpak_oci_image_add_history (FlatpakOciImage *image)
 {
-  FlatpakOciImageHistory **old;
-  int i, index, old_len;
+  size_t index;
 
-  old = image->history;
+  COUNT_PTRV (image->history, index);
+  image->history = g_renew (FlatpakOciImageHistory *, image->history, index + 2);
+  image->history[index] = g_new0 (FlatpakOciImageHistory, 1);
+  image->history[index + 1] = NULL;
 
-  for (old_len = 0; old != NULL && old[old_len] != NULL; old_len++)
-    ;
-
-  image->history = g_new0 (FlatpakOciImageHistory *, old_len + 2);
-  for (i = 0; i < old_len; i++)
-    image->history[i] = old[i];
-
-  index = i;
-
-  image->history[i++] = g_new0 (FlatpakOciImageHistory, 1);
-  image->history[i++] = NULL;
-
-  g_free (old);
-
-  return index;
+  return image->history[index];
 }
 
 static void
@@ -917,7 +912,7 @@ flatpak_oci_add_labels_for_commit (GHashTable *labels,
       g_autofree char *body = NULL;
       g_autofree char *timestamp = NULL;
       g_autoptr(GVariant) metadata = NULL;
-      int i;
+      size_t i;
 
       parent = ostree_commit_get_parent (commit_data);
       if (parent)
@@ -1037,7 +1032,7 @@ flatpak_oci_index_image_free (FlatpakOciIndexImage *self)
 static void
 flatpak_oci_index_image_list_free (FlatpakOciIndexImageList *self)
 {
-  int i;
+  size_t i;
 
   g_free (self->digest);
   g_free (self->mediatype);
@@ -1051,7 +1046,7 @@ flatpak_oci_index_image_list_free (FlatpakOciIndexImageList *self)
 static void
 flatpak_oci_index_repository_free (FlatpakOciIndexRepository *self)
 {
-  int i;
+  size_t i;
 
   g_free (self->name);
   for (i = 0; self->images != NULL && self->images[i] != NULL; i++)
@@ -1069,7 +1064,7 @@ static void
 flatpak_oci_index_response_finalize (GObject *object)
 {
   FlatpakOciIndexResponse *self = (FlatpakOciIndexResponse *) object;
-  int i;
+  size_t i;
 
   g_free (self->registry);
   for (i = 0; self->results != NULL && self->results[i] != NULL; i++)

@@ -9,9 +9,41 @@
 #include "flatpak.h"
 #include "flatpak-utils-private.h"
 #include "flatpak-appdata-private.h"
+#include "flatpak-json-oci-private.h"
 #include "flatpak-progress-private.h"
 #include "flatpak-run-private.h"
 #include "flatpak-run-x11-private.h"
+
+static void
+test_oci_image_history (void)
+{
+  g_autoptr(FlatpakOciImage) image = flatpak_oci_image_new ();
+  FlatpakOciImageHistory *first = flatpak_oci_image_add_history (image);
+  FlatpakOciImageHistory *second = flatpak_oci_image_add_history (image);
+
+  g_assert_true (first != second);
+  g_assert_true (image->history[0] == first);
+  g_assert_true (image->history[1] == second);
+  g_assert_null (image->history[2]);
+}
+
+static void
+test_oci_schema_version (void)
+{
+  const char json[] = "{\"schemaVersion\":4294967298,\"manifests\":[]}";
+  g_autoptr(GBytes) bytes = g_bytes_new_static (json, sizeof (json) - 1);
+  g_autoptr(GError) error = NULL;
+  g_autoptr(FlatpakOciVersioned) index =
+    flatpak_oci_versioned_from_json (bytes, FLATPAK_OCI_MEDIA_TYPE_IMAGE_INDEX, &error);
+  g_autoptr(JsonNode) node = NULL;
+
+  g_assert_no_error (error);
+  g_assert_nonnull (index);
+  g_assert_cmpint (flatpak_oci_versioned_get_version (index), ==, INT64_C (4294967298));
+  node = flatpak_json_to_node (FLATPAK_JSON (index));
+  g_assert_cmpint (json_object_get_int_member (json_node_get_object (node), "schemaVersion"), ==,
+                   INT64_C (4294967298));
+}
 
 static void
 test_has_path_prefix (void)
@@ -1500,6 +1532,8 @@ main (int argc, char *argv[])
   g_test_add_func ("/common/valid-name", test_valid_name);
   g_test_add_func ("/common/string-to-unsigned", test_string_to_unsigned);
   g_test_add_func ("/common/levenshtein", test_levenshtein);
+  g_test_add_func ("/common/oci-schema-version", test_oci_schema_version);
+  g_test_add_func ("/common/oci-image-history", test_oci_image_history);
   g_test_add_func ("/common/subpaths-merge", test_subpaths_merge);
   g_test_add_func ("/common/appdata", test_parse_appdata);
   g_test_add_func ("/common/appdata-nested-names", test_parse_appdata_nested_names);
