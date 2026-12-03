@@ -1443,7 +1443,15 @@ get_remote_state (FlatpakDir   *dir,
 
   for (int i = 0; opt_sideload_repos != NULL && opt_sideload_repos[i] != NULL; i++)
      {
-      g_autoptr(GFile) f = g_file_new_for_path (opt_sideload_repos[i]);
+      const char *repo = opt_sideload_repos[i];
+      g_autoptr(GFile) f = NULL;
+
+      /* Match the file:/path handling in setup_sideload_repositories() */
+      if (g_str_has_prefix (repo, "file:"))
+        f = g_file_new_for_uri (repo);
+      else
+        f = g_file_new_for_path (repo);
+
       flatpak_remote_state_add_sideload_dir (state, f);
      }
 

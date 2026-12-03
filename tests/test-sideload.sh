@@ -227,4 +227,131 @@ assert_not_file_has_content ${FL_DIR}/repo/config '^gpg-verify-summary=false$'
 
 ok "migrate to gpg-verify-summary"
 
+# Test --no-network: install from sideload without any network access
+${FLATPAK} ${U} uninstall -y --all >&2
+
+ln -sf $SIDELOAD_REPO $SIDELOAD_REPO_LINK
+
+httpd_clear_log
+
+${FLATPAK} ${U} install --no-network -y test-repo org.test.Hello >&2
+assert_has_file $FL_DIR/app/org.test.Hello/$ARCH/master/active/metadata
+assert_not_file_has_content httpd-log "GET"
+
+ok "install with --no-network from sideload"
+
+# Test --no-network without sideload repo fails
+${FLATPAK} ${U} uninstall -y --all >&2
+rm $SIDELOAD_REPO_LINK
+
+if ${FLATPAK} ${U} install --no-network -y test-repo org.test.Hello &> /dev/null; then
+    assert_not_reached "Should not be able to install with --no-network and no sideload"
+fi
+
+ok "install with --no-network fails without sideload"
+
+# Test --no-network: update from sideload without any network access
+ln -sf "$(realpath usb_dir/repo.old)" $SIDELOAD_REPO_LINK
+
+httpd_clear_log
+
+${FLATPAK} ${U} install --no-network -y test-repo org.test.Hello >&2
+INSTALLED_COMMIT=$( ${FLATPAK} ${U} info --show-commit app/org.test.Hello/${ARCH}/master )
+assert_streq "$OLD_COMMIT" "$INSTALLED_COMMIT"
+
+rm $SIDELOAD_REPO_LINK
+ln -sf $SIDELOAD_REPO $SIDELOAD_REPO_LINK
+
+${FLATPAK} ${U} update --no-network -y >&2
+UPDATED_COMMIT=$( ${FLATPAK} ${U} info --show-commit app/org.test.Hello/${ARCH}/master )
+assert_streq "$NEW_COMMIT" "$UPDATED_COMMIT"
+assert_not_file_has_content httpd-log "GET"
+
+ok "update with --no-network from sideload"
+
+# Test --no-pull --no-network: should behave like --no-pull (no pulling at all)
+${FLATPAK} ${U} uninstall -y --all >&2
+
+# Install the old version so a newer one is available in the sideload repo
+rm $SIDELOAD_REPO_LINK
+ln -sf "$(realpath usb_dir/repo.old)" $SIDELOAD_REPO_LINK
+
+httpd_clear_log
+
+${FLATPAK} ${U} install --no-network -y test-repo org.test.Hello >&2
+assert_not_file_has_content httpd-log "GET"
+INSTALLED_COMMIT=$( ${FLATPAK} ${U} info --show-commit app/org.test.Hello/${ARCH}/master )
+assert_streq "$OLD_COMMIT" "$INSTALLED_COMMIT"
+
+# Make the newer version available via sideload
+rm $SIDELOAD_REPO_LINK
+ln -sf $SIDELOAD_REPO $SIDELOAD_REPO_LINK
+
+# Update with --no-pull --no-network must not pull the newer sideloaded version
+httpd_clear_log
+${FLATPAK} ${U} update --no-pull --no-network -y >&2
+assert_not_file_has_content httpd-log "GET"
+UPDATED_COMMIT=$( ${FLATPAK} ${U} info --show-commit app/org.test.Hello/${ARCH}/master )
+assert_streq "$OLD_COMMIT" "$UPDATED_COMMIT"
+LOCAL_REF=$(cat $FL_DIR/repo/refs/remotes/test-repo/app/org.test.Hello/${ARCH}/master)
+assert_streq "$OLD_COMMIT" "$LOCAL_REF"
+
+ok "update with --no-pull --no-network"
+
+# Test --no-pull --no-deploy --no-network: all three combined
+httpd_clear_log
+${FLATPAK} ${U} update --no-pull --no-deploy --no-network -y >&2
+assert_not_file_has_content httpd-log "GET"
+UPDATED_COMMIT=$( ${FLATPAK} ${U} info --show-commit app/org.test.Hello/${ARCH}/master )
+assert_streq "$OLD_COMMIT" "$UPDATED_COMMIT"
+
+ok "update with --no-pull --no-deploy --no-network"
+
+# Test updating to a commit that is not available locally with --no-network
+rm $SIDELOAD_REPO_LINK
+
+UNAVAILABLE_COMMIT=1111111111111111111111111111111111111111111111111111111111111111
+if ${FLATPAK} ${U} update --no-network -y --commit $UNAVAILABLE_COMMIT org.test.Hello &> update-commit-error-log; then
+    assert_not_reached "Should not be able to update to an unavailable commit with --no-network"
+fi
+assert_file_has_content update-commit-error-log "Couldn't find commit"
+
+ok "update with --no-network to unavailable commit fails"
+
+# Test --no-deploy --no-network: pull into cache without deploying
+${FLATPAK} ${U} uninstall -y --all >&2
+
+ln -sf $SIDELOAD_REPO $SIDELOAD_REPO_LINK
+
+httpd_clear_log
+
+${FLATPAK} ${U} install --no-deploy --no-network -y test-repo org.test.Hello >&2
+assert_not_has_file $FL_DIR/app/org.test.Hello/$ARCH/master/active/metadata
+assert_not_file_has_content httpd-log "GET"
+
+ok "install with --no-deploy --no-network from sideload"
+
+# Control: verify that without --no-network the httpd IS contacted
+${FLATPAK} ${U} uninstall -y --all >&2
+rm $SIDELOAD_REPO_LINK
+
+httpd_clear_log
+
+${FLATPAK} ${U} install -y test-repo org.test.Hello >&2
+assert_has_file $FL_DIR/app/org.test.Hello/$ARCH/master/active/metadata
+assert_file_has_content httpd-log "GET"
+
+ok "install without --no-network contacts the network"
+
+# Test --no-network with a file: URI --sideload-repo and remote auto-discovery
+${FLATPAK} ${U} uninstall -y --all >&2
+
+httpd_clear_log
+
+${FLATPAK} ${U} install --no-network --sideload-repo=file://${SIDELOAD_REPO} -y org.test.Hello >&2
+assert_has_file $FL_DIR/app/org.test.Hello/$ARCH/master/active/metadata
+assert_not_file_has_content httpd-log "GET"
+
+ok "install with --no-network from file: URI sideload repo"
+
 done_testing

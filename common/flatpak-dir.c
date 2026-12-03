@@ -1659,6 +1659,7 @@ flatpak_remote_state_load_ref_commit (FlatpakRemoteState *self,
                                       const char         *ref,
                                       const char         *opt_commit,
                                       const char         *token,
+                                      gboolean            local_only,
                                       char              **out_commit,
                                       GCancellable       *cancellable,
                                       GError            **error)
@@ -1706,6 +1707,14 @@ flatpak_remote_state_load_ref_commit (FlatpakRemoteState *self,
           if (ostree_repo_load_commit (ss->repo, commit, &commit_data, NULL, NULL))
             goto out;
         }
+    }
+
+  if (local_only)
+    {
+      flatpak_fail_error (error, FLATPAK_ERROR_REF_NOT_FOUND,
+                          _("Couldn't find commit %s for ref %s in remote %s, and network access is disabled"),
+                          commit, ref, self->remote_name);
+      return NULL;
     }
 
   if (flatpak_dir_get_remote_oci (dir, self->remote_name))
@@ -6612,7 +6621,7 @@ flatpak_dir_setup_extra_data (FlatpakDir                           *self,
           g_autoptr(GVariant) extra_data_sources = NULL;
 
           commitv = flatpak_remote_state_load_ref_commit (state, self, ref, rev,
-                                                          token, NULL, cancellable, error);
+                                                          token, FALSE, NULL, cancellable, error);
           if (commitv == NULL)
             return FALSE;
 
@@ -14340,7 +14349,7 @@ _flatpak_dir_get_remote_state (FlatpakDir   *self,
 
   if (local_only)
     {
-      flatpak_fail (&state->summary_fetch_error, "Internal error, local_only state");
+      flatpak_fail (&state->summary_fetch_error, "not available offline");
       return g_steal_pointer (&state);
     }
 
