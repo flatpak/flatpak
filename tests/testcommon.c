@@ -572,6 +572,7 @@ static void
 test_levenshtein (void)
 {
   gsize idx;
+  g_autofree char *long_id = g_strnfill (65536, 'a');
 
   for (idx = 0; idx < G_N_ELEMENTS (levenshtein_tests); idx++)
     {
@@ -580,6 +581,9 @@ test_levenshtein (void)
       g_assert_cmpint (flatpak_levenshtein_distance (data->a, -1, data->b, -1), ==, data->distance);
       g_assert_cmpint (flatpak_levenshtein_distance (data->b, -1, data->a, -1), ==, data->distance);
     }
+
+  g_assert_cmpint (flatpak_levenshtein_distance (long_id, 65535, long_id, -1), ==, 1);
+  g_assert_cmpint (flatpak_levenshtein_distance ("abc", 2, "abc", 3), ==, 1);
 }
 
 static void
