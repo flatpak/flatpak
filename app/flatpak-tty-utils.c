@@ -264,6 +264,12 @@ read_number_response (const char *prompt, int min, int max)
     }
 }
 
+static gboolean
+use_default_choice (const char *response, gboolean default_yes, int min, int max)
+{
+  return default_yes && min == 0 && max == 1 && *response == '\0';
+}
+
 long
 flatpak_number_prompt (gboolean default_yes, int min, int max, const char *prompt, ...)
 {
@@ -280,7 +286,7 @@ flatpak_number_prompt (gboolean default_yes, int min, int max, const char *promp
       if (buf == NULL)
         return 0;
 
-      if (default_yes && strlen (buf) == 0 && min == 0 && max == 1)
+      if (use_default_choice (buf, default_yes, min, max))
         return 1;
 
       int res;
@@ -355,7 +361,7 @@ flatpak_numbers_prompt (gboolean default_yes, int min, int max, const char *prom
   while (TRUE)
     {
       g_autofree char *buf = read_number_response (s, min, max);
-      if (buf == NULL || (default_yes && strlen (buf) == 0 && min == 0 && max == 1))
+      if (buf == NULL || use_default_choice (buf, default_yes, min, max))
         return g_steal_pointer (&choice);
 
       numbers = flatpak_parse_numbers (buf, min, max);

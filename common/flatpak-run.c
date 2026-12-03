@@ -3225,6 +3225,24 @@ finalize_instance_dir (const char *instance_id,
     }
 }
 
+static gboolean
+add_fd_bind_args (FlatpakBwrap *bwrap,
+                  GArray       *fds,
+                  const char   *option,
+                  GError      **error)
+{
+  for (size_t i = 0; fds != NULL && i < fds->len; i++)
+    {
+      int fd = g_array_index (fds, int, i);
+      g_autofree char *path = flatpak_get_path_for_fd (fd, error);
+
+      if (path == NULL || !flatpak_bwrap_add_args_data_fd_dup (bwrap, option, fd, path, error))
+        return FALSE;
+    }
+
+  return TRUE;
+}
+
 gboolean
 flatpak_run_app (FlatpakDecomposed   *app_ref,
                  FlatpakDeploy       *app_deploy,
@@ -3838,39 +3856,9 @@ flatpak_run_app (FlatpakDecomposed   *app_ref,
                           "--symlink", "/usr/lib/debug/source", "/run/build-runtime",
                           NULL);
 
-  for (size_t fd_index = 0; bind_fds && fd_index < bind_fds->len; fd_index++)
-    {
-      int fd = g_array_index (bind_fds, int, fd_index);
-      g_autofree char *path = NULL;
-
-      /* We get the path the fd refers to, to determine to mount point
-       * destination inside the sandbox */
-      path = flatpak_get_path_for_fd (fd, error);
-      if (!path)
-        return FALSE;
-
-      if (!flatpak_bwrap_add_args_data_fd_dup (bwrap,
-                                               "--bind-fd", fd, path,
-                                               error))
-        return FALSE;
-    }
-
-  for (size_t fd_index = 0; ro_bind_fds && fd_index < ro_bind_fds->len; fd_index++)
-    {
-      int fd = g_array_index (ro_bind_fds, int, fd_index);
-      g_autofree char *path = NULL;
-
-      /* We get the path the fd refers to, to determine to mount point
-       * destination inside the sandbox */
-      path = flatpak_get_path_for_fd (fd, error);
-      if (!path)
-        return FALSE;
-
-      if (!flatpak_bwrap_add_args_data_fd_dup (bwrap,
-                                               "--ro-bind-fd", fd, path,
-                                               error))
-        return FALSE;
-    }
+  if (!add_fd_bind_args (bwrap, bind_fds, "--bind-fd", error) ||
+      !add_fd_bind_args (bwrap, ro_bind_fds, "--ro-bind-fd", error))
+    return FALSE;
 
   if (cwd)
     flatpak_bwrap_add_args (bwrap, "--chdir", cwd, NULL);
