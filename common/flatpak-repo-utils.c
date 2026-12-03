@@ -22,6 +22,7 @@
 #include "config.h"
 
 #include <stdint.h>
+#include <gpgme.h>
 #include "flatpak-repo-utils-private.h"
 
 #include <gio/gunixinputstream.h>
@@ -781,8 +782,8 @@ summary_index_digest (GVariant *index)
   return flatpak_summary_digest (bytes);
 }
 
-static char *
-legacy_summary_index_digest (GVariant *index)
+char *
+flatpak_legacy_summary_index_digest (GVariant *index)
 {
   const unsigned char *data = g_variant_get_data (index);
   size_t size = g_variant_get_size (index);
@@ -803,36 +804,135 @@ legacy_summary_index_digest (GVariant *index)
   return g_compute_checksum_for_data (G_CHECKSUM_SHA256, data, size);
 }
 
-gboolean
-flatpak_repo_recover_index_signature (OstreeRepo *repo, GVariant *index, const char *digest,
-                                      char **out_legacy_digest, GCancellable *cancellable, GError **error)
+G_DEFINE_AUTO_CLEANUP_FREE_FUNC (gpgme_data_t, gpgme_data_release, NULL)
+G_DEFINE_AUTO_CLEANUP_FREE_FUNC (gpgme_ctx_t, gpgme_release, NULL)
+
+typedef enum {
+  INDEX_SIGNATURE_MISMATCH,
+  INDEX_SIGNATURE_MATCH,
+  INDEX_SIGNATURE_UNKNOWN_KEY
+} IndexSignatureMatch;
+
+static gboolean
+index_signature_matches (GVariant *index, GBytes *bytes, const char *gpg_homedir,
+                         IndexSignatureMatch *match, GError **error)
 {
-  g_autofree char *legacy_path = NULL;
-  g_autofree char *path = NULL;
+  g_autoptr(GVariant) metadata = g_variant_ref_sink (g_variant_new_from_bytes (OSTREE_SUMMARY_SIG_GVARIANT_FORMAT,
+                                                                               bytes, FALSE));
+  g_autoptr(GVariant) signatures = g_variant_lookup_value (metadata, "ostree.gpgsigs", G_VARIANT_TYPE ("aay"));
+  g_auto(gpgme_ctx_t) context = NULL;
+  gpgme_error_t status;
+
+  *match = INDEX_SIGNATURE_MISMATCH;
+  if (signatures == NULL)
+    return TRUE;
+
+  gpgme_check_version (NULL);
+  status = gpgme_new (&context);
+  if (!status && gpg_homedir != NULL)
+    status = gpgme_ctx_set_engine_info (context, GPGME_PROTOCOL_OpenPGP, NULL, gpg_homedir);
+
+  for (size_t i = 0; !status && i < g_variant_n_children (signatures); i++)
+    {
+      g_autoptr(GVariant) packet = g_variant_get_child_value (signatures, i);
+      g_auto(gpgme_data_t) signature = NULL;
+      g_auto(gpgme_data_t) data = NULL;
+
+      if (g_variant_get_size (packet) == 0)
+        continue;
+      status = gpgme_data_new_from_mem (&signature, g_variant_get_data (packet), g_variant_get_size (packet), 0);
+      if (!status)
+        status = gpgme_data_new_from_mem (&data, g_variant_get_data (index), g_variant_get_size (index), 0);
+      if (!status)
+        status = gpgme_op_verify (context, signature, data, NULL);
+      if (gpgme_err_code (status) == GPG_ERR_NO_DATA)
+        status = 0;
+      else if (!status)
+        {
+          gpgme_verify_result_t result = gpgme_op_verify_result (context);
+          for (gpgme_signature_t sig = result->signatures; sig != NULL; sig = sig->next)
+            {
+              if (sig->status == GPG_ERR_NO_ERROR)
+                {
+                  *match = INDEX_SIGNATURE_MATCH;
+                  return TRUE;
+                }
+              if (gpgme_err_code (sig->status) == GPG_ERR_NO_PUBKEY)
+                *match = INDEX_SIGNATURE_UNKNOWN_KEY;
+            }
+        }
+    }
+
+  if (status)
+    return flatpak_fail (error, "Verifying previous index signature: %s", gpgme_strerror (status));
+  return TRUE;
+}
+
+static gboolean
+load_optional_signature (int repo_fd, const char *path, GBytes **out,
+                         GCancellable *cancellable, GError **error)
+{
   g_autoptr(GError) local_error = NULL;
-  g_autoptr(GBytes) sig = NULL;
-  struct stat stbuf;
-  int repo_fd = ostree_repo_get_dfd (repo);
 
-  *out_legacy_digest = legacy_summary_index_digest (index);
-  if (*out_legacy_digest == NULL || strcmp (*out_legacy_digest, digest) == 0)
-    return TRUE;
-
-  path = g_strconcat ("summaries/", digest, ".idx.sig", NULL);
-  if (!glnx_fstatat_allow_noent (repo_fd, path, &stbuf, AT_SYMLINK_NOFOLLOW, error))
-    return FALSE;
-  if (errno == 0)
-    return TRUE;
-
-  legacy_path = g_strconcat ("summaries/", *out_legacy_digest, ".idx.sig", NULL);
-  sig = flatpak_load_file_at (repo_fd, legacy_path, cancellable, &local_error);
-  if (sig != NULL)
-    return save_index_signature (repo, path, sig, cancellable, error);
-  if (g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_NOT_FOUND))
+  *out = flatpak_load_file_at (repo_fd, path, cancellable, &local_error);
+  if (*out != NULL || g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_NOT_FOUND))
     return TRUE;
 
   g_propagate_error (error, g_steal_pointer (&local_error));
   return FALSE;
+}
+
+gboolean
+flatpak_repo_recover_index_signature (OstreeRepo *repo, GVariant *index, const char *digest,
+                                      const char *gpg_homedir, char **legacy_digest,
+                                      GCancellable *cancellable, GError **error)
+{
+  g_autofree char *legacy_path = NULL;
+  g_autofree char *path = NULL;
+  g_autoptr(GBytes) sig = NULL;
+  g_autoptr(GBytes) corrected = NULL;
+  g_autoptr(GBytes) fallback = NULL;
+  int repo_fd = ostree_repo_get_dfd (repo);
+  IndexSignatureMatch legacy_match, fallback_match = INDEX_SIGNATURE_MISMATCH;
+
+  if (*legacy_digest == NULL || strcmp (*legacy_digest, digest) == 0)
+    return TRUE;
+
+  legacy_path = g_strconcat ("summaries/", *legacy_digest, ".idx.sig", NULL);
+  if (!load_optional_signature (repo_fd, legacy_path, &sig, cancellable, error))
+    return FALSE;
+  if (sig == NULL)
+    return TRUE;
+
+  path = g_strconcat ("summaries/", digest, ".idx.sig", NULL);
+  if (!load_optional_signature (repo_fd, path, &corrected, cancellable, error))
+    return FALSE;
+  if (corrected != NULL)
+    {
+      if (!g_bytes_equal (sig, corrected))
+        g_clear_pointer (legacy_digest, g_free);
+      return TRUE;
+    }
+
+  if (!index_signature_matches (index, sig, gpg_homedir, &legacy_match, error))
+    return FALSE;
+  if (legacy_match == INDEX_SIGNATURE_MATCH)
+    return save_index_signature (repo, path, sig, cancellable, error);
+
+  if (!load_optional_signature (repo_fd, "summary.idx.sig", &fallback, cancellable, error))
+    return FALSE;
+  if (fallback != NULL && !g_bytes_equal (sig, fallback) &&
+      !index_signature_matches (index, fallback, gpg_homedir, &fallback_match, error))
+    return FALSE;
+  if (fallback_match != INDEX_SIGNATURE_MATCH)
+    {
+      if (legacy_match != INDEX_SIGNATURE_UNKNOWN_KEY)
+        g_clear_pointer (legacy_digest, g_free);
+      return TRUE;
+    }
+
+  return save_index_signature (repo, legacy_path, fallback, cancellable, error) &&
+         save_index_signature (repo, path, fallback, cancellable, error);
 }
 
 static char *
@@ -2226,6 +2326,8 @@ generate_summary_index (OstreeRepo   *repo,
 
   add_summary_metadata (repo, metadata_builder);
 
+  g_variant_builder_add (metadata_builder, "{sv}", "xa.full-index-digest", g_variant_new_boolean (TRUE));
+
   ordered_summaries = g_hash_table_get_keys (summaries);
   ordered_summaries = g_list_sort (ordered_summaries, (GCompareFunc) strcmp);
   for (l = ordered_summaries; l; l = l->next)
@@ -2577,7 +2679,9 @@ flatpak_repo_update (OstreeRepo   *repo,
             g_hash_table_add (previous_subsummaries, ostree_checksum_from_bytes (checksum));
         }
 
-      if (!flatpak_repo_recover_index_signature (repo, old_index, old_index_digest,
+      if (!var_metadata_lookup_boolean (var_summary_index_get_metadata (index), "xa.full-index-digest", FALSE))
+        legacy_index_digest = flatpak_legacy_summary_index_digest (old_index);
+      if (!flatpak_repo_recover_index_signature (repo, old_index, old_index_digest, gpg_homedir,
                                                  &legacy_index_digest, cancellable, error))
         return FALSE;
     }

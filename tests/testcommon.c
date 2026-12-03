@@ -131,19 +131,12 @@ test_gzip_large_input (void)
 }
 
 static void
-test_recover_index_signature (void)
+test_legacy_index_digest (void)
 {
-  g_auto(GLnxTmpDir) tmp = { 0, };
-  g_autoptr(GFile) dir = NULL;
-  g_autoptr(OstreeRepo) repo = NULL;
-  g_autoptr(GError) error = NULL;
-  g_autoptr(GBytes) recovered = NULL;
-  g_autoptr(GBytes) original = g_bytes_new_static ("previous", 8);
   const size_t size = (size_t) G_MAXINT32 + 1;
   unsigned char *data = mmap (NULL, size, PROT_READ, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
   g_autoptr(GVariant) index = NULL;
   g_autofree char *historical = g_compute_checksum_for_string (G_CHECKSUM_SHA256, "padding", -1);
-  g_autofree char *legacy_path = g_strconcat ("summaries/", historical, ".idx.sig", NULL);
   g_autofree char *legacy_digest = NULL;
 
   if (data == MAP_FAILED && errno == ENOMEM)
@@ -155,24 +148,91 @@ test_recover_index_signature (void)
   g_assert_cmpint (mprotect (data, getpagesize (), PROT_READ | PROT_WRITE), ==, 0);
   memcpy (data, "padding", 7);
   index = g_variant_ref_sink (g_variant_new_from_data (G_VARIANT_TYPE ("ay"), data, size, TRUE, NULL, NULL));
+  legacy_digest = flatpak_legacy_summary_index_digest (index);
+  g_assert_cmpstr (legacy_digest, ==, historical);
+  g_clear_pointer (&index, g_variant_unref);
+  munmap (data, size);
+}
+
+static void
+test_recover_index_signature (void)
+{
+  g_auto(GLnxTmpDir) tmp = { 0, };
+  g_autoptr(GFile) dir = NULL;
+  g_autoptr(OstreeRepo) repo = NULL;
+  g_autoptr(GError) error = NULL;
+  g_autoptr(GVariant) index = g_variant_ref_sink (g_variant_new_string ("previous"));
+  g_autoptr(GBytes) previous = g_variant_get_data_as_bytes (index);
+  g_autoptr(GBytes) next = g_bytes_new_static ("next", 5);
+  g_autoptr(GBytes) previous_sig = NULL;
+  g_autoptr(GBytes) next_sig = NULL;
+  g_autoptr(GBytes) recovered = NULL;
+  g_autofree char *legacy_digest = g_strdup ("shared");
+  g_autofree char *homedir = NULL;
+  g_autofree char *empty_homedir = NULL;
+  const char *keys[] = { "7B0961FD", NULL };
+  const char *keyrings[] = { "pubring.gpg", "secring.gpg" };
+  const char *legacy_path = "summaries/shared.idx.sig";
 
   g_assert_true (glnx_mkdtemp ("flatpak-index-XXXXXX", 0700, &tmp, &error));
+  g_assert_true (glnx_shutil_mkdir_p_at (tmp.fd, "gpghome", 0700, NULL, &error));
+  homedir = g_build_filename (tmp.path, "gpghome", NULL);
+  for (size_t i = 0; i < G_N_ELEMENTS (keyrings); i++)
+    {
+      g_autofree char *src = g_test_build_filename (G_TEST_DIST, "test-keyring", keyrings[i], NULL);
+      g_autofree char *dest = g_build_filename (homedir, keyrings[i], NULL);
+      g_assert_true (glnx_file_copy_at (AT_FDCWD, src, NULL, AT_FDCWD, dest, 0, NULL, &error));
+    }
   dir = g_file_new_for_path (tmp.path);
   repo = ostree_repo_new (dir);
   g_assert_true (ostree_repo_create (repo, OSTREE_REPO_MODE_ARCHIVE, NULL, &error));
   g_assert_cmpint (mkdirat (tmp.fd, "summaries", 0755), ==, 0);
+  g_assert_true (ostree_repo_gpg_sign_data (repo, previous, NULL, keys, homedir, &previous_sig, NULL, &error));
+  g_assert_true (ostree_repo_gpg_sign_data (repo, next, NULL, keys, homedir, &next_sig, NULL, &error));
   g_assert_true (glnx_file_replace_contents_at (tmp.fd, legacy_path,
-                                                g_bytes_get_data (original, NULL), g_bytes_get_size (original),
+                                                g_bytes_get_data (next_sig, NULL), g_bytes_get_size (next_sig),
                                                 0, NULL, &error));
+  g_assert_true (glnx_shutil_mkdir_p_at (tmp.fd, "empty-gpghome", 0700, NULL, &error));
+  empty_homedir = g_build_filename (tmp.path, "empty-gpghome", NULL);
+  g_assert_true (flatpak_repo_recover_index_signature (repo, index, "unsigned", empty_homedir,
+                                                       &legacy_digest, NULL, &error));
+  g_assert_cmpstr (legacy_digest, ==, "shared");
+  g_assert_cmpint (faccessat (tmp.fd, "summaries/unsigned.idx.sig", F_OK, 0), ==, -1);
+  g_assert_cmpint (errno, ==, ENOENT);
+
+  g_assert_true (flatpak_repo_recover_index_signature (repo, index, "unsigned", homedir, &legacy_digest, NULL, &error));
+  g_assert_null (legacy_digest);
+  g_assert_cmpint (faccessat (tmp.fd, "summaries/unsigned.idx.sig", F_OK, 0), ==, -1);
+  g_assert_cmpint (errno, ==, ENOENT);
+
+  legacy_digest = g_strdup ("shared");
   g_assert_true (glnx_file_replace_contents_at (tmp.fd, "summary.idx.sig",
-                                                (const unsigned char *) "stale", 5, 0, NULL, &error));
-  g_assert_true (flatpak_repo_recover_index_signature (repo, index, "corrected", &legacy_digest, NULL, &error));
-  g_assert_cmpstr (legacy_digest, ==, historical);
+                                                g_bytes_get_data (previous_sig, NULL), g_bytes_get_size (previous_sig),
+                                                0, NULL, &error));
+  g_assert_true (flatpak_repo_recover_index_signature (repo, index, "corrected", homedir, &legacy_digest, NULL, &error));
+  g_assert_cmpstr (legacy_digest, ==, "shared");
   recovered = flatpak_load_file_at (tmp.fd, "summaries/corrected.idx.sig", NULL, &error);
   g_assert_no_error (error);
-  g_assert_true (g_bytes_equal (original, recovered));
-  g_clear_pointer (&index, g_variant_unref);
-  munmap (data, size);
+  g_assert_true (g_bytes_equal (previous_sig, recovered));
+  g_clear_pointer (&recovered, g_bytes_unref);
+  recovered = flatpak_load_file_at (tmp.fd, legacy_path, NULL, &error);
+  g_assert_no_error (error);
+  g_assert_true (g_bytes_equal (previous_sig, recovered));
+
+  g_assert_cmpint (unlinkat (tmp.fd, "summaries/corrected.idx.sig", 0), ==, 0);
+  g_assert_cmpint (unlinkat (tmp.fd, "summary.idx.sig", 0), ==, 0);
+  g_assert_true (flatpak_repo_recover_index_signature (repo, index, "corrected", homedir, &legacy_digest, NULL, &error));
+  g_clear_pointer (&recovered, g_bytes_unref);
+  recovered = flatpak_load_file_at (tmp.fd, "summaries/corrected.idx.sig", NULL, &error);
+  g_assert_no_error (error);
+  g_assert_true (g_bytes_equal (previous_sig, recovered));
+
+  g_assert_true (glnx_file_replace_contents_at (tmp.fd, "summaries/next.idx.sig",
+                                                g_bytes_get_data (next_sig, NULL), g_bytes_get_size (next_sig),
+                                                0, NULL, &error));
+  g_autoptr(GVariant) next_index = g_variant_ref_sink (g_variant_new_string ("next"));
+  g_assert_true (flatpak_repo_recover_index_signature (repo, next_index, "next", homedir, &legacy_digest, NULL, &error));
+  g_assert_null (legacy_digest);
 }
 
 static void
@@ -1807,6 +1867,7 @@ main (int argc, char *argv[])
   g_test_add_func ("/common/summary-diff-output-size", test_summary_diff_output_size);
   g_test_add_func ("/common/summary-diff-operation-table", test_summary_diff_operation_table);
   g_test_add_func ("/common/recover-index-signature", test_recover_index_signature);
+  g_test_add_func ("/common/legacy-index-digest", test_legacy_index_digest);
   g_test_add_func ("/common/gzip-large-input", test_gzip_large_input);
   g_test_add_func ("/common/gzip-no-progress", test_gzip_no_progress);
   g_test_add_func ("/common/gzip-multiple-chunks", test_gzip_multiple_chunks);
