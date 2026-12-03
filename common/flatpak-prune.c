@@ -722,7 +722,7 @@ prune_unreachable_loose_objects (OstreeRepo                  *self,
 
  g_return_val_if_fail (error == NULL || *error == NULL, FALSE);
 
- for (guint c = 0; c < 256; c++)
+ for (unsigned int c = 0; c < 256; c++)
    {
      char buf[] = "objects/XX";
      buf[8] = hexchars[c >> 4];
