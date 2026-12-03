@@ -297,6 +297,17 @@ flatpak_load_gpg_keys (char        **gpg_import,
   return g_memory_output_stream_steal_as_bytes (G_MEMORY_OUTPUT_STREAM (output_stream));
 }
 
+static gboolean
+check_choice_count (size_t   count,
+                    gboolean include_all,
+                    GError **error)
+{
+  if (count > (size_t) G_MAXINT - (include_all ? 1 : 0))
+    return flatpak_fail (error, _("Too many choices to display"));
+
+  return TRUE;
+}
+
 gboolean
 flatpak_resolve_duplicate_remotes (GPtrArray    *dirs,
                                    const char   *remote_name,
@@ -336,8 +347,8 @@ flatpak_resolve_duplicate_remotes (GPtrArray    *dirs,
       if (opt_noninteractive)
         return flatpak_fail (error, _("Remote ‘%s’ found in multiple installations, unable to proceed in non-interactive mode"), remote_name);
 
-      if (dirs_with_remote->len > G_MAXINT)
-        return flatpak_fail (error, _("Too many choices to display"));
+      if (!check_choice_count (dirs_with_remote->len, FALSE, error))
+        return FALSE;
 
       g_auto(GStrv) names = g_new0 (char *, dirs_with_remote->len + 1);
       for (i = 0; i < dirs_with_remote->len; i++)
@@ -475,8 +486,8 @@ flatpak_resolve_matching_refs (const char *remote_name,
         {
           g_auto(GStrv) refs_str = NULL;
 
-          if (refs->len > G_MAXINT)
-            return flatpak_fail (error, _("Too many choices to display"));
+          if (!check_choice_count (refs->len, FALSE, error))
+            return FALSE;
 
           g_ptr_array_sort (refs, compare_install_choices);
           refs_str = decomposed_refs_to_strv (refs);
@@ -568,8 +579,8 @@ flatpak_resolve_matching_installed_refs (gboolean    assume_yes,
       else
         {
           size_t len = ref_dir_pairs->len;
-          if (len > (size_t) G_MAXINT - (only_one ? 0 : 1))
-            return flatpak_fail (error, _("Too many choices to display"));
+          if (!check_choice_count (len, !only_one, error))
+            return FALSE;
           if (!only_one)
             len++;
 
@@ -637,8 +648,8 @@ flatpak_resolve_matching_remotes (GPtrArray      *remote_dir_pairs,
     }
   else
     {
-      if (remote_dir_pairs->len > G_MAXINT)
-        return flatpak_fail (error, _("Too many choices to display"));
+      if (!check_choice_count (remote_dir_pairs->len, FALSE, error))
+        return FALSE;
 
       g_auto(GStrv) names = g_new0 (char *, remote_dir_pairs->len + 1);
       for (size_t i = 0; i < remote_dir_pairs->len; i++)

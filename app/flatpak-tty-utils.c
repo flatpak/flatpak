@@ -236,10 +236,36 @@ parse_number (const char *s, int *out)
   return TRUE;
 }
 
+static char *
+read_number_response (const char *prompt, int min, int max)
+{
+  g_autofree char *buf = NULL;
+  size_t capacity = 0;
+
+  while (TRUE)
+    {
+      g_print ("%s [%d-%d]: ", prompt, min, max);
+
+      if (!isatty (STDIN_FILENO) || !isatty (STDOUT_FILENO))
+        {
+          g_print ("0\n");
+          return NULL;
+        }
+
+      ssize_t n = getline (&buf, &capacity, stdin);
+      if (n < 0)
+        return NULL;
+      if (memchr (buf, '\0', n) == NULL)
+        {
+          g_strstrip (buf);
+          return g_steal_pointer (&buf);
+        }
+    }
+}
+
 long
 flatpak_number_prompt (gboolean default_yes, int min, int max, const char *prompt, ...)
 {
-  char buf[512];
   va_list var_args;
   g_autofree char *s = NULL;
 
@@ -249,21 +275,11 @@ flatpak_number_prompt (gboolean default_yes, int min, int max, const char *promp
 
   while (TRUE)
     {
-      g_print ("%s [%d-%d]: ", s, min, max);
-
-      if (!isatty (STDIN_FILENO) || !isatty (STDOUT_FILENO))
-        {
-          g_print ("0\n");
-          return 0;
-        }
-
-      if (fgets (buf, sizeof (buf), stdin) == NULL)
+      g_autofree char *buf = read_number_response (s, min, max);
+      if (buf == NULL)
         return 0;
 
-      g_strstrip (buf);
-
-      if (default_yes && strlen (buf) == 0 &&
-          max - min == 1 && min == 0)
+      if (default_yes && strlen (buf) == 0 && min == 0 && max == 1)
         return 1;
 
       int res;
@@ -326,7 +342,6 @@ flatpak_parse_numbers (const char *buf,
 int *
 flatpak_numbers_prompt (gboolean default_yes, int min, int max, const char *prompt, ...)
 {
-  char buf[512];
   va_list var_args;
   g_autofree char *s = NULL;
   g_autofree int *choice = g_new0 (int, 2);
@@ -338,29 +353,9 @@ flatpak_numbers_prompt (gboolean default_yes, int min, int max, const char *prom
 
   while (TRUE)
     {
-      g_print ("%s [%d-%d]: ", s, min, max);
-
-      if (!isatty (STDIN_FILENO) || !isatty (STDOUT_FILENO))
-        {
-          g_print ("0\n");
-          choice[0] = 0;
-          return g_steal_pointer (&choice);
-        }
-
-      if (fgets (buf, sizeof (buf), stdin) == NULL)
-        {
-          choice[0] = 0;
-          return g_steal_pointer (&choice);
-        }
-
-      g_strstrip (buf);
-
-      if (default_yes && strlen (buf) == 0 &&
-          max - min == 1 && min == 0)
-        {
-          choice[0] = 0;
-          return g_steal_pointer (&choice);
-        }
+      g_autofree char *buf = read_number_response (s, min, max);
+      if (buf == NULL || (default_yes && strlen (buf) == 0 && min == 0 && max == 1))
+        return g_steal_pointer (&choice);
 
       numbers = flatpak_parse_numbers (buf, min, max);
       if (numbers)
