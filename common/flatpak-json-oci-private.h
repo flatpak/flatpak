@@ -241,7 +241,7 @@ size_t           flatpak_oci_image_get_n_layers (FlatpakOciImage *image);
 void             flatpak_oci_image_set_layer (FlatpakOciImage *image,
                                               const char      *layer);
 GHashTable *     flatpak_oci_image_get_labels (FlatpakOciImage *self);
-size_t           flatpak_oci_image_add_history (FlatpakOciImage *image);
+FlatpakOciImageHistory *flatpak_oci_image_add_history (FlatpakOciImage *image);
 
 FlatpakOciImage * flatpak_oci_image_from_json (GBytes *bytes,
                                                GError **error);

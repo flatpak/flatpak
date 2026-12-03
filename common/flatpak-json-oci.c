@@ -324,16 +324,11 @@ flatpak_oci_manifest_set_config (FlatpakOciManifest   *self,
   self->config.size = desc->size;
 }
 
-static size_t
-ptrv_count (gpointer *ptrs)
-{
-  size_t count;
-
-  for (count = 0; ptrs != NULL && ptrs[count] != NULL; count++)
-    ;
-
-  return count;
-}
+#define COUNT_PTRV(ptrs, count) G_STMT_START { \
+  (count) = 0; \
+  while ((ptrs) != NULL && (ptrs)[count] != NULL) \
+    (count)++; \
+} G_STMT_END
 
 void
 flatpak_oci_manifest_set_layer (FlatpakOciManifest   *self,
@@ -354,7 +349,7 @@ flatpak_oci_manifest_set_layers (FlatpakOciManifest    *self,
     flatpak_oci_descriptor_free (self->layers[i]);
   g_free (self->layers);
 
-  count = ptrv_count ((gpointer *) descs);
+  COUNT_PTRV (descs, count);
 
   self->layers = g_new0 (FlatpakOciDescriptor *, count + 1);
   for (i = 0; i < count; i++)
@@ -369,7 +364,9 @@ flatpak_oci_manifest_set_layers (FlatpakOciManifest    *self,
 size_t
 flatpak_oci_manifest_get_n_layers (FlatpakOciManifest *self)
 {
-  return ptrv_count ((gpointer *) self->layers);
+  size_t count;
+  COUNT_PTRV (self->layers, count);
+  return count;
 }
 
 const char *
@@ -486,7 +483,9 @@ manifest_desc_for_desc (FlatpakOciDescriptor *src_descriptor, const char *ref)
 size_t
 flatpak_oci_index_get_n_manifests (FlatpakOciIndex *self)
 {
-  return ptrv_count ((gpointer *) self->manifests);
+  size_t count;
+  COUNT_PTRV (self->manifests, count);
+  return count;
 }
 
 void
@@ -811,7 +810,9 @@ flatpak_oci_image_set_layers (FlatpakOciImage *image,
 size_t
 flatpak_oci_image_get_n_layers (FlatpakOciImage *image)
 {
-  return ptrv_count ((gpointer *) image->rootfs.diff_ids);
+  size_t count;
+  COUNT_PTRV (image->rootfs.diff_ids, count);
+  return count;
 }
 
 GHashTable *
@@ -871,16 +872,17 @@ flatpak_oci_copy_labels (GHashTable *source,
                           g_strdup ((char *) value));
 }
 
-size_t
+FlatpakOciImageHistory *
 flatpak_oci_image_add_history (FlatpakOciImage *image)
 {
-  size_t index = ptrv_count ((gpointer *) image->history);
+  size_t index;
 
+  COUNT_PTRV (image->history, index);
   image->history = g_renew (FlatpakOciImageHistory *, image->history, index + 2);
   image->history[index] = g_new0 (FlatpakOciImageHistory, 1);
   image->history[index + 1] = NULL;
 
-  return index;
+  return image->history[index];
 }
 
 static void
