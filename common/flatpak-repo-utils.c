@@ -628,6 +628,19 @@ flatpak_repo_save_compat_summary (OstreeRepo   *repo,
 }
 
 static gboolean
+save_index_signature (OstreeRepo *repo, const char *path, GBytes *signature,
+                      GCancellable *cancellable, GError **error)
+{
+  int repo_fd = ostree_repo_get_dfd (repo);
+  GLnxFileReplaceFlags flags = GLNX_FILE_REPLACE_INCREASING_MTIME;
+
+  flags |= ostree_repo_get_disable_fsync (repo) ? GLNX_FILE_REPLACE_NODATASYNC : GLNX_FILE_REPLACE_DATASYNC_NEW;
+  return glnx_shutil_mkdir_p_at (repo_fd, "summaries", 0775, cancellable, error) &&
+         glnx_file_replace_contents_at (repo_fd, path, g_bytes_get_data (signature, NULL),
+                                        g_bytes_get_size (signature), flags, cancellable, error);
+}
+
+static gboolean
 flatpak_repo_save_summary_index (OstreeRepo   *repo,
                                  GVariant     *index,
                                  const char   *index_digest,
@@ -666,15 +679,7 @@ flatpak_repo_save_summary_index (OstreeRepo   *repo,
     {
       g_autofree char *path = g_strconcat ("summaries/", index_digest, ".idx.sig", NULL);
 
-      if (!glnx_shutil_mkdir_p_at (repo_dfd, "summaries",
-                                   0775, cancellable, error))
-        return FALSE;
-
-      if (!glnx_file_replace_contents_at (repo_dfd, path,
-                                          g_bytes_get_data (index_sig, NULL),
-                                          g_bytes_get_size (index_sig),
-                                          flags,
-                                          cancellable, error))
+      if (!save_index_signature (repo, path, index_sig, cancellable, error))
         return FALSE;
     }
 
@@ -2520,7 +2525,7 @@ flatpak_repo_update (OstreeRepo   *repo,
     {
       int repo_fd = ostree_repo_get_dfd (repo);
       g_autofree char *path = g_strconcat ("summaries/", old_index_digest, ".idx.sig", NULL);
-      struct stat stbuf;
+      g_autoptr(GError) local_error = NULL;
       VarSummaryIndexRef index = var_summary_index_from_gvariant (old_index);
       VarSummaryIndexSubsummariesRef entries = var_summary_index_get_subsummaries (index);
       size_t n_entries = var_summary_index_subsummaries_get_length (entries);
@@ -2537,17 +2542,19 @@ flatpak_repo_update (OstreeRepo   *repo,
 
       /* Older publishers could name a large index using a truncated hash.
        * Its unversioned signature identifies the copy clients still request. */
-      if (!glnx_fstatat_allow_noent (repo_fd, path, &stbuf, AT_SYMLINK_NOFOLLOW, error))
-        return FALSE;
-      if (errno == ENOENT)
+      old_index_sig = flatpak_load_file_at (repo_fd, "summary.idx.sig", cancellable, &local_error);
+      if (old_index_sig != NULL)
         {
-          g_autoptr(GError) local_error = NULL;
-          old_index_sig = flatpak_load_file_at (repo_fd, "summary.idx.sig", cancellable, &local_error);
-          if (old_index_sig == NULL && !g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_NOT_FOUND))
-            {
-              g_propagate_error (error, g_steal_pointer (&local_error));
-              return FALSE;
-            }
+          struct stat stbuf;
+          if (!glnx_fstatat_allow_noent (repo_fd, path, &stbuf, AT_SYMLINK_NOFOLLOW, error))
+            return FALSE;
+          if (errno == ENOENT && !save_index_signature (repo, path, old_index_sig, cancellable, error))
+            return FALSE;
+        }
+      else if (!g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_NOT_FOUND))
+        {
+          g_propagate_error (error, g_steal_pointer (&local_error));
+          return FALSE;
         }
     }
 
