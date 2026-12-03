@@ -64,7 +64,7 @@ __flatpak_coredumpctl() {
                     -b --build-directory \
                     -m --coredumpctl-matches \
                     --extra-flatpak-args \
-                    --gdb-arguments \
+                    --debugger --debugger-arguments --gdb-arguments \
                 " -- "$cur")
                 return
                 ;;
