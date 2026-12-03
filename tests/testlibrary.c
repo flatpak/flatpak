@@ -3099,29 +3099,31 @@ ready (FlatpakTransaction *transaction)
 }
 
 static void
+assert_expected_install_op (FlatpakTransactionOperation *op)
+{
+  const char *arch = flatpak_get_default_arch ();
+  g_auto(GStrv) refs = g_new0 (char *, 4);
+
+  refs[0] = g_strdup_printf ("runtime/org.test.Platform/%s/master", arch);
+  refs[1] = g_strdup_printf ("app/org.test.Hello/%s/master", arch);
+  refs[2] = g_strdup_printf ("runtime/org.test.Hello.Locale/%s/master", arch);
+  g_assert_cmpint (flatpak_transaction_operation_get_operation_type (op), ==, FLATPAK_TRANSACTION_OPERATION_INSTALL);
+  g_assert_true (g_strv_contains ((const char * const *) refs, flatpak_transaction_operation_get_ref (op)));
+}
+
+static void
 new_op (FlatpakTransaction          *transaction,
         FlatpakTransactionOperation *op,
         FlatpakTransactionProgress  *progress)
 {
   g_autoptr(FlatpakTransactionOperation) current = NULL;
-  g_auto(GStrv) refs = NULL;
-
-  refs = g_new0 (char *, 4);
-  refs[0] = g_strdup_printf ("runtime/org.test.Platform/%s/master",
-                             flatpak_get_default_arch ());
-  refs[1] = g_strdup_printf ("app/org.test.Hello/%s/master",
-                             flatpak_get_default_arch ());
-  refs[2] = g_strdup_printf ("runtime/org.test.Hello.Locale/%s/master",
-                             flatpak_get_default_arch ());
-  refs[3] = NULL;
 
   new_op_count++;
 
   current = flatpak_transaction_get_current_operation (transaction);
   g_assert_true (op == current);
 
-  g_assert_cmpint (flatpak_transaction_operation_get_operation_type (op), ==, FLATPAK_TRANSACTION_OPERATION_INSTALL);
-  g_assert_true (g_strv_contains ((const char * const *) refs, flatpak_transaction_operation_get_ref (op)));
+  assert_expected_install_op (op);
 
   assert_cmpstr_free_lhs (flatpak_transaction_progress_get_status (progress),
                           ==, "Initializing");
@@ -3135,21 +3137,9 @@ op_done (FlatpakTransaction          *transaction,
          const char                  *commit,
          int                          result)
 {
-  g_auto(GStrv) refs = NULL;
-
-  refs = g_new0 (char *, 4);
-  refs[0] = g_strdup_printf ("runtime/org.test.Platform/%s/master",
-                             flatpak_get_default_arch ());
-  refs[1] = g_strdup_printf ("app/org.test.Hello/%s/master",
-                             flatpak_get_default_arch ());
-  refs[2] = g_strdup_printf ("runtime/org.test.Hello.Locale/%s/master",
-                             flatpak_get_default_arch ());
-  refs[3] = NULL;
-
   op_done_count++;
 
-  g_assert_cmpint (flatpak_transaction_operation_get_operation_type (op), ==, FLATPAK_TRANSACTION_OPERATION_INSTALL);
-  g_assert_true (g_strv_contains ((const char * const *) refs, flatpak_transaction_operation_get_ref (op)));
+  assert_expected_install_op (op);
 
   g_assert_cmpint (result, ==, 0);
 }
