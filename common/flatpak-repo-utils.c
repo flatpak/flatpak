@@ -1517,7 +1517,7 @@ flatpak_summary_apply_diff (GBytes *old,
     {
       uint32_t opdata = GUINT32_FROM_LE (ops[i]);
       uint32_t kind = (opdata & 0xf0000000) >> 28;
-      uint32_t size = opdata & 0x0fffffff;
+      uint32_t size = opdata & FLATPAK_SUMMARY_DIFF_LENGTH_MASK;
 
       switch (kind)
         {

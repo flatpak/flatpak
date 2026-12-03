@@ -171,10 +171,12 @@ GBytes *flatpak_summary_apply_diff (GBytes *old,
                                     GError **error);
 
 /* The high nibble of an encoded operation holds its kind. */
+#define FLATPAK_SUMMARY_DIFF_LENGTH_MASK 0x0fffffffU
+
 static inline uint32_t
 flatpak_summary_diff_take_chunk (size_t *remaining)
 {
-  uint32_t chunk = MIN (*remaining, 0x0fffffffU);
+  uint32_t chunk = MIN (*remaining, FLATPAK_SUMMARY_DIFF_LENGTH_MASK);
   *remaining -= chunk;
   return chunk;
 }
