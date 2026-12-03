@@ -298,7 +298,7 @@ flatpak_builtin_enter (int           argc,
   g_ptr_array_add (envp_array, NULL);
 
   argv_array = g_ptr_array_new_with_free_func (g_free);
-  for (int i = 1; i < rest_argc; i++)
+  for (size_t i = 1; i < (size_t) rest_argc; i++)
     g_ptr_array_add (argv_array, g_strdup (argv[rest_argv_start + i]));
   g_ptr_array_add (argv_array, NULL);
 
