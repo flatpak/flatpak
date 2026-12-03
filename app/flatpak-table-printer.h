@@ -63,14 +63,14 @@ int                 flatpak_table_printer_lookup_row (FlatpakTablePrinter *print
 void                flatpak_table_printer_print (FlatpakTablePrinter *printer);
 void                flatpak_table_printer_print_json (FlatpakTablePrinter *printer);
 void                flatpak_table_printer_print_full (FlatpakTablePrinter *printer,
-                                                      int                  skip,
+                                                      size_t               skip,
                                                       int                  columns,
-                                                      int                 *table_height,
+                                                      size_t              *table_height,
                                                       int                 *table_width);
 void                flatpak_table_printer_print_full_to_string (FlatpakTablePrinter *printer,
-                                                                int                  skip,
+                                                                size_t               skip,
                                                                 int                  columns,
-                                                                int                 *table_height,
+                                                                size_t              *table_height,
                                                                 int                 *table_width,
                                                                 GString             *out);
 int                 flatpak_table_printer_get_current_row (FlatpakTablePrinter *printer);

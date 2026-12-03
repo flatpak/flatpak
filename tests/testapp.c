@@ -367,11 +367,62 @@ test_table (void)
 }
 
 static void
+test_table_skip_wrapped_rows (void)
+{
+  g_autoptr(FlatpakTablePrinter) printer = flatpak_table_printer_new ();
+  g_autoptr(GString) out = g_string_new (NULL);
+  size_t rows = 0;
+
+  flatpak_table_printer_add_span (printer, "abcdef");
+  flatpak_table_printer_finish_row (printer);
+  flatpak_table_printer_add_span (printer, "xy");
+  flatpak_table_printer_finish_row (printer);
+  flatpak_table_printer_add_span (printer, "last");
+  flatpak_table_printer_finish_row (printer);
+
+  flatpak_table_printer_print_full_to_string (printer, 1, 3, &rows, NULL, out);
+  g_assert_cmpuint (rows, ==, 5);
+  g_assert_cmpstr (out->str, ==, "def\nxy\nlast");
+  g_string_truncate (out, 0);
+  flatpak_table_printer_print_full_to_string (printer, 3, 3, &rows, NULL, out);
+  g_assert_cmpuint (rows, ==, 5);
+  g_assert_cmpstr (out->str, ==, "last");
+  g_string_truncate (out, 0);
+  flatpak_table_printer_print_full_to_string (printer, (size_t) G_MAXINT + 1, 3, &rows, NULL, out);
+  g_assert_cmpstr (out->str, ==, "");
+
+  flatpak_table_printer_add_span (printer, "a" FLATPAK_ANSI_BOLD_ON "b" FLATPAK_ANSI_GREEN "界界"
+                                  FLATPAK_ANSI_BOLD_OFF FLATPAK_ANSI_COLOR_RESET);
+  flatpak_table_printer_finish_row (printer);
+  flatpak_table_printer_print_full_to_string (printer, 6, 3, &rows, NULL, out);
+  g_assert_cmpstr (out->str, ==, FLATPAK_ANSI_BOLD_ON FLATPAK_ANSI_GREEN "界界"
+                   FLATPAK_ANSI_BOLD_OFF FLATPAK_ANSI_COLOR_RESET);
+  g_assert_cmpuint (rows, ==, 8);
+
+  flatpak_table_printer_add_span (printer, "a\n界b");
+  flatpak_table_printer_finish_row (printer);
+  g_string_truncate (out, 0);
+  flatpak_table_printer_print_full_to_string (printer, 9, 3, &rows, NULL, out);
+  g_assert_cmpstr (out->str, ==, "界b");
+  g_assert_cmpuint (rows, ==, 10);
+
+  g_clear_pointer (&printer, flatpak_table_printer_free);
+  printer = flatpak_table_printer_new ();
+  flatpak_table_printer_add_span (printer, "a\tbcdef");
+  flatpak_table_printer_finish_row (printer);
+  g_string_truncate (out, 0);
+  flatpak_table_printer_print_full_to_string (printer, 1, 12, &rows, NULL, out);
+  g_assert_cmpstr (out->str, ==, "f");
+  g_assert_cmpuint (rows, ==, 2);
+}
+
+static void
 test_table_decimal (void)
 {
   GPrintFunc print_func;
   FlatpakTablePrinter *printer;
-  int rows, cols;
+  size_t rows;
+  int cols;
 
   g_assert_null (g_print_buffer);
   g_print_buffer = g_string_new ("");
@@ -452,7 +503,8 @@ test_table_expand (void)
 {
   GPrintFunc print_func;
   FlatpakTablePrinter *printer;
-  int rows, cols;
+  size_t rows;
+  int cols;
 
   g_assert_null (g_print_buffer);
   g_print_buffer = g_string_new ("");
@@ -511,7 +563,8 @@ test_table_shrink (void)
 {
   GPrintFunc print_func;
   FlatpakTablePrinter *printer;
-  int rows, cols;
+  size_t rows;
+  int cols;
 
   g_assert_null (g_print_buffer);
   g_print_buffer = g_string_new ("");
@@ -578,7 +631,8 @@ test_table_shrink_more (void)
 {
   GPrintFunc print_func;
   FlatpakTablePrinter *printer;
-  int rows, cols;
+  size_t rows;
+  int cols;
 
   g_assert_null (g_print_buffer);
   g_print_buffer = g_string_new ("");
@@ -643,6 +697,18 @@ test_parse_datetime (void)
 }
 
 static void
+test_progress_bar_length (void)
+{
+  g_assert_cmpint (progress_bar_length (10, 80, "界", "100%", 0), ==, 2);
+  g_assert_cmpint (progress_bar_length (80, 12, "Updating", "100%", 4), ==, 0);
+  g_assert_cmpint (progress_bar_length (12, 80, "Updating", "100%", 4), ==, 0);
+  g_assert_cmpint (progress_bar_length (18, 80, "Updating", "100%", 4), ==, 0);
+  g_assert_cmpint (progress_bar_length (19, 80, "Updating", "100%", 4), ==, 1);
+  g_assert_cmpint (progress_bar_length (19, 80, "Updating", "100 %", 4), ==, 0);
+  g_assert_cmpint (progress_bar_length (80, 80, "Updating", "100%", 4), ==, 20);
+}
+
+static void
 test_format_progress_remaining_time (void)
 {
   g_autofree char *remaining = NULL;
@@ -693,12 +759,14 @@ main (int argc, char *argv[])
   g_test_add_func ("/app/fancy-output", test_fancy_output);
   g_test_add_func ("/app/format-choices", test_format_choices);
   g_test_add_func ("/app/format-progress-remaining-time", test_format_progress_remaining_time);
+  g_test_add_func ("/app/progress-bar-length", test_progress_bar_length);
   g_test_add_func ("/app/looks-like-branch", test_looks_like_branch);
   g_test_add_func ("/app/number-prompt", test_number_prompt);
   g_test_add_func ("/app/parse-datetime", test_parse_datetime);
   g_test_add_func ("/app/parse-numbers", test_parse_numbers);
   g_test_add_func ("/app/string-ellipsize", test_string_ellipsize);
   g_test_add_func ("/app/table", test_table);
+  g_test_add_func ("/app/table-skip-wrapped-rows", test_table_skip_wrapped_rows);
   g_test_add_func ("/app/table-decimal", test_table_decimal);
   g_test_add_func ("/app/table-expand", test_table_expand);
   g_test_add_func ("/app/table-shrink", test_table_shrink);

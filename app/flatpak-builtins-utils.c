@@ -1029,6 +1029,14 @@ format_duration (guint64 duration)
     return g_strdup_printf ("%02d:%02d", m, s);
 }
 
+int
+progress_bar_length (int columns, int table_width, const char *label, const char *percentage, int speed_width)
+{
+  int64_t available = (int64_t) MIN (columns, table_width) - cell_width (label) -
+                      cell_width (percentage) - speed_width - 2;
+  return CLAMP (available, 0, 20);
+}
+
 char *
 format_progress_remaining_time (guint64 bytes_transferred,
                                 guint64 bytes_total,
@@ -1292,64 +1300,100 @@ skip_escape_sequence (const char *p)
   return p;
 }
 
-/* A variant of g_utf8_strlen that skips Escape sequences,
- * and takes character width into account
- */
+char *
+copy_styled_suffix (const char *text, const char *suffix)
+{
+  g_autoptr(GString) result = g_string_new (NULL);
+
+  while (text < suffix)
+    {
+      const char *escape = memchr (text, '\x1b', suffix - text);
+      if (escape == NULL)
+        break;
+
+      text = skip_escape_sequence (escape);
+      if (text[-1] == 'm')
+        g_string_append_len (result, escape, text - escape);
+    }
+
+  g_string_append (result, suffix);
+  return g_string_free (g_steal_pointer (&result), FALSE);
+}
+
+static gboolean
+next_character_width (const char **text, int *width)
+{
+  const char *p = *text;
+
+  while (*p == '\x1b')
+    p = skip_escape_sequence (p);
+
+  if (*p == '\0')
+    {
+      *text = p;
+      return FALSE;
+    }
+
+  gunichar c = g_utf8_get_char (p);
+  if (g_unichar_iswide (c))
+    *width = 2;
+  else
+    *width = g_unichar_iszerowidth (c) ? 0 : 1;
+  *text = g_utf8_next_char (p);
+  return TRUE;
+}
+
 int
 cell_width (const char *text)
 {
-  const char *p = text;
-  gunichar c;
+  int char_width;
   int width = 0;
+  int max_width = 0;
+
+  while (next_character_width (&text, &char_width))
+    {
+      if (text[-1] == '\n')
+        {
+          max_width = MAX (width, max_width);
+          width = 0;
+        }
+      else if (text[-1] == '\t')
+        width += 8 - width % 8;
+      else
+        width += char_width;
+    }
+
+  return MAX (width, max_width);
+}
+
+const char *
+next_wrapped_line (const char *text,
+                   int         columns)
+{
+  const char *p = text;
+  int remaining = columns;
 
   while (*p)
     {
-      while (*p && *p == '\x1b')
-        p = skip_escape_sequence (p);
+      const char *start = p;
+      int width;
 
-      if (!*p)
+      if (!next_character_width (&p, &width))
         break;
+      if (p[-1] == '\n')
+        return p;
+      if (p[-1] == '\t')
+        {
+          int column = columns - remaining;
+          remaining = MAX (1, remaining - (8 - column % 8));
+          continue;
+        }
 
-      c = g_utf8_get_char (p);
+      gboolean line_has_cells = remaining < columns;
+      if (width > remaining && line_has_cells)
+        return start;
 
-      if (g_unichar_iswide (c))
-        width += 2;
-      else if (!g_unichar_iszerowidth (c))
-        width += 1;
-
-      p = g_utf8_next_char (p);
-    }
-
-  return width;
-}
-
-/* Advance text by num cells, skipping Escape sequences,
- * and taking character width into account
- */
-const char *
-cell_advance (const char *text,
-              int         num)
-{
-  const char *p = text;
-  gunichar c;
-  int width = 0;
-
-  while (width < num)
-    {
-      while (*p && *p == '\x1b')
-        p = skip_escape_sequence (p);
-
-      if (!*p)
-        break;
-
-      c = g_utf8_get_char (p);
-
-      if (g_unichar_iswide (c))
-        width += 2;
-      else if (!g_unichar_iszerowidth (c))
-        width += 1;
-
-      p = g_utf8_next_char (p);
+      remaining = MAX (0, remaining - width);
     }
 
   return p;
