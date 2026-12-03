@@ -1574,13 +1574,6 @@ flatpak_summary_generate_diff (GVariant *old_v,
   g_autoptr(GBytes) diff_uncompressed = NULL;
   g_autoptr(GBytes) diff_compressed = NULL;
 
-  /* Both the literal payload and the reconstructed summary use guint lengths. */
-  if (g_variant_get_size (new_v) > G_MAXUINT)
-    {
-      flatpak_fail (error, "Summary too large for a summary diff");
-      return NULL;
-    }
-
   DiffData data = {
     g_variant_get_data (old_v),
     g_variant_get_data (new_v),
@@ -2160,7 +2153,9 @@ generate_summary_index (OstreeRepo   *repo,
       if  (subsummary_content == NULL)
         return NULL;  /* This really should always be there as we're supposed to index it */
 
-      if (old_index_v)
+      /* Deltas reconstruct into a GByteArray. Publish just the full
+       * subsummary if its size exceeds the array's guint length. */
+      if (old_index_v && g_variant_get_size (subsummary_content) <= G_MAXUINT)
         {
           VarSummaryIndexRef old_index = var_summary_index_from_gvariant (old_index_v);
           VarSummaryIndexSubsummariesRef old_subsummaries = var_summary_index_get_subsummaries (old_index);
