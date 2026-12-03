@@ -18,6 +18,40 @@
 #include "flatpak-run-private.h"
 #include "flatpak-run-x11-private.h"
 
+static gssize
+write_no_bytes (GOutputStream *stream,
+                const void    *buffer,
+                gsize          count,
+                GCancellable  *cancellable,
+                GError       **error)
+{
+  return 0;
+}
+
+static void
+test_gzip_no_progress (void)
+{
+  if (g_test_subprocess ())
+    {
+      g_autoptr(GBytes) plain = g_bytes_new_static ("test", 4);
+      g_autoptr(GError) error = NULL;
+      g_autoptr(GBytes) compressed = flatpak_zlib_compress_bytes (plain, 1, &error);
+      g_autoptr(GBytes) result = NULL;
+      GOutputStreamClass *stream_class = g_type_class_ref (G_TYPE_CONVERTER_OUTPUT_STREAM);
+
+      g_assert_no_error (error);
+      stream_class->write_fn = write_no_bytes;
+      result = flatpak_zlib_decompress_bytes (compressed, &error);
+      g_assert_error (error, G_IO_ERROR, G_IO_ERROR_INVALID_DATA);
+      g_assert_null (result);
+      g_type_class_unref (stream_class);
+      return;
+    }
+
+  g_test_trap_subprocess (NULL, 5 * G_USEC_PER_SEC, 0);
+  g_test_trap_assert_passed ();
+}
+
 static void
 test_gzip_large_input (void)
 {
@@ -1684,6 +1718,7 @@ main (int argc, char *argv[])
   g_test_add_func ("/common/summary-diff-output-size", test_summary_diff_output_size);
   g_test_add_func ("/common/summary-diff-operation-table", test_summary_diff_operation_table);
   g_test_add_func ("/common/gzip-large-input", test_gzip_large_input);
+  g_test_add_func ("/common/gzip-no-progress", test_gzip_no_progress);
   g_test_add_func ("/common/subpaths-merge", test_subpaths_merge);
   g_test_add_func ("/common/appdata", test_parse_appdata);
   g_test_add_func ("/common/appdata-nested-names", test_parse_appdata_nested_names);
