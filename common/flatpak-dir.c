@@ -13863,7 +13863,7 @@ flatpak_dir_remote_fetch_summary (FlatpakDir   *self,
     }
   else
     {
-      if (only_cached)
+      if (only_cached && !is_local)
         {
           if (!flatpak_dir_remote_load_cached_summary (self, name_or_uri, NULL, NULL, ".sig",
                                                        &summary, &summary_sig, cancellable, error))
@@ -14025,7 +14025,7 @@ flatpak_dir_remote_fetch_summary_index (FlatpakDir   *self,
   flatpak_dir_remote_load_cached_summary (self, name_or_uri, NULL, ".idx", ".idx.sig",
                                           &cached_index, &cached_index_sig, cancellable, &cache_error);
 
-  if (only_cached)
+  if (only_cached && !is_local)
     {
       if (cached_index == NULL)
         {
@@ -14180,7 +14180,7 @@ flatpak_dir_remote_fetch_indexed_summary (FlatpakDir   *self,
       g_autoptr(GBytes) old_summary = NULL;
 
       /* Else fetch it */
-      if (only_cached)
+      if (only_cached && !is_local)
         {
           g_propagate_error (error, g_steal_pointer (&cache_error));
           return FALSE;
