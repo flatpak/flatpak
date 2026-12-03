@@ -874,24 +874,11 @@ flatpak_oci_copy_labels (GHashTable *source,
 size_t
 flatpak_oci_image_add_history (FlatpakOciImage *image)
 {
-  FlatpakOciImageHistory **old;
-  size_t i, index, old_len;
+  size_t index = ptrv_count ((gpointer *) image->history);
 
-  old = image->history;
-
-  for (old_len = 0; old != NULL && old[old_len] != NULL; old_len++)
-    ;
-
-  image->history = g_new0 (FlatpakOciImageHistory *, old_len + 2);
-  for (i = 0; i < old_len; i++)
-    image->history[i] = old[i];
-
-  index = i;
-
-  image->history[i++] = g_new0 (FlatpakOciImageHistory, 1);
-  image->history[i++] = NULL;
-
-  g_free (old);
+  image->history = g_renew (FlatpakOciImageHistory *, image->history, index + 2);
+  image->history[index] = g_new0 (FlatpakOciImageHistory, 1);
+  image->history[index + 1] = NULL;
 
   return index;
 }
