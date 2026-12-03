@@ -140,6 +140,7 @@ gboolean flatpak_repo_collect_sizes (OstreeRepo   *repo,
                                      GError      **error);
 GVariant *flatpak_commit_get_extra_data_sources (GVariant *commitv,
                                                  GError  **error);
+/* Add to each non-NULL size total and return the number of sources. */
 size_t flatpak_add_extra_data_sizes (GVariant *extra_data_sources,
                                      guint64  *installed_size,
                                      guint64  *download_size);
