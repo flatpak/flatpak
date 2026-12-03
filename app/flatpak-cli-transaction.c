@@ -298,7 +298,8 @@ progress_changed_cb (FlatpakTransactionProgress *progress,
   g_autoptr(FlatpakTransactionOperation) op = flatpak_transaction_get_current_operation (self);
   g_autoptr(GString) str = g_string_new ("");
   int i;
-  int n_full, partial;
+  int n_full;
+  size_t partial;
   g_autofree char *speed = NULL;
   int bar_length;
   const char *partial_blocks[] = {
@@ -342,8 +343,6 @@ progress_changed_cb (FlatpakTransactionProgress *progress,
 
   n_full = (bar_length * percent) / 100;
   partial = (((bar_length * percent) % 100) * G_N_ELEMENTS (partial_blocks)) / 100;
-  /* The above should guarantee this: */
-  g_assert (partial >= 0);
   g_assert (partial < G_N_ELEMENTS (partial_blocks));
 
   g_string_append (str, cli->progress_msg);

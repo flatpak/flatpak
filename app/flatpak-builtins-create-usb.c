@@ -52,8 +52,8 @@ static GOptionEntry options[] = {
 
 typedef struct CommitAndSubpaths
 {
-  gchar  *commit;
-  gchar **subpaths;
+  char  *commit;
+  char **subpaths;
 } CommitAndSubpaths;
 
 static void

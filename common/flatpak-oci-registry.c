@@ -1970,7 +1970,7 @@ static gboolean
 delta_copy_data (GInputStream   *in,
                  GOutputStream  *out,
                  gsize           size,
-                 guchar         *buffer,
+                 unsigned char  *buffer,
                  GCancellable   *cancellable,
                  GError        **error)
 {
@@ -1998,8 +1998,8 @@ delta_add_data (GInputStream   *in1,
                 GInputStream   *in2,
                 GOutputStream  *out,
                 gsize           size,
-                guchar         *buffer1,
-                guchar         *buffer2,
+                unsigned char  *buffer1,
+                unsigned char  *buffer2,
                 GCancellable   *cancellable,
                 GError        **error)
 {
