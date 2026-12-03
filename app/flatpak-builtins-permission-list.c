@@ -174,7 +174,7 @@ flatpak_builtin_permission_list (int argc, char **argv,
     return FALSE;
 
   printer = flatpak_table_printer_new ();
-  int i;
+  size_t i;
 
   i = 0;
   flatpak_table_printer_set_column_title (printer, i++, _("Table"));

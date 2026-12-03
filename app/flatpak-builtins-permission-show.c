@@ -110,7 +110,7 @@ flatpak_builtin_permission_show (int argc, char **argv,
   XdpDbusPermissionStore *store = NULL;
   const char *app_id;
   g_autoptr(FlatpakTablePrinter) printer = NULL;
-  int i;
+  size_t i;
   g_auto(GStrv) tables = NULL;
 
   context = g_option_context_new (_("APP_ID - Show permissions for an app"));

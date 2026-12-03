@@ -62,7 +62,7 @@ struct _FlatpakCliTransaction
   gboolean             updating;
   gboolean             uninstalling;
 
-  int                  download_col;
+  size_t               download_col;
 
   FlatpakTablePrinter *printer;
   size_t               progress_row;
@@ -1218,8 +1218,8 @@ print_permissions (FlatpakCliTransaction *self,
   g_autoptr(GPtrArray) system_bus_own = g_ptr_array_new_with_free_func (g_free);
   g_autoptr(GPtrArray) tags = g_ptr_array_new_with_free_func (g_free);
   g_autoptr(FlatpakTablePrinter) printer = NULL;
-  int max_permission_width;
-  int n_permission_cols;
+  size_t max_permission_width;
+  size_t n_permission_cols;
   int j;
   int rows, cols;
   const char *on = "";
@@ -1285,7 +1285,7 @@ print_permissions (FlatpakCliTransaction *self,
     max_permission_width = MAX (max_permission_width, strlen (g_ptr_array_index (permissions, i)));
 
   /* At least 4 columns, but more if we're guaranteed to fit */
-  n_permission_cols =  MAX (4, cols / (max_permission_width + 4));
+  n_permission_cols = MAX (4, (size_t) cols / (max_permission_width + 4));
 
   printer = flatpak_table_printer_new ();
   for (size_t i = 0; i < permissions->len; i++)
@@ -1306,7 +1306,7 @@ print_permissions (FlatpakCliTransaction *self,
     }
   flatpak_table_printer_finish_row (printer);
 
-  for (int i = 0; i < n_permission_cols; i++)
+  for (size_t i = 0; i < n_permission_cols; i++)
     flatpak_table_printer_set_column_expand (printer, i, TRUE);
 
   flatpak_table_printer_print_full (printer, 0, cols, NULL, NULL);
@@ -1359,7 +1359,7 @@ transaction_ready_pre_auth (FlatpakTransaction *transaction)
   FlatpakCliTransaction *self = FLATPAK_CLI_TRANSACTION (transaction);
   g_autolist(FlatpakTransactionOperation) ops = flatpak_transaction_get_operations (transaction);
   GList *l;
-  int i;
+  size_t i;
   FlatpakTablePrinter *printer;
   const char *op_shorthand[] = { "i", "u", "i", "r", "i" };
 

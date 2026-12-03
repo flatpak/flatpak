@@ -1141,7 +1141,7 @@ flatpak_build_file_va (GFile  *base,
   g_autoptr(GFile) res = g_object_ref (base);
   const char *arg;
 
-  while ((arg = va_arg (args, const gchar *)))
+  while ((arg = va_arg (args, const char *)))
     {
       g_autoptr(GFile) child = g_file_resolve_relative_path (res, arg);
       g_set_object (&res, child);
