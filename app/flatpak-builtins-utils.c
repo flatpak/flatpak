@@ -1336,30 +1336,36 @@ character_width (gunichar c)
   return g_unichar_iszerowidth (c) ? 0 : 1;
 }
 
+static gboolean
+next_character_width (const char **text, int *width)
+{
+  const char *p = *text;
+
+  while (*p == '\x1b')
+    p = skip_escape_sequence (p);
+
+  if (*p == '\0')
+    {
+      *text = p;
+      return FALSE;
+    }
+
+  *width = character_width (g_utf8_get_char (p));
+  *text = g_utf8_next_char (p);
+  return TRUE;
+}
+
 /* A variant of g_utf8_strlen that skips Escape sequences,
  * and takes character width into account
  */
 int
 cell_width (const char *text)
 {
-  const char *p = text;
-  gunichar c;
+  int char_width;
   int width = 0;
 
-  while (*p)
-    {
-      while (*p && *p == '\x1b')
-        p = skip_escape_sequence (p);
-
-      if (!*p)
-        break;
-
-      c = g_utf8_get_char (p);
-
-      width += character_width (c);
-
-      p = g_utf8_next_char (p);
-    }
+  while (next_character_width (&text, &char_width))
+    width += char_width;
 
   return width;
 }
@@ -1376,19 +1382,14 @@ next_wrapped_line (const char *text,
       const char *start = p;
       int width;
 
-      while (*p && *p == '\x1b')
-        p = skip_escape_sequence (p);
-
-      if (!*p)
+      if (!next_character_width (&p, &width))
         break;
 
-      width = character_width (g_utf8_get_char (p));
       gboolean line_has_cells = remaining < columns;
       if (width > remaining && line_has_cells)
         return start;
 
       remaining = MAX (0, remaining - width);
-      p = g_utf8_next_char (p);
     }
 
   return p;
