@@ -507,7 +507,7 @@ normalize_port (const char *scheme,
                 int         port)
 {
   const char *default_schemes[3] = { NULL };
-  int i;
+  size_t i;
 
   switch (port)
     {
