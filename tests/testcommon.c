@@ -53,6 +53,25 @@ test_gzip_no_progress (void)
 }
 
 static void
+test_gzip_multiple_chunks (void)
+{
+  static const unsigned char data[2 * 65536 + 1] = {
+    [0] = 1, [65536] = 2, [2 * 65536] = 3
+  };
+  g_autoptr(GBytes) input = g_bytes_new_static (data, sizeof data);
+  g_autoptr(GError) error = NULL;
+  g_autoptr(GBytes) compressed = flatpak_zlib_compress_bytes (input, 0, &error);
+  g_autoptr(GBytes) decoded = NULL;
+
+  g_assert_no_error (error);
+  g_assert_cmpuint (g_bytes_get_size (compressed), >, 65536);
+  decoded = flatpak_zlib_decompress_bytes (compressed, &error);
+  g_assert_no_error (error);
+  g_assert_nonnull (decoded);
+  g_assert_true (g_bytes_equal (decoded, input));
+}
+
+static void
 test_gzip_large_input (void)
 {
 #if GLIB_SIZEOF_SIZE_T > 4
@@ -1720,6 +1739,7 @@ main (int argc, char *argv[])
   g_test_add_func ("/common/summary-diff-operation-table", test_summary_diff_operation_table);
   g_test_add_func ("/common/gzip-large-input", test_gzip_large_input);
   g_test_add_func ("/common/gzip-no-progress", test_gzip_no_progress);
+  g_test_add_func ("/common/gzip-multiple-chunks", test_gzip_multiple_chunks);
   g_test_add_func ("/common/subpaths-merge", test_subpaths_merge);
   g_test_add_func ("/common/appdata", test_parse_appdata);
   g_test_add_func ("/common/appdata-nested-names", test_parse_appdata_nested_names);
