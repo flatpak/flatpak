@@ -2238,6 +2238,7 @@ flatpak_repo_gc_digested_summaries (OstreeRepo *repo,
                                     const char *index_digest,           /* The digest of the current (new) index (if any) */
                                     const char *old_index_digest,       /* The digest of the previous index (if any) */
                                     GBytes *old_index_sig,
+                                    GHashTable *previous_subsummaries,
                                     GHashTable *digested_summaries,     /* generated */
                                     GHashTable *digested_summary_cache, /* generated + referenced */
                                     GCancellable *cancellable,
@@ -2280,7 +2281,8 @@ flatpak_repo_gc_digested_summaries (OstreeRepo *repo,
               g_autofree char *sha256 = g_strndup (dent->d_name, 64);
 
               /* Keep all the referenced summaries */
-              if (g_hash_table_contains (digested_summary_cache, sha256))
+              if (g_hash_table_contains (digested_summary_cache, sha256) ||
+                  g_hash_table_contains (previous_subsummaries, sha256))
                 {
                   g_info ("Keeping referenced summary %s", dent->d_name);
                   continue;
@@ -2368,6 +2370,7 @@ flatpak_repo_update (OstreeRepo   *repo,
 {
   g_autoptr(GHashTable) commit_data_cache = NULL;
   g_autoptr(GHashTable) verified_digests = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
+  g_autoptr(GHashTable) previous_subsummaries = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
   g_autoptr(GVariant) compat_summary = NULL;
   g_autoptr(GVariant) summary_index = NULL;
   g_autoptr(GVariant) old_index = NULL;
@@ -2518,6 +2521,19 @@ flatpak_repo_update (OstreeRepo   *repo,
       int repo_fd = ostree_repo_get_dfd (repo);
       g_autofree char *path = g_strconcat ("summaries/", old_index_digest, ".idx.sig", NULL);
       struct stat stbuf;
+      VarSummaryIndexRef index = var_summary_index_from_gvariant (old_index);
+      VarSummaryIndexSubsummariesRef entries = var_summary_index_get_subsummaries (index);
+      size_t n_entries = var_summary_index_subsummaries_get_length (entries);
+
+      for (size_t i = 0; i < n_entries; i++)
+        {
+          VarSummaryIndexSubsummariesEntryRef entry = var_summary_index_subsummaries_get_at (entries, i);
+          VarSubsummaryRef subsummary = var_summary_index_subsummaries_entry_get_value (entry);
+          size_t len;
+          const unsigned char *checksum = var_subsummary_peek_checksum (subsummary, &len);
+          if (len == OSTREE_SHA256_DIGEST_LEN)
+            g_hash_table_add (previous_subsummaries, ostree_checksum_from_bytes (checksum));
+        }
 
       /* Older publishers could name a large index using a truncated hash.
        * Its unversioned signature identifies the copy clients still request. */
@@ -2572,7 +2588,8 @@ flatpak_repo_update (OstreeRepo   *repo,
 
   if (!disable_index &&
       !flatpak_repo_gc_digested_summaries (repo, index_digest, old_index_digest, old_index_sig,
-                                           digested_summaries, digested_summary_cache, cancellable, error))
+                                           previous_subsummaries, digested_summaries, digested_summary_cache,
+                                           cancellable, error))
     return FALSE;
 
   return TRUE;

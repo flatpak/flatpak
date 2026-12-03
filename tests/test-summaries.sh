@@ -295,4 +295,15 @@ assert_not_has_file "$legacy_sig"
 
 ok "keep a legacy index signature for one update"
 
+previous_digest=$(active_subset_for_arch repos/test aarch64)
+while read -r ref; do
+    ostree --repo=repos/test refs --delete "$ref"
+done < <(ostree --repo=repos/test refs | grep -E '/aarch64(/|$)')
+$FLATPAK build-update-repo --no-update-appstream repos/test >&2
+assert_streq "$(gunzip_sha256 "repos/test/summaries/$previous_digest.gz")" "$previous_digest"
+$FLATPAK build-update-repo --no-update-appstream repos/test >&2
+assert_not_has_file "repos/test/summaries/$previous_digest.gz"
+
+ok "retain a previous subsummary for one update without delta history"
+
 done_testing
