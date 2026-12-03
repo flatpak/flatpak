@@ -656,14 +656,15 @@ flatpak_builtin_build (int argc, char **argv, GCancellable *cancellable, GError 
 
   flatpak_bwrap_envp_to_args (bwrap);
 
-  if (!flatpak_bwrap_bundle_args (bwrap, 1, -1, FALSE, error))
+  if (!flatpak_bwrap_bundle_args (bwrap, 1, FALSE, error))
     return FALSE;
 
   flatpak_bwrap_add_args (bwrap, "--", command, NULL);
 
-  flatpak_bwrap_append_argsv (bwrap,
-                              &argv[rest_argv_start + 2],
-                              rest_argc - 2);
+  if (rest_argc > 2)
+    flatpak_bwrap_append_argsv (bwrap,
+                                &argv[rest_argv_start + 2],
+                                rest_argc - 2);
 
   g_ptr_array_add (bwrap->argv, NULL);
 
