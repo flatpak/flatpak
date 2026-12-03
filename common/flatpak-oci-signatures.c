@@ -187,7 +187,6 @@ flatpak_oci_verify_signature (OstreeRepo *repo,
   g_auto(gpgme_data_t) plain_buffer = NULL;
   gpgme_verify_result_t vresult;
   gpgme_signature_t sig;
-  int valid_count;
   g_autoptr(GString) plain = NULL;
   g_autoptr(GBytes) plain_bytes = NULL;
   g_autoptr(FlatpakJson) json = NULL;
@@ -233,14 +232,13 @@ flatpak_oci_verify_signature (OstreeRepo *repo,
 
   vresult = gpgme_op_verify_result (context);
 
-  valid_count = 0;
   for (sig = vresult->signatures; sig != NULL; sig = sig->next)
     {
       if (signature_is_valid (sig))
-        valid_count++;
+        break;
     }
 
-  if (valid_count == 0)
+  if (sig == NULL)
     {
       g_set_error_literal (error, G_IO_ERROR, G_IO_ERROR_FAILED,
                            "GPG signatures found, but none are in trusted keyring");
@@ -293,7 +291,7 @@ flatpak_oci_signatures_load_from_dfd (FlatpakOciSignatures *self,
                                       GCancellable         *cancellable,
                                       GError              **error)
 {
-  for (guint i = 1; i < G_MAXUINT; i++)
+  for (unsigned int i = 1; i < G_MAXUINT; i++)
     {
       g_autofree char *filename = g_strdup_printf ("signature-%u", i);
       g_autoptr(GError) local_error = NULL;
@@ -321,9 +319,9 @@ flatpak_oci_signatures_save_to_dfd (FlatpakOciSignatures *self,
                                     GCancellable         *cancellable,
                                     GError              **error)
 {
-  for (guint i = 0; i < self->signatures->len; i++)
+  for (size_t i = 0; i < self->signatures->len; i++)
     {
-      g_autofree char *filename = g_strdup_printf ("signature-%u", i + 1);
+      g_autofree char *filename = g_strdup_printf ("signature-%zu", i + 1);
       GBytes *signature = g_ptr_array_index (self->signatures, i);
       gconstpointer data;
       gsize size;
@@ -411,7 +409,7 @@ flatpak_oci_signatures_verify (FlatpakOciSignatures *self,
                                        port_prefix ? port_prefix : "",
                                        repository_name);
 
-  for (guint i = 0; i < self->signatures->len; i++)
+  for (size_t i = 0; i < self->signatures->len; i++)
     {
       g_autoptr(FlatpakOciSignature) signature = NULL;
       g_autoptr(GError) local_error = NULL;
