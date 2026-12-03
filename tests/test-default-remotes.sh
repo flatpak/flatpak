@@ -131,4 +131,32 @@ assert_remote_has_no_config added-default xa.filter
 
 ok "override default filter"
 
+missing_repofile="http://127.0.0.1:${port}/missing.flatpakrepo"
+httpd_clear_log
+${FLATPAK} --system remote-add --if-not-exists added-default "$missing_repofile"
+assert_not_file_has_content httpd-log 'GET /missing.flatpakrepo'
+if ${FLATPAK} --system remote-add --if-not-exists new-remote "$missing_repofile"; then
+    assert_not_reached "should require the descriptor to add a new remote"
+fi
+assert_file_has_content httpd-log 'GET /missing.flatpakrepo'
+
+ok "skip download for an existing unfiltered remote"
+
+${FLATPAK} --system remote-add --if-not-exists --filter="${test_srcdir}/test.filter" added-default "$missing_repofile"
+assert_remote_has_config added-default xa.filter "${test_srcdir}/test.filter"
+
+# Replace an existing filter even if the descriptor is unavailable.
+cp "${test_srcdir}/test.filter" replacement.filter
+httpd_clear_log
+${FLATPAK} --system remote-add --if-not-exists --filter="$PWD/replacement.filter" added-default "$missing_repofile"
+assert_remote_has_config added-default xa.filter "$PWD/replacement.filter"
+assert_not_file_has_content httpd-log 'GET /missing.flatpakrepo'
+
+cp added-default.flatpakrepo repos/clear-filter.flatpakrepo
+${FLATPAK} --system remote-add --if-not-exists added-default "http://127.0.0.1:${port}/clear-filter.flatpakrepo"
+assert_file_has_content httpd-log 'GET /clear-filter.flatpakrepo'
+assert_remote_has_no_config added-default xa.filter
+
+ok "download only when needed to update an existing filter"
+
 done_testing

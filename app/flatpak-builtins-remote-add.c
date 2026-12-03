@@ -297,6 +297,7 @@ flatpak_builtin_remote_add (int argc, char **argv,
   g_autofree char *remote_url = NULL;
   const char *remote_name;
   const char *location = NULL;
+  gboolean remote_exists;
   g_autoptr(GKeyFile) config = NULL;
   g_autoptr(GBytes) gpg_data = NULL;
   g_autoptr(GError) local_error = NULL;
@@ -333,12 +334,26 @@ flatpak_builtin_remote_add (int argc, char **argv,
   remote_name = argv[1];
   location = argv[2];
 
+  remotes = flatpak_dir_list_remotes (dir, cancellable, error);
+  if (remotes == NULL)
+    return FALSE;
+  remote_exists = g_strv_contains ((const char **) remotes, remote_name);
+
   if (opt_from ||
       flatpak_file_arg_has_suffix (location, ".flatpakrepo"))
     {
-      config = load_options (remote_name, location, &gpg_data, error);
-      if (config == NULL)
-        return FALSE;
+      /* For an existing remote, only the filter can change. Avoid fetching a
+       * descriptor unless we need it to replace or clear an existing filter. */
+      if (remote_exists && opt_if_not_exists &&
+          (g_str_has_prefix (location, "http:") || g_str_has_prefix (location, "https:")) &&
+          (opt_filter != NULL || flatpak_dir_compare_remote_filter (dir, remote_name, NULL)))
+        config = g_key_file_new ();
+      else
+        {
+          config = load_options (remote_name, location, &gpg_data, error);
+          if (config == NULL)
+            return FALSE;
+        }
     }
   else
     {
@@ -361,11 +376,7 @@ flatpak_builtin_remote_add (int argc, char **argv,
   if (!get_config_from_opts (config, remote_name, &gpg_data, error))
     return FALSE;
 
-  remotes = flatpak_dir_list_remotes (dir, cancellable, error);
-  if (remotes == NULL)
-    return FALSE;
-
-  if (g_strv_contains ((const char **) remotes, remote_name))
+  if (remote_exists)
     {
       if (opt_if_not_exists)
         {
