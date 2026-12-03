@@ -2964,7 +2964,7 @@ flatpak_dir_remove_oci_files (FlatpakDir   *self,
   return TRUE;
 }
 
-static gchar *
+static char *
 flatpak_dir_revokefs_fuse_create_mountpoint (FlatpakDecomposed *ref,
                                              GError           **error)
 {
