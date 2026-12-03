@@ -74,6 +74,7 @@ flatpak_bwrap_free (FlatpakBwrap *bwrap)
   g_array_unref (bwrap->fds);
   g_strfreev (bwrap->envp);
   g_clear_pointer (&bwrap->runtime_dir_members, g_ptr_array_unref);
+  g_clear_pointer (&bwrap->runtime_dir_export_symlinks, g_ptr_array_unref);
   g_free (bwrap);
 }
 
@@ -248,6 +249,16 @@ flatpak_bwrap_append_bwrap (FlatpakBwrap *bwrap,
       for (i = 0; i < other->runtime_dir_members->len; i++)
         g_ptr_array_add (bwrap->runtime_dir_members,
                          g_strdup (g_ptr_array_index (other->runtime_dir_members, i)));
+    }
+
+  if (other->runtime_dir_export_symlinks != NULL)
+    {
+      if (bwrap->runtime_dir_export_symlinks == NULL)
+        bwrap->runtime_dir_export_symlinks = g_ptr_array_new_with_free_func (g_free);
+
+      for (i = 0; i < other->runtime_dir_export_symlinks->len; i++)
+        g_ptr_array_add (bwrap->runtime_dir_export_symlinks,
+                         g_strdup (g_ptr_array_index (other->runtime_dir_export_symlinks, i)));
     }
 }
 
@@ -437,44 +448,109 @@ flatpak_bwrap_add_runtime_dir_member (FlatpakBwrap *bwrap,
   g_ptr_array_add (bwrap->runtime_dir_members, g_strdup (name));
 }
 
+void
+flatpak_bwrap_add_runtime_dir_export_symlink (FlatpakBwrap *bwrap,
+                                              const char   *member,
+                                              const char   *target)
+{
+  if (bwrap->runtime_dir_export_symlinks == NULL)
+    bwrap->runtime_dir_export_symlinks = g_ptr_array_new_with_free_func (g_free);
+
+  g_ptr_array_add (bwrap->runtime_dir_export_symlinks, g_strdup (member));
+  g_ptr_array_add (bwrap->runtime_dir_export_symlinks, g_strdup (target));
+}
+
 static void
-expect_symlink (const char *host_path,
+expect_symlink (int         dirfd,
+                const char *member,
                 const char *target)
 {
-  /* This shouldn't fail in practice, so there's not much point in
-   * translating the warning */
-  if (symlink (target, host_path) < 0 && errno != EEXIST)
+  g_autoptr(GError) local_error = NULL;
+  g_autofree char *got = NULL;
+  g_autofree char *parent_path = g_path_get_dirname (member);
+  g_autofree char *leaf_owned = g_path_get_basename (member);
+  const char *leaf = leaf_owned;
+  glnx_autofd int parent_fd_owned = -1;
+  int parent_fd;
+
+  if (strcmp (parent_path, ".") != 0)
     {
-      g_warning ("Unable to create symlink at %s: %s",
-                 host_path, g_strerror (errno));
+      parent_fd_owned = glnx_chase_and_mkdirat (dirfd, parent_path,
+                                                GLNX_CHASE_RESOLVE_BENEATH,
+                                                0755,
+                                                &local_error);
+      if (parent_fd_owned < 0)
+        {
+          g_warning ("Unable to resolve parent directory of %s: %s",
+                     member, local_error->message);
+          return;
+        }
+      parent_fd = parent_fd_owned;
     }
   else
     {
-      g_autoptr(GError) local_error = NULL;
-      g_autofree char *got = glnx_readlinkat_malloc (AT_FDCWD,
-                                                     host_path,
-                                                     NULL,
-                                                     &local_error);
-
-      if (got == NULL)
-        g_warning ("%s is not a symlink to \"%s\" as expected: %s",
-                   host_path, target, local_error->message);
-      else if (strcmp (got, target) != 0)
-        g_warning ("%s is a symlink to \"%s\", not \"%s\" as expected",
-                   host_path, got, target);
+      parent_fd = dirfd;
     }
+
+  if (symlinkat (target, parent_fd, leaf) == 0)
+    return;
+
+  if (errno != EEXIST)
+    {
+      g_warning ("Unable to create symlink at %s: %s",
+                 member, g_strerror (errno));
+      return;
+    }
+
+  got = glnx_readlinkat_malloc (parent_fd, leaf, NULL, &local_error);
+
+  if (got == NULL)
+    {
+      g_warning ("%s exists but is not a symlink to \"%s\" as expected: %s",
+                 member, target, local_error->message);
+      return;
+    }
+
+  if (strcmp (got, target) == 0)
+    return;
+
+  for (size_t try = 0; try < 100; try++)
+    {
+      g_autofree char *temp_leaf = NULL;
+
+      temp_leaf = g_strdup_printf (".%s.%08X", leaf, g_random_int ());
+
+      if (symlinkat (target, parent_fd, temp_leaf) < 0)
+        {
+          if (errno == EEXIST)
+            continue;
+
+          g_warning ("Unable to create symlink at %s: %s",
+                     member, g_strerror (errno));
+          return;
+        }
+
+      if (renameat (parent_fd, temp_leaf, parent_fd, leaf) < 0)
+        {
+          g_warning ("Unable to replace symlink at %s: %s",
+                     member, g_strerror (errno));
+          unlinkat (parent_fd, temp_leaf, 0);
+        }
+
+      return;
+    }
+
+  g_warning ("Unable to replace symlink at %s: %s",
+             member, "no temporary name available");
 }
 
 void
 flatpak_bwrap_populate_runtime_dir (FlatpakBwrap *bwrap,
-                                    const char *shared_xdg_runtime_dir)
+                                    int shared_xdg_runtime_dir_fd)
 {
-  if (shared_xdg_runtime_dir != NULL)
+  if (shared_xdg_runtime_dir_fd >= 0)
     {
-      g_autofree char *host_path = g_build_filename (shared_xdg_runtime_dir,
-                                                     "flatpak-info", NULL);
-
-      expect_symlink (host_path, "../../../.flatpak-info");
+      expect_symlink (shared_xdg_runtime_dir_fd, "flatpak-info", "../../../.flatpak-info");
     }
   else
     {
@@ -492,12 +568,31 @@ flatpak_bwrap_populate_runtime_dir (FlatpakBwrap *bwrap,
           const char *member = g_ptr_array_index (bwrap->runtime_dir_members, i);
           g_autofree char *target = g_strdup_printf ("../../flatpak/%s", member);
 
-          if (shared_xdg_runtime_dir != NULL)
+          if (shared_xdg_runtime_dir_fd >= 0)
             {
-              g_autofree char *host_path = g_build_filename (shared_xdg_runtime_dir,
-                                                             member, NULL);
+              expect_symlink (shared_xdg_runtime_dir_fd, member, target);
+            }
+          else
+            {
+              flatpak_bwrap_add_arg (bwrap, "--symlink");
+              flatpak_bwrap_add_arg (bwrap, target);
+              flatpak_bwrap_add_arg_printf (bwrap, "/run/user/%d/%s", getuid (), member);
+            }
+        }
+    }
 
-              expect_symlink (host_path, target);
+  if (bwrap->runtime_dir_export_symlinks != NULL)
+    {
+      gsize i;
+
+      for (i = 0; i < bwrap->runtime_dir_export_symlinks->len; i += 2)
+        {
+          const char *member = g_ptr_array_index (bwrap->runtime_dir_export_symlinks, i);
+          const char *target = g_ptr_array_index (bwrap->runtime_dir_export_symlinks, i + 1);
+
+          if (shared_xdg_runtime_dir_fd >= 0)
+            {
+              expect_symlink (shared_xdg_runtime_dir_fd, member, target);
             }
           else
             {

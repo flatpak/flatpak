@@ -337,6 +337,25 @@ path_parent_is_mapped (const char **keys,
   return is_mapped;
 }
 
+/* Returns TRUE if any parent of the path is itself exported, which means
+   the path is not directly provided by the runtime dir */
+static gboolean
+path_parent_is_exported (const char **keys,
+                         guint        n_keys,
+                         const char  *path)
+{
+  guint i;
+
+  for (i = 0; i < n_keys; i++)
+    {
+      if (flatpak_has_path_prefix (path, keys[i]) &&
+          strcmp (path, keys[i]) != 0)
+        return TRUE;
+    }
+
+  return FALSE;
+}
+
 static gboolean
 path_is_mapped (const char **keys,
                 guint        n_keys,
@@ -474,10 +493,24 @@ flatpak_exports_append_bwrap_args (FlatpakExports *exports,
                 {
                   g_autofree char *parent = g_path_get_dirname (path);
                   g_autofree char *relative = make_relative (parent, resolved);
+                  g_autofree char *runtime_dir_prefix = g_strdup_printf ("/run/user/%d/", getuid ());
 
                   g_debug ("Resolved \"%s\" to \"%s\" in host", path, resolved);
                   g_debug ("Creating \"%s\" -> \"%s\" in sandbox", path, relative);
-                  flatpak_bwrap_add_args (bwrap, "--symlink", relative, path,  NULL);
+
+                  /* A parent export (e.g. a tmpfs) would hide the symlink
+                   * in the shared runtime dir, so let bwrap create it */
+                  if (g_str_has_prefix (path, runtime_dir_prefix) &&
+                      !path_parent_is_exported (keys, n_keys, path))
+                    {
+                      flatpak_bwrap_add_runtime_dir_export_symlink (bwrap,
+                                                                    path + strlen (runtime_dir_prefix),
+                                                                    relative);
+                    }
+                  else
+                    {
+                      flatpak_bwrap_add_args (bwrap, "--symlink", relative, path, NULL);
+                    }
                 }
               else
                 {
