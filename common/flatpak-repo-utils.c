@@ -1568,7 +1568,7 @@ flatpak_summary_apply_diff (GBytes *old,
       switch (kind)
         {
         case DIFF_OP_KIND_RESUSE_OLD:
-          if (size > old_size || !flatpak_summary_diff_fits (res->len, size))
+          if (size > old_size || !flatpak_summary_diff_output_fits (res->len, size))
             {
               flatpak_fail (error, "Invalid summary diff");
               return NULL;
@@ -1587,7 +1587,7 @@ flatpak_summary_apply_diff (GBytes *old,
           old_size -= size;
           break;
         case DIFF_OP_KIND_DATA:
-          if (size > data_size || !flatpak_summary_diff_fits (res->len, size))
+          if (size > data_size || !flatpak_summary_diff_output_fits (res->len, size))
             {
               flatpak_fail (error, "Invalid summary diff");
               return NULL;
@@ -2199,7 +2199,7 @@ generate_summary_index (OstreeRepo   *repo,
       if  (subsummary_content == NULL)
         return NULL;  /* This really should always be there as we're supposed to index it */
 
-      if (old_index_v && flatpak_summary_diff_fits (0, g_variant_get_size (subsummary_content)))
+      if (old_index_v && flatpak_summary_diff_output_fits (0, g_variant_get_size (subsummary_content)))
         {
           VarSummaryIndexRef old_index = var_summary_index_from_gvariant (old_index_v);
           VarSummaryIndexSubsummariesRef old_subsummaries = var_summary_index_get_subsummaries (old_index);

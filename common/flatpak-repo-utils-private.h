@@ -175,7 +175,7 @@ GBytes *flatpak_summary_apply_diff (GBytes *old,
 
 /* Older GLib rounds GByteArray allocations to a power of two in a guint. */
 static inline gboolean
-flatpak_summary_diff_fits (size_t output_size, size_t additional_bytes)
+flatpak_summary_diff_output_fits (size_t output_size, size_t additional_bytes)
 {
   return output_size <= G_MAXINT32 && additional_bytes <= G_MAXINT32 - output_size;
 }

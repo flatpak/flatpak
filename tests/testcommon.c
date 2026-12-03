@@ -114,11 +114,11 @@ test_summary_diff_output_size (void)
 {
   const size_t limit = G_MAXINT32;
 
-  g_assert_true (flatpak_summary_diff_fits (0, limit));
-  g_assert_false (flatpak_summary_diff_fits (0, limit + 1));
-  g_assert_true (flatpak_summary_diff_fits (limit - 1, 1));
-  g_assert_false (flatpak_summary_diff_fits (limit - 1, 2));
-  g_assert_false (flatpak_summary_diff_fits (G_MAXSIZE, 1));
+  g_assert_true (flatpak_summary_diff_output_fits (0, limit));
+  g_assert_false (flatpak_summary_diff_output_fits (0, limit + 1));
+  g_assert_true (flatpak_summary_diff_output_fits (limit - 1, 1));
+  g_assert_false (flatpak_summary_diff_output_fits (limit - 1, 2));
+  g_assert_false (flatpak_summary_diff_output_fits (G_MAXSIZE, 1));
 }
 
 static void
