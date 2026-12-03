@@ -69,6 +69,18 @@ test_gzip_large_input (void)
 }
 
 static void
+test_summary_diff_output_size (void)
+{
+  const size_t limit = G_MAXINT32;
+
+  g_assert_true (flatpak_summary_diff_fits (0, limit));
+  g_assert_false (flatpak_summary_diff_fits (0, limit + 1));
+  g_assert_true (flatpak_summary_diff_fits (limit - 1, 1));
+  g_assert_false (flatpak_summary_diff_fits (limit - 1, 2));
+  g_assert_false (flatpak_summary_diff_fits (G_MAXSIZE, 1));
+}
+
+static void
 test_summary_diff_chunk_size (void)
 {
   size_t remaining = 0x10000000;
@@ -1628,6 +1640,7 @@ main (int argc, char *argv[])
   g_test_add_func ("/common/oci-image-history", test_oci_image_history);
   g_test_add_func ("/common/extra-data-sizes", test_extra_data_sizes);
   g_test_add_func ("/common/summary-diff-chunk-size", test_summary_diff_chunk_size);
+  g_test_add_func ("/common/summary-diff-output-size", test_summary_diff_output_size);
   g_test_add_func ("/common/gzip-large-input", test_gzip_large_input);
   g_test_add_func ("/common/subpaths-merge", test_subpaths_merge);
   g_test_add_func ("/common/appdata", test_parse_appdata);
