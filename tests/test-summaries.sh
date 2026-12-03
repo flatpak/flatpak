@@ -89,48 +89,37 @@ active_subset() {
     active_subset_for_arch $1 $ARCH
 }
 
-n_histories() {
-    REPO=$1
-    $FLATPAK repo --subsets $REPO | awk "{ sum +=\$3 } END {print sum}"
-}
-
 verify_subsummaries() {
     REPO=$1
+    shift
+    local -A expected=()
 
     ACTIVE_SUBSETS=$(active_subsets $REPO)
-    for SUBSET in $ACTIVE_SUBSETS; do
-        assert_has_file $REPO/summaries/$SUBSET.gz
+    for SUBSET in $ACTIVE_SUBSETS "$@"; do
+        expected[$SUBSET]=1
     done
 
-    N_HISTORIES=$(n_histories $REPO)
+    "$test_builddir/list-summary-deltas" "$REPO" | sort -u > expected-deltas
+    while read -r DELTA; do
+        expected[${DELTA%%-*}]=1
+    done < expected-deltas
 
-    N_DELTAS=0
     for DELTA_FILE in $REPO/summaries/*.delta; do
-        DELTA=$(basename $DELTA_FILE .delta)
-        # shellcheck disable=SC2034
-        FROM=$(echo "$DELTA" | cut -d "-" -f 1)
-        TO=$(echo $DELTA | cut -d "-" -f 2)
+        [[ -f "$DELTA_FILE" ]] || continue
+        basename "$DELTA_FILE"
+    done | sort > actual-deltas
+    diff -u expected-deltas actual-deltas
 
-        # All TO should be in an active SUBSET
-        if [[ "$ACTIVE_SUBSETS" != *"$TO"* ]]; then
-            assert_not_reached
-        fi
-        N_DELTAS=$(($N_DELTAS+1))
+    for DIGEST in "${!expected[@]}"; do
+        assert_has_file "$REPO/summaries/$DIGEST.gz"
     done
-    assert_streq "$N_DELTAS" "$N_HISTORIES"
-
-    N_OLD=0
     for SUMMARY_FILE in $REPO/summaries/*.gz; do
         DIGEST=$(basename $SUMMARY_FILE .gz)
         COMPUTED_DIGEST=$(gunzip_sha256 $SUMMARY_FILE)
         assert_streq "$DIGEST" "$COMPUTED_DIGEST"
 
-        if [[ "$ACTIVE_SUBSETS" != *"$DIGEST"* ]]; then
-            N_OLD=$(($N_OLD+1))
-        fi
+        [[ -n "${expected[$DIGEST]:-}" ]] || assert_not_reached "Unexpected subsummary: $DIGEST"
     done
-    assert_streq "$N_OLD" "$N_HISTORIES"
-
 }
 
 set +x
@@ -263,5 +252,60 @@ assert_not_file_has_content httpd-log summaries/${ACTIVE_SUBSET}.gz
 assert_not_file_has_content httpd-log summaries/${OLD_ACTIVE_SUBSET}-${ACTIVE_SUBSET}.delta
 
 ok subsummary fetching and caching
+
+stale_delta="repos/test/summaries/${OLD_ACTIVE_SUBSET}-${ACTIVE_SUBSET}.delta"
+assert_has_file "$stale_delta"
+printf 'incomplete' | gzip > "repos/test/summaries/${OLD_ACTIVE_SUBSET}.gz"
+$FLATPAK build-update-repo --no-update-appstream repos/test >&2
+assert_not_has_file "$stale_delta"
+verify_subsummaries repos/test
+
+ok "remove the delta when a corrupt source is dropped from history"
+
+repair_digest=$(active_subset_for_arch repos/test aarch64)
+second_digest=$(active_subset_for_arch repos/test arm)
+healthy_digest=$(active_subset_for_arch repos/test x86_64)
+summary_file="repos/test/summaries/${repair_digest}.gz"
+second_file="repos/test/summaries/${second_digest}.gz"
+healthy_file="repos/test/summaries/${healthy_digest}.gz"
+healthy_stat=$(stat -c '%i %y' "$healthy_file")
+printf 'incomplete' | gzip > "$summary_file"
+printf 'incomplete' | gzip > "$second_file"
+$FLATPAK build-update-repo --no-update-appstream repos/test >&2
+assert_streq "$(gunzip_sha256 "$summary_file")" "$repair_digest"
+assert_streq "$(gunzip_sha256 "$second_file")" "$second_digest"
+assert_streq "$(stat -c '%i %y' "$healthy_file")" "$healthy_stat"
+repaired_stat=$(stat -c '%i %y' "$summary_file")
+$FLATPAK build-update-repo --no-update-appstream repos/test >&2
+assert_streq "$(stat -c '%i %y' "$summary_file")" "$repaired_stat"
+
+ok "repair and reuse an unchanged subsummary"
+
+previous_digest=$(active_subset_for_arch repos/test aarch64)
+while read -r ref; do
+    ostree --repo=repos/test refs --delete "$ref"
+done < <(ostree --repo=repos/test refs | grep -E '/aarch64(/|$)')
+$FLATPAK build-update-repo --no-update-appstream repos/test >&2
+assert_streq "$(active_subset_for_arch repos/test aarch64)" ""
+assert_has_file "repos/test/summaries/$previous_digest.gz"
+verify_subsummaries repos/test "$previous_digest"
+$FLATPAK build-update-repo --no-update-appstream repos/test >&2
+assert_not_has_file "repos/test/summaries/$previous_digest.gz"
+verify_subsummaries repos/test
+
+ok "retain a previous subsummary for one update without delta history"
+
+active_digest=$(active_subset_for_arch repos/test x86_64)
+non_hex=$(printf 'z%063d' 0)
+unexpected_deltas=("backup-$active_digest.delta" "$non_hex-$active_digest.delta" "$active_digest-$non_hex.delta")
+for name in "${unexpected_deltas[@]}"; do
+    printf 'keep' > "repos/test/summaries/$name"
+done
+$FLATPAK build-update-repo --no-update-appstream repos/test >&2
+for name in "${unexpected_deltas[@]}"; do
+    assert_streq "$(cat "repos/test/summaries/$name")" "keep"
+done
+
+ok "preserve files outside the summary delta naming convention"
 
 done_testing
