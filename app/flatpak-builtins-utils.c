@@ -550,7 +550,7 @@ flatpak_resolve_matching_installed_refs (gboolean    assume_yes,
                                          GPtrArray  *out_pairs,
                                          GError    **error)
 {
-  guint chosen = 0;
+  unsigned int chosen = 0;
   g_autofree int *choices = NULL;
   size_t i, k;
 

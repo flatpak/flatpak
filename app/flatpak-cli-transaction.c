@@ -1186,13 +1186,13 @@ print_perm_line (int        idx,
       g_autofree char *escaped = flatpak_escape_string (items->pdata[i],
                                                         FLATPAK_ESCAPE_DEFAULT);
       char *p;
-      int len;
+      size_t len;
 
       p = strrchr (res->str, '\n');
       if (!p)
         p = res->str;
 
-      len = (res->str + strlen (res->str)) - p;
+      len = res->len - (size_t) (p - res->str);
       if (len + strlen (escaped) + 2 >= cols)
         g_string_append_printf (res, ",\n        %s", escaped);
       else
