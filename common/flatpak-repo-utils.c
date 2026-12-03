@@ -719,6 +719,7 @@ flatpak_repo_load_digested_summary (OstreeRepo *repo,
   g_autoptr(GMappedFile) mfile = NULL;
   g_autoptr(GBytes) bytes = NULL;
   g_autoptr(GBytes) compressed_bytes = NULL;
+  g_autofree char *actual_digest = NULL;
   g_autofree char *path = NULL;
   g_autofree char *filename = NULL;
 
@@ -740,6 +741,14 @@ flatpak_repo_load_digested_summary (OstreeRepo *repo,
   bytes = flatpak_zlib_decompress_bytes (compressed_bytes, error);
   if (bytes == NULL)
     return NULL;
+
+  actual_digest = flatpak_summary_digest (bytes);
+  if (strcmp (actual_digest, digest) != 0)
+    {
+      flatpak_fail_error (error, FLATPAK_ERROR_INVALID_DATA,
+                          _("Invalid checksum for indexed summary %s"), digest);
+      return NULL;
+    }
 
   return g_variant_ref_sink (g_variant_new_from_bytes (OSTREE_SUMMARY_GVARIANT_FORMAT, bytes, TRUE));
 }
@@ -802,8 +811,10 @@ flatpak_repo_save_digested_summary (OstreeRepo   *repo,
 
   path = g_build_filename ("summaries", filename, NULL);
 
-  /* Check for pre-existing (non-truncated) copy and avoid re-writing it */
-  if (fstatat (repo_dfd, path, &stbuf, 0) == 0 &&
+  /* Older publishers passed the whole input to zlib in one write.
+   * A nonempty gzip file can be incomplete above zlib's per-call limit. */
+  if (g_bytes_get_size (data) <= G_MAXUINT32 &&
+      fstatat (repo_dfd, path, &stbuf, 0) == 0 &&
       stbuf.st_size != 0)
     {
       g_info ("Reusing digested summary at %s for %s", path, name);
