@@ -158,7 +158,14 @@
                 <term><option>--if-not-exists</option></term>
 
                 <listitem><para>
-                    Do nothing if the provided remote already exists.
+                    If the remote already exists, only its filter can change.
+                    When using an HTTP or HTTPS repository configuration file,
+                    Flatpak downloads the file to apply its filter, or to clear
+                    the filter if the file omits it. An explicit
+                    <option>--filter</option> skips this download. If the remote
+                    has no filter and a DNS failure, connection failure, or
+                    timeout prevents Flatpak from receiving an HTTP response,
+                    it prints a warning and succeeds.
                 </para></listitem>
             </varlistentry>
 
