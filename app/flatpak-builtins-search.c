@@ -101,7 +101,7 @@ typedef struct MatchResult
 {
   AsComponent *app;
   GPtrArray   *remotes;
-  guint        score;
+  unsigned int score;
   size_t       position;
 } MatchResult;
 
@@ -114,7 +114,7 @@ match_result_free (MatchResult *result)
 }
 
 static MatchResult *
-match_result_new (AsComponent *app, guint score, size_t position)
+match_result_new (AsComponent *app, unsigned int score, size_t position)
 {
   MatchResult *result = g_new (MatchResult, 1);
 
