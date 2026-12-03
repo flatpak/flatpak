@@ -80,6 +80,22 @@ char * flatpak_get_real_xdg_runtime_dir (void);
 char * flatpak_get_os_release_id (void);
 char * flatpak_get_os_release_version_id (void);
 
+typedef enum
+{
+  FLATPAK_USER_DIRECTORY_DESKTOP,
+  FLATPAK_USER_DIRECTORY_DOCUMENTS,
+  FLATPAK_USER_DIRECTORY_DOWNLOAD,
+  FLATPAK_USER_DIRECTORY_MUSIC,
+  FLATPAK_USER_DIRECTORY_PICTURES,
+  FLATPAK_USER_DIRECTORY_PUBLIC_SHARE,
+  FLATPAK_USER_DIRECTORY_TEMPLATES,
+  FLATPAK_USER_DIRECTORY_VIDEOS,
+  FLATPAK_USER_DIRECTORY_PROJECTS,
+  FLATPAK_USER_N_DIRECTORIES
+} FlatpakUserDirectory;
+
+char * flatpak_get_user_special_dir (FlatpakUserDirectory directory);
+
 gboolean  flatpak_has_path_prefix (const char *str,
                                    const char *prefix);
 
