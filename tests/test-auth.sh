@@ -143,14 +143,14 @@ echo -n the-secret > ${XDG_RUNTIME_DIR}/required-token
 export BROWSER=no-such-binary
 
 # This should fail with no auth due to missing binary
-if ${FLATPAK} ${U} update -y org.test.Hello >&2; then
+if ${FLATPAK} ${U} update -y org.test.Hello//master >&2; then
     assert_not_reached "Should not be able to install with webflow"
 fi
 
 rm ${XDG_RUNTIME_DIR}/require-webflow
 
 # This should be ok, falling back to silent no-auth case due to !require-webflow
-${FLATPAK} ${U} update -y org.test.Hello >&2
+${FLATPAK} ${U} update -y org.test.Hello//master >&2
 
 # Try again with real webflow handler (curl)
 touch ${XDG_RUNTIME_DIR}/require-webflow
