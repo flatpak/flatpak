@@ -197,16 +197,23 @@ print_table_for_refs (gboolean      print_apps,
 
           runtime = flatpak_deploy_data_get_runtime (deploy_data);
 
-          if (app_runtime)
+          if (app_runtime && runtime)
             {
-              if (runtime)
-                {
-                  g_auto(GStrv) pref = g_strsplit (runtime, "/", 3);
-                  if ((match_id && pref[0] && strcmp (pref[0], match_id) != 0) ||
-                      (match_arch && pref[1] && strcmp (pref[1], match_arch) != 0) ||
-                      (match_branch && pref[2] && strcmp (pref[2], match_branch) != 0))
-                    continue;
-                }
+              /* The metadata `runtime` key holds a partial ref like
+               * `ID/ARCH/BRANCH` in older apps, but a full ref like
+               * `runtime/ID/ARCH/BRANCH` in apps built with
+               * flatpak-builder; accept both. */
+              g_autoptr(FlatpakDecomposed) runtime_ref =
+                flatpak_decomposed_new_from_pref (FLATPAK_KINDS_RUNTIME, runtime, NULL);
+
+              if (runtime_ref == NULL && strchr (runtime, '/') != NULL)
+                runtime_ref = flatpak_decomposed_new_from_ref (runtime, NULL);
+
+              if (runtime_ref != NULL &&
+                  ((match_id && !flatpak_decomposed_is_id (runtime_ref, match_id)) ||
+                   (match_arch && !flatpak_decomposed_is_arch (runtime_ref, match_arch)) ||
+                   (match_branch && !flatpak_decomposed_is_branch (runtime_ref, match_branch))))
+                continue;
             }
 
           g_autofree char *ref_id = flatpak_decomposed_dup_id (ref);
