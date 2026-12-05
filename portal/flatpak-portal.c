@@ -22,6 +22,7 @@
 
 /* NOTE: This code was copied mostly as-is from xdg-desktop-portal */
 
+#include <stdint.h>
 #include <locale.h>
 #include <stdlib.h>
 #include <errno.h>
@@ -276,7 +277,7 @@ typedef struct
 {
   FlatpakInstance *instance;
   guint            pid;
-  guint            attempt;
+  size_t           attempt;
 } BwrapinfoWatcherData;
 
 static void
@@ -318,7 +319,7 @@ get_child_pid_relative_to_parent_sandbox (int      pid,
       if (g_str_has_prefix (line, "NSpid:"))
         {
           g_auto(GStrv) fields = NULL;
-          guint nfields = 0;
+          size_t nfields = 0;
           char *endptr = NULL;
 
           fields = g_strsplit (line, "\t", -1);
@@ -359,7 +360,7 @@ check_child_pid_status (void *user_data)
 
      In addition, if the program is not available after 100ms for an extended period of time,
      the timeout is further increased to a full second. */
-  static gint timeouts[] = {25, 50, 100};
+  static int timeouts[] = {25, 50, 100};
 
   g_autoptr(GVariant) signal_variant = NULL;
   g_autoptr(BwrapinfoWatcherData) data = user_data;
@@ -383,7 +384,7 @@ check_child_pid_status (void *user_data)
   child_pid = flatpak_instance_get_child_pid (data->instance);
   if (child_pid == 0)
     {
-      gint timeout;
+      int timeout;
       gboolean readd_timer = FALSE;
 
       if (data->attempt >= CHILD_STATUS_CHECK_ATTEMPTS)
@@ -1423,7 +1424,7 @@ handle_spawn (PortalFlatpak         *object,
     {
       int app_fd;
       int remapped_fd;
-      gint32 handle = g_variant_get_handle (app_fd_variant);
+      int32_t handle = g_variant_get_handle (app_fd_variant);
 
       app_fd = flatpak_unique_fd_list_get (unique_fds, handle, &error);
 
@@ -1447,7 +1448,7 @@ handle_spawn (PortalFlatpak         *object,
     {
       int usr_fd;
       int remapped_fd;
-      gint32 handle = g_variant_get_handle (usr_fd_variant);
+      int32_t handle = g_variant_get_handle (usr_fd_variant);
 
       usr_fd = flatpak_unique_fd_list_get (unique_fds, handle, &error);
 
@@ -1543,7 +1544,7 @@ handle_spawn (PortalFlatpak         *object,
                                  NULL,
                                  &error))
     {
-      gint code = G_DBUS_ERROR_FAILED;
+      int code = G_DBUS_ERROR_FAILED;
       if (g_error_matches (error, G_SPAWN_ERROR, G_SPAWN_ERROR_ACCES))
         code = G_DBUS_ERROR_ACCESS_DENIED;
       else if (g_error_matches (error, G_SPAWN_ERROR, G_SPAWN_ERROR_NOENT))
@@ -2101,7 +2102,7 @@ handle_create_update_monitor (PortalFlatpak *object,
   g_autofree char *obj_path = NULL;
   g_autofree char *token = NULL;
   g_autoptr(GError) error = NULL;
-  int i;
+  size_t i;
 
   if (!g_variant_lookup (options, "handle_token", "s", &token))
     token = g_strdup_printf ("%d", g_random_int_range (0, 1000));
@@ -2208,7 +2209,7 @@ get_update_permission (const char *app_id)
   g_autoptr(GVariant) out_perms = NULL;
   g_autoptr(GVariant) out_data = NULL;
   g_autoptr(GError) error = NULL;
-  guint32 ret = UNSET;
+  uint32_t ret = UNSET;
 
   if (permission_store == NULL)
     {
@@ -2384,8 +2385,8 @@ request_update_permissions_sync (PortalFlatpakUpdateMonitor *monitor,
 
 static void
 emit_progress (PortalFlatpakUpdateMonitor *monitor,
-               int op,
-               int n_ops,
+               guint32 op,
+               guint32 n_ops,
                int progress,
                int status,
                const char *error_name,
@@ -2395,7 +2396,7 @@ emit_progress (PortalFlatpakUpdateMonitor *monitor,
   GVariantBuilder builder;
   g_autoptr(GError) error = NULL;
 
-  g_info ("%d/%d ops, progress %d, status: %d", op, n_ops, progress, status);
+  g_info ("%u/%u ops, progress %d, status: %d", op, n_ops, progress, status);
 
   g_variant_builder_init (&builder, G_VARIANT_TYPE_VARDICT);
   if (n_ops > 0)
@@ -2433,7 +2434,7 @@ emit_progress (PortalFlatpakUpdateMonitor *monitor,
 static char *
 get_progress_error (const GError *update_error)
 {
-  g_autofree gchar *name = NULL;
+  g_autofree char *name = NULL;
 
   name = g_dbus_error_encode_gerror (update_error);
 
@@ -2447,7 +2448,7 @@ static void
 emit_progress_error (PortalFlatpakUpdateMonitor *monitor,
                      GError *update_error)
 {
-  g_autofree gchar *error_name = get_progress_error (update_error);
+  g_autofree char *error_name = get_progress_error (update_error);
 
   emit_progress (monitor, 0, 0, 0,
                  PROGRESS_STATUS_ERROR,
@@ -2458,7 +2459,7 @@ static void
 send_variant (GVariant *v, GOutputStream *out)
 {
   g_autoptr(GError) error = NULL;
-  const guchar *data;
+  const unsigned char *data;
   gsize size;
   guint32 size32;
 
@@ -2476,20 +2477,21 @@ send_variant (GVariant *v, GOutputStream *out)
 
 static void
 send_progress (GOutputStream *out,
-               int op,
-               int n_ops,
+               size_t op,
+               size_t n_ops,
                int progress,
                int status,
                const GError *update_error)
 {
   g_autoptr(GVariant) v = NULL;
-  g_autofree gchar *error_name = NULL;
+  g_autofree char *error_name = NULL;
 
+  g_assert (op <= G_MAXUINT32 && n_ops <= G_MAXUINT32);
   if (update_error)
     error_name = get_progress_error (update_error);
 
   v = g_variant_ref_sink (g_variant_new ("(uuuuss)",
-                                         op, n_ops, progress, status,
+                                         (guint32) op, (guint32) n_ops, progress, status,
                                          error_name ? error_name : "",
                                          update_error ? update_error->message : ""));
   send_variant (v, out);
@@ -2497,8 +2499,8 @@ send_progress (GOutputStream *out,
 
 typedef struct {
   GOutputStream *out;
-  int n_ops;
-  int op;
+  size_t n_ops;
+  size_t op;
   int progress;
   gboolean saw_first_operation;
 } TransactionData;
@@ -2512,9 +2514,21 @@ transaction_ready (FlatpakTransaction *transaction,
   int status;
   GList *l;
 
-  d->n_ops = g_list_length (ops);
+  d->n_ops = 0;
   d->op = 0;
   d->progress = 0;
+
+  for (l = ops; l != NULL; l = l->next)
+    {
+      if (d->n_ops == G_MAXUINT32)
+        {
+          g_autoptr(GError) error = g_error_new_literal (G_DBUS_ERROR, G_DBUS_ERROR_LIMITS_EXCEEDED,
+                                                         _("Too many operations in update"));
+          send_progress (d->out, 0, 0, 0, PROGRESS_STATUS_ERROR, error);
+          return FALSE;
+        }
+      d->n_ops++;
+    }
 
   for (l = ops; l != NULL; l = l->next)
     {
@@ -2709,8 +2723,8 @@ read_variant (GInputStream *in,
               GError **error)
 {
   guint32 size;
-  g_autofree guchar *data_owned = NULL;
-  guchar *data;
+  g_autofree unsigned char *data_owned = NULL;
+  unsigned char *data;
   gsize bytes_read;
 
   if (!g_input_stream_read_all (in, &size, 4, &bytes_read, cancellable, error))
@@ -3035,7 +3049,7 @@ int
 main (int    argc,
       char **argv)
 {
-  gchar exe_path[PATH_MAX + 1];
+  char exe_path[PATH_MAX + 1];
   ssize_t exe_path_len;
   gboolean replace;
   gboolean show_version;
