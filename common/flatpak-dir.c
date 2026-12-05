@@ -3178,6 +3178,34 @@ flatpak_dir_system_helper_call_uninstall (FlatpakDir   *self,
 }
 
 static gboolean
+flatpak_dir_system_helper_call_uninstall_runtime_group (FlatpakDir *self, const FlatpakRuntimeRemoval *members,
+                                                       size_t n_members, FlatpakHelperUninstallFlags flags,
+                                                       guint *completed, GCancellable *cancellable, GError **error)
+{
+  const char *installation = flatpak_dir_get_id (self);
+  if (g_cancellable_set_error_if_cancelled (cancellable, error))
+    return FALSE;
+  if (flatpak_dir_get_no_interaction (self))
+    flags |= FLATPAK_HELPER_UNINSTALL_FLAGS_NO_INTERACTION;
+  g_auto(GVariantBuilder) builder = G_VARIANT_BUILDER_INIT (G_VARIANT_TYPE ("a(sb)"));
+  for (size_t i = 0; i < n_members; i++)
+    g_variant_builder_add (&builder, "(sb)", flatpak_decomposed_get_ref (members[i].ref), members[i].update_preinstalled);
+  g_autoptr(GVariant) result = flatpak_dir_system_helper_call (self, "UninstallRuntimeGroup",
+                        g_variant_new ("(ua(sb)s)", flags, &builder, installation ? installation : ""),
+                        G_VARIANT_TYPE ("(uss)"), NULL, NULL, error);
+  if (!result)
+    return FALSE;
+  const char *error_name, *message;
+  g_variant_get (result, "(u&s&s)", completed, &error_name, &message);
+  if (*error_name)
+    {
+      g_propagate_error (error, g_dbus_error_new_for_dbus_error (error_name, message));
+      return FALSE;
+    }
+  return TRUE;
+}
+
+static gboolean
 flatpak_dir_system_helper_call_install_bundle (FlatpakDir   *self,
                                                const gchar  *arg_bundle_path,
                                                guint         arg_flags,
@@ -12281,42 +12309,33 @@ flatpak_dir_update (FlatpakDir                           *self,
   return TRUE;
 }
 
-gboolean
-flatpak_dir_uninstall (FlatpakDir                 *self,
-                       FlatpakDecomposed          *ref,
-                       FlatpakHelperUninstallFlags flags,
-                       GCancellable               *cancellable,
-                       GError                    **error)
+static gboolean check_live_dependencies (FlatpakDir *, FlatpakDecomposed *, GCancellable *, GError **);
+
+static gboolean
+lock_caller_installation (FlatpakDir *self, GLnxLockFile *lock, GCancellable *cancellable, GError **error)
+{
+  if (self->user || self->no_system_helper)
+    return TRUE;
+  g_autoptr(FlatpakDir) user_dir = flatpak_dir_get_user ();
+  return flatpak_dir_ensure_path (user_dir, cancellable, error) &&
+         flatpak_dir_lock (user_dir, lock, cancellable, error);
+}
+
+static gboolean
+uninstall_locked (FlatpakDir *self, FlatpakDecomposed *ref,
+                  FlatpakHelperUninstallFlags flags, GLnxLockFile *release_lock,
+                  GPtrArray *origins, GCancellable *cancellable, GError **error)
 {
   const char *repository;
   g_autoptr(FlatpakDecomposed) current_ref = NULL;
   gboolean was_deployed;
   g_autofree char *name = NULL;
   g_autofree char *old_active = NULL;
-  g_auto(GLnxLockFile) lock = { 0, };
   g_autoptr(GBytes) deploy_data = NULL;
   gboolean keep_ref = flags & FLATPAK_HELPER_UNINSTALL_FLAGS_KEEP_REF;
   gboolean force_remove = flags & FLATPAK_HELPER_UNINSTALL_FLAGS_FORCE_REMOVE;
   gboolean update_preinstalled = flags & FLATPAK_HELPER_UNINSTALL_FLAGS_UPDATE_PREINSTALLED;
-
   name = flatpak_decomposed_dup_id (ref);
-
-  if (flatpak_dir_use_system_helper (self, NULL))
-    {
-      const char *installation = flatpak_dir_get_id (self);
-
-      if (!flatpak_dir_system_helper_call_uninstall (self,
-                                                     flags, flatpak_decomposed_get_ref (ref),
-                                                     installation ? installation : "",
-                                                     cancellable, error))
-        return FALSE;
-
-      return TRUE;
-    }
-
-  if (!flatpak_dir_lock (self, &lock,
-                         cancellable, error))
-    return FALSE;
 
   deploy_data = flatpak_dir_get_deploy_data (self, ref, FLATPAK_DEPLOY_VERSION_ANY,
                                              cancellable, error);
@@ -12395,9 +12414,13 @@ flatpak_dir_uninstall (FlatpakDir                 *self,
       !flatpak_dir_update_exports (self, name, cancellable, error))
     return FALSE;
 
-  glnx_release_lock_file (&lock);
-
-  flatpak_dir_prune_origin_remote (self, repository);
+  if (release_lock)
+    {
+      glnx_release_lock_file (release_lock);
+      flatpak_dir_prune_origin_remote (self, repository);
+    }
+  else
+    g_ptr_array_add (origins, g_strdup (repository));
 
   flatpak_dir_cleanup_removed (self, cancellable, NULL);
 
@@ -12420,6 +12443,122 @@ flatpak_dir_uninstall (FlatpakDir                 *self,
                    "Uninstalled %s", flatpak_decomposed_get_ref (ref));
 
   return TRUE;
+}
+
+gboolean
+flatpak_dir_uninstall (FlatpakDir                 *self,
+                       FlatpakDecomposed          *ref,
+                       FlatpakHelperUninstallFlags flags,
+                       GCancellable               *cancellable,
+                       GError                    **error)
+{
+  g_auto(GLnxLockFile) lock = { 0, };
+  gboolean only_if_unused = flatpak_decomposed_is_runtime (ref) &&
+                            (flags & FLATPAK_HELPER_UNINSTALL_FLAGS_ONLY_IF_UNUSED);
+  g_auto(GLnxLockFile) user_lock = { 0, };
+
+
+  if (only_if_unused && !lock_caller_installation (self, &user_lock, cancellable, error))
+    return FALSE;
+
+  if (flatpak_dir_use_system_helper (self, NULL))
+    {
+      const char *installation = flatpak_dir_get_id (self);
+
+      /* The helper cannot inspect the caller's user installation. Keep its
+       * deployments stable until the helper finishes the system uninstall. */
+      if (only_if_unused && !check_live_dependencies (self, ref, cancellable, error))
+        return FALSE;
+      if (g_cancellable_set_error_if_cancelled (cancellable, error))
+        return FALSE;
+
+      if (!flatpak_dir_system_helper_call_uninstall (self,
+                                                     flags, flatpak_decomposed_get_ref (ref),
+                                                     installation ? installation : "",
+                                                     only_if_unused ? NULL : cancellable, error))
+        return FALSE;
+
+      return TRUE;
+    }
+
+  if (!flatpak_dir_lock (self, &lock,
+                         cancellable, error))
+    return FALSE;
+
+  if (only_if_unused && !check_live_dependencies (self, ref, cancellable, error))
+    return FALSE;
+  return uninstall_locked (self, ref, flags, &lock, NULL, cancellable, error);
+}
+
+gboolean
+flatpak_dir_uninstall_runtime_group (FlatpakDir *self, const FlatpakRuntimeRemoval *members,
+                                     size_t n_members,
+                                     FlatpakHelperUninstallFlags flags, guint *completed,
+                                     GCancellable *cancellable, GError **error)
+{
+  g_auto(GLnxLockFile) user_lock = { 0, };
+  g_auto(GLnxLockFile) lock = { 0, };
+  g_autoptr(GPtrArray) names = g_ptr_array_new ();
+  g_autoptr(GPtrArray) origins = g_ptr_array_new_with_free_func (g_free);
+  g_autoptr(GHashTable) unique = g_hash_table_new (g_str_hash, g_str_equal);
+  g_autoptr(GHashTable) dependencies = NULL;
+  gboolean use_helper = flatpak_dir_use_system_helper (self, NULL);
+  gboolean success = TRUE;
+
+  /* A group-wide rejection has no failing member. Otherwise completed is
+   * the length of the successful prefix, including on an I/O failure. */
+  *completed = FLATPAK_UNINSTALL_GROUP_REJECTED;
+  if ((flags & ~FLATPAK_HELPER_UNINSTALL_FLAGS_ALL) || n_members < 2)
+    return flatpak_fail (error, _("Invalid runtime uninstall group"));
+  for (size_t i = 0; i < n_members; i++)
+    {
+      FlatpakDecomposed *ref = members[i].ref;
+      const char *name = flatpak_decomposed_get_ref (ref);
+      if (!flatpak_decomposed_is_runtime (ref) || !g_hash_table_add (unique, (char *) name))
+        return flatpak_fail (error, _("Invalid runtime uninstall group"));
+      g_ptr_array_add (names, (char *) name);
+    }
+  g_ptr_array_add (names, NULL);
+
+  if (!lock_caller_installation (self, &user_lock, cancellable, error) ||
+      (!use_helper && !flatpak_dir_lock (self, &lock, cancellable, error)))
+    return FALSE;
+
+  dependencies = flatpak_dir_collect_remaining_dependencies (self, NULL, (const char * const *) names->pdata,
+                                                            NULL, cancellable, error);
+  if (!dependencies)
+    return FALSE;
+  for (size_t i = 0; i < n_members; i++)
+    {
+      FlatpakDecomposed *ref = members[i].ref;
+      g_autoptr(GBytes) deployment = flatpak_dir_get_deploy_data (self, ref, FLATPAK_DEPLOY_VERSION_ANY, cancellable, error);
+      if (!deployment)
+        return FALSE;
+      if (g_hash_table_contains (dependencies, ref))
+        return flatpak_fail_error (error, FLATPAK_ERROR_RUNTIME_USED, _("Can't remove %s: it is still in use"),
+                                   flatpak_decomposed_get_pref (ref));
+    }
+
+  if (use_helper)
+    return flatpak_dir_system_helper_call_uninstall_runtime_group (self, members, n_members, flags, completed,
+                                                                 cancellable, error);
+
+  *completed = 0;
+  for (size_t i = 0; i < n_members; i++)
+    {
+      if (!uninstall_locked (self, members[i].ref,
+                             flags | (members[i].update_preinstalled ? FLATPAK_HELPER_UNINSTALL_FLAGS_UPDATE_PREINSTALLED : 0),
+                             NULL, origins, NULL, error))
+        {
+          success = FALSE;
+          break;
+        }
+      (*completed)++;
+    }
+  glnx_release_lock_file (&lock);
+  for (size_t i = 0; i < origins->len; i++)
+    flatpak_dir_prune_origin_remote (self, g_ptr_array_index (origins, i));
+  return success;
 }
 
 gboolean
@@ -18235,21 +18374,53 @@ maybe_get_metakey (FlatpakDir        *dir,
   return FALSE;
 }
 
+static GHashTable *
+decomposed_ref_set_new (void)
+{
+  return g_hash_table_new_full ((GHashFunc) flatpak_decomposed_hash,
+                                (GEqualFunc) flatpak_decomposed_equal,
+                                (GDestroyNotify) flatpak_decomposed_unref, NULL);
+}
+
+typedef enum
+{
+  COLLECT_USED_REFS,
+  COLLECT_REMAINING_DEPENDENCIES,
+} RefCollectionMode;
+
+typedef struct
+{
+  GHashTable *seen;
+  GQueue *pending; /* borrows refs from seen */
+  const char *arch;
+} RefWorklist;
+
 static void
 queue_ref_for_analysis (FlatpakDecomposed *ref,
-                        const char *arch,
-                        GHashTable *analyzed_refs,
-                        GQueue     *refs_to_analyze)
+                        RefWorklist       *worklist,
+                        GHashTable *dependencies)
 {
-  if (arch != NULL && !flatpak_decomposed_is_arch (ref, arch))
+  if (worklist->arch != NULL && !flatpak_decomposed_is_arch (ref, worklist->arch))
     return;
 
-  if (g_hash_table_lookup (analyzed_refs, ref) != NULL)
+  if (dependencies)
+    g_hash_table_add (dependencies, flatpak_decomposed_ref (ref));
+
+  if (g_hash_table_lookup (worklist->seen, ref) != NULL)
     return;
 
-  g_hash_table_add (analyzed_refs, flatpak_decomposed_ref (ref));
-  g_queue_push_tail (refs_to_analyze, ref); /* owned by analyzed_refs */
+  g_hash_table_add (worklist->seen, flatpak_decomposed_ref (ref));
+  g_queue_push_tail (worklist->pending, ref);
 }
+
+typedef struct
+{
+  const char *arch;
+  GHashTable *metadata_injection;
+  GHashTable *refs_to_exclude;
+  RefCollectionMode mode;
+  GHashTable *cleanup_candidates;
+} RefTraversal;
 
 /* This traverses from all the "root" refs and into for any recursive dependencies in @self
  * that they use. In the regular case we just consider the @self installation,
@@ -18263,12 +18434,10 @@ queue_ref_for_analysis (FlatpakDecomposed *ref,
  *  The "root" refs come from @shadowing_dir if not %NULL and @self otherwise.
  *  refs_to_exclude, and metadata_injection both only affect @self, not @shadowing_dir
  */
-static GHashTable *
+static gboolean
 find_used_refs (FlatpakDir         *self,
                 FlatpakDir         *shadowing_dir, /* nullable */
-                const char         *arch,
-                GHashTable         *metadata_injection,
-                GHashTable         *refs_to_exclude,
+                const RefTraversal *options,
                 GHashTable         *used_refs, /* This is filled in */
                 GHashTable         *autopruned_refs, /* This is filled in */
                 GCancellable       *cancellable,
@@ -18276,13 +18445,20 @@ find_used_refs (FlatpakDir         *self,
 {
   g_autoptr(GPtrArray) root_app_refs = NULL;
   g_autoptr(GPtrArray) root_runtime_refs = NULL;
-  g_autoptr(GHashTable) analyzed_refs = NULL;
-  g_autoptr(GQueue) refs_to_analyze = NULL;
+  g_autoptr(GHashTable) analyzed_refs = decomposed_ref_set_new ();
+  g_autoptr(GHashTable) dependencies = NULL;
+  g_autoptr(GHashTable) local_refs = NULL;
+  g_autoptr(GQueue) refs_to_analyze = g_queue_new ();
+  RefWorklist worklist = { analyzed_refs, refs_to_analyze, options->arch };
   FlatpakDir *root_ref_dir;
   FlatpakDecomposed *ref_to_analyze;
+  GHashTable *excluded_roots = options->mode != COLLECT_USED_REFS && !shadowing_dir ? options->refs_to_exclude : NULL;
 
-  refs_to_analyze = g_queue_new ();
-  analyzed_refs = g_hash_table_new_full ((GHashFunc)flatpak_decomposed_hash, (GEqualFunc)flatpak_decomposed_equal, (GDestroyNotify)flatpak_decomposed_unref, NULL);
+  if (options->mode != COLLECT_USED_REFS)
+    {
+      dependencies = decomposed_ref_set_new ();
+      local_refs = decomposed_ref_set_new ();
+    }
 
   if (shadowing_dir)
     root_ref_dir = shadowing_dir;
@@ -18291,56 +18467,64 @@ find_used_refs (FlatpakDir         *self,
 
   root_app_refs = flatpak_dir_list_refs (root_ref_dir, FLATPAK_KINDS_APP, cancellable, error);
   if (root_app_refs == NULL)
-    return NULL;
+    return FALSE;
 
   for (int i = 0; i < root_app_refs->len; i++)
     {
       FlatpakDecomposed *root_app_ref = g_ptr_array_index (root_app_refs, i);
-      queue_ref_for_analysis (root_app_ref, arch, analyzed_refs, refs_to_analyze);
+      if (excluded_roots && g_hash_table_contains (excluded_roots, root_app_ref))
+        continue;
+      queue_ref_for_analysis (root_app_ref, &worklist, NULL);
     }
 
   root_runtime_refs = flatpak_dir_list_refs (root_ref_dir, FLATPAK_KINDS_RUNTIME, cancellable, error);
   if (root_runtime_refs == NULL)
-    return NULL;
+    return FALSE;
 
   for (int i = 0; i < root_runtime_refs->len; i++)
     {
       FlatpakDecomposed *root_runtime_ref = g_ptr_array_index (root_runtime_refs, i);
+      if (excluded_roots && g_hash_table_contains (excluded_roots, root_runtime_ref))
+        continue;
+      if (!shadowing_dir && options->cleanup_candidates &&
+          g_hash_table_contains (options->cleanup_candidates, root_runtime_ref))
+        continue;
       /* Consider all shadow dir runtimes as roots because we don't really do full analysis for shadowing_dir.
        * For example a system installed app could end up using the user version of a runtime, which in turn
        * uses a system gl extension.
        *
-       * However, for non-shadowed runtime refs, only pinned ones are roots */
-      if (root_ref_dir == shadowing_dir)
+       * For ordinary unused-ref cleanup only pinned local runtimes are roots.
+       * When checking dependencies of surviving refs, inspect every runtime. */
+      if (root_ref_dir == shadowing_dir || options->mode != COLLECT_USED_REFS)
         {
-          queue_ref_for_analysis (root_runtime_ref, arch, analyzed_refs, refs_to_analyze);
+          queue_ref_for_analysis (root_runtime_ref, &worklist, NULL);
         }
       else if (flatpak_dir_ref_is_pinned (root_ref_dir, flatpak_decomposed_get_ref (root_runtime_ref)))
         {
           g_debug ("%s: Treating %s as used since it's pinned",
                    G_STRFUNC, flatpak_decomposed_get_ref (root_runtime_ref));
-          queue_ref_for_analysis (root_runtime_ref, arch, analyzed_refs, refs_to_analyze);
+          queue_ref_for_analysis (root_runtime_ref, &worklist, NULL);
         }
     }
 
   /* Any injected refs are considered used, because this is used by transaction
    * to emulate installing a new ref, and we never want the new ref:s dependencies
    * seem unused. */
-  if (metadata_injection)
+  if (options->metadata_injection)
     {
-      GLNX_HASH_TABLE_FOREACH (metadata_injection, const char *, injected_ref)
+      GLNX_HASH_TABLE_FOREACH (options->metadata_injection, const char *, injected_ref)
         {
           g_autoptr(FlatpakDecomposed) injected = flatpak_decomposed_new_from_ref (injected_ref, NULL);
           if (injected)
             {
               g_debug ("%s: Treating %s as used during unused refs analysis",
                        G_STRFUNC, flatpak_decomposed_get_ref (injected));
-              queue_ref_for_analysis (injected, arch, analyzed_refs, refs_to_analyze);
+              queue_ref_for_analysis (injected, &worklist, dependencies);
             }
         }
     }
 
-  while ((ref_to_analyze = g_queue_pop_head (refs_to_analyze)) != NULL)
+  while ((ref_to_analyze = g_queue_pop_head (worklist.pending)) != NULL)
     {
       g_autoptr(GKeyFile) metakey = NULL;
       gboolean ref_is_shadowed;
@@ -18349,20 +18533,19 @@ find_used_refs (FlatpakDir         *self,
       g_autofree char *sdk = NULL;
       g_autofree char *dir_name = NULL;
 
-      if (!maybe_get_metakey (self, shadowing_dir, ref_to_analyze, metadata_injection,
+      if (!maybe_get_metakey (self, shadowing_dir, ref_to_analyze, options->metadata_injection,
                               &metakey, &ref_is_shadowed, &dir_name))
         continue; /* Something used something we could not find, that is fine and happens for instance with sdk dependencies */
 
       if (!ref_is_shadowed)
         {
           /* Mark the analyzed ref used as it wasn't shadowed */
-          if (!g_hash_table_contains (used_refs, ref_to_analyze))
-            g_hash_table_add (used_refs, flatpak_decomposed_ref (ref_to_analyze));
+          g_hash_table_add (local_refs ? local_refs : used_refs, flatpak_decomposed_ref (ref_to_analyze));
 
           /* For excluded refs we mark them as used (above) so that they don't get listed as
-           * unused, but we don't analyze them for any dependencies. Note that refs_to_exclude only
+           * unused, but we don't analyze them for any dependencies. Note that options->refs_to_exclude only
            * affects the base dir, so does not affect shadowed refs */
-          if (refs_to_exclude != NULL && g_hash_table_contains (refs_to_exclude, ref_to_analyze))
+          if (options->refs_to_exclude != NULL && g_hash_table_contains (options->refs_to_exclude, ref_to_analyze))
             {
               g_debug ("%s: Treating %s as uninstalled during unused refs analysis",
                        G_STRFUNC, flatpak_decomposed_get_ref (ref_to_analyze));
@@ -18388,7 +18571,7 @@ find_used_refs (FlatpakDir         *self,
                   g_debug ("%s: Considering runtime %s used by app %s%s",
                            G_STRFUNC, flatpak_decomposed_get_ref (runtime_ref),
                            flatpak_decomposed_get_ref (ref_to_analyze), dir_name);
-                  queue_ref_for_analysis (runtime_ref, arch, analyzed_refs, refs_to_analyze);
+                  queue_ref_for_analysis (runtime_ref, &worklist, dependencies);
                 }
             }
         }
@@ -18404,7 +18587,7 @@ find_used_refs (FlatpakDir         *self,
               g_debug ("%s: Considering sdk %s used by %s%s",
                        G_STRFUNC, flatpak_decomposed_get_ref (sdk_ref),
                        flatpak_decomposed_get_ref (ref_to_analyze), dir_name);
-              queue_ref_for_analysis (sdk_ref, arch, analyzed_refs, refs_to_analyze);
+              queue_ref_for_analysis (sdk_ref, &worklist, dependencies);
             }
         }
 
@@ -18417,13 +18600,13 @@ find_used_refs (FlatpakDir         *self,
           g_autofree char *extension_runtime_ref = g_key_file_get_string (metakey, "ExtensionOf", "runtime", NULL);
           if (extension_runtime_ref != NULL)
             {
-              g_autoptr(FlatpakDecomposed) d = flatpak_decomposed_new_from_ref (extension_runtime_ref, NULL);
+              g_autoptr(FlatpakDecomposed) d = flatpak_decomposed_new_from_pref (FLATPAK_KINDS_RUNTIME, extension_runtime_ref, NULL);
               if (d)
                 {
                   g_debug ("%s: Considering runtime %s used by extra-data %s%s",
                            G_STRFUNC, flatpak_decomposed_get_ref (d),
                            flatpak_decomposed_get_ref (ref_to_analyze), dir_name);
-                  queue_ref_for_analysis (d, arch, analyzed_refs, refs_to_analyze);
+                  queue_ref_for_analysis (d, &worklist, dependencies);
                 }
             }
         }
@@ -18440,16 +18623,153 @@ find_used_refs (FlatpakDir         *self,
               g_debug ("%s: Considering related ref %s used by %s%s",
                        G_STRFUNC, flatpak_decomposed_get_ref (rel->ref),
                        flatpak_decomposed_get_ref (ref_to_analyze), dir_name);
-              queue_ref_for_analysis (rel->ref, arch, analyzed_refs, refs_to_analyze);
+              queue_ref_for_analysis (rel->ref, &worklist, dependencies);
             }
-          else
+          else if (autopruned_refs)
             {
               g_hash_table_add (autopruned_refs, flatpak_decomposed_ref (rel->ref));
             }
         }
     }
 
+  if (dependencies)
+    {
+      GLNX_HASH_TABLE_FOREACH (dependencies, FlatpakDecomposed *, ref)
+        {
+          if (g_hash_table_contains (local_refs, ref))
+            g_hash_table_add (used_refs, flatpak_decomposed_ref (ref));
+        }
+    }
+  return TRUE;
+}
+
+static GHashTable *
+collect_used_refs (FlatpakDir         *self,
+                   const char         *arch,
+                   GHashTable         *metadata_injection,
+                   const char * const *refs_to_exclude,
+                   RefCollectionMode   mode,
+                   GHashTable         *cleanup_candidates,
+                   GHashTable        **out_autoprune_refs,
+                   GCancellable       *cancellable,
+                   GError            **error)
+{
+  g_autoptr(GHashTable) used_refs = NULL;
+  g_autoptr(GHashTable) autoprune_refs = NULL;
+  g_autoptr(GHashTable) excluded_refs_ht = NULL;
+
+  /* Convert refs_to_exclude to hashtable for fast repeated lookups */
+  if (refs_to_exclude)
+    {
+      excluded_refs_ht = decomposed_ref_set_new ();
+      for (size_t i = 0; refs_to_exclude[i] != NULL; i++)
+        {
+          const char *ref_to_exclude = refs_to_exclude[i];
+          g_autoptr(FlatpakDecomposed) d = flatpak_decomposed_new_from_ref (ref_to_exclude, NULL);
+          if (d)
+            g_hash_table_add (excluded_refs_ht, flatpak_decomposed_ref (d));
+        }
+    }
+
+  used_refs = decomposed_ref_set_new ();
+  if (out_autoprune_refs)
+    autoprune_refs = decomposed_ref_set_new ();
+
+  RefTraversal options = {
+    .arch = arch,
+    .metadata_injection = metadata_injection,
+    .refs_to_exclude = excluded_refs_ht,
+    .mode = mode,
+    .cleanup_candidates = cleanup_candidates,
+  };
+  if (!find_used_refs (self, NULL, &options, used_refs, autoprune_refs, cancellable, error))
+    return NULL;
+
+  /* If @self is a system installation, also check the per-user installation
+   * for any apps there using runtimes in the system installation or runtimes
+   * there with sdks or extensions in the system installation. Only do so if
+   * the per-user installation exists; it wouldn't make sense to create it here
+   * if not.
+   */
+  if (!flatpak_dir_is_user (self))
+    {
+      g_autoptr(FlatpakDir) user_dir = flatpak_dir_get_user ();
+      g_autoptr(GError) local_error = NULL;
+
+      g_info ("Checking installation ‘%s’ by checking for dependent refs in ‘%s’",
+              flatpak_dir_get_name_cached (self), flatpak_dir_get_name_cached (user_dir));
+      if (!find_used_refs (self, user_dir, &options, used_refs, autoprune_refs, cancellable, &local_error))
+        {
+          /* We may get permission denied if the process is sandboxed with
+           * systemd's ProtectHome=
+           */
+          if (!g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_NOT_FOUND) &&
+              !g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_PERMISSION_DENIED))
+            {
+              g_propagate_error (error, g_steal_pointer (&local_error));
+              return NULL;
+            }
+        }
+    }
+
+  if (out_autoprune_refs)
+    *out_autoprune_refs = g_steal_pointer (&autoprune_refs);
   return g_steal_pointer (&used_refs);
+}
+
+static gboolean
+check_live_dependencies (FlatpakDir        *self,
+                         FlatpakDecomposed *ref,
+                         GCancellable      *cancellable,
+                         GError           **error)
+{
+  g_autoptr(GHashTable) dependencies =
+    flatpak_dir_collect_remaining_dependencies (self, NULL, NULL, NULL, cancellable, error);
+  if (!dependencies)
+    return FALSE;
+  if (g_hash_table_contains (dependencies, ref))
+    return flatpak_fail_error (error, FLATPAK_ERROR_RUNTIME_USED,
+                               _("Can't remove %s: it is still in use"),
+                               flatpak_decomposed_get_pref (ref));
+  return TRUE;
+}
+
+/* Returns an owned set of FlatpakDecomposed dependencies of surviving refs.
+ * Cleanup candidates (FlatpakDecomposed keys) are only traversed if another ref uses them. */
+GHashTable *
+flatpak_dir_collect_remaining_dependencies (FlatpakDir         *self,
+                                            GHashTable         *metadata_injection,
+                                            const char * const *refs_to_exclude,
+                                            GHashTable         *cleanup_candidates,
+                                            GCancellable       *cancellable,
+                                            GError            **error)
+{
+  return collect_used_refs (self, NULL, metadata_injection, refs_to_exclude, COLLECT_REMAINING_DEPENDENCIES, cleanup_candidates, NULL, cancellable, error);
+}
+
+gboolean
+flatpak_dir_check_remote_deps (FlatpakDir         *self,
+                               const char         *remote_name,
+                               const char * const *refs_to_remove,
+                               GCancellable       *cancellable,
+                               GError            **error)
+{
+  g_autoptr(GHashTable) used_refs = flatpak_dir_collect_remaining_dependencies (self, NULL, refs_to_remove, NULL, cancellable, error);
+  if (used_refs == NULL)
+    return FALSE;
+
+  for (size_t i = 0; refs_to_remove[i]; i++)
+    {
+      g_autoptr(FlatpakDecomposed) ref = flatpak_decomposed_new_from_ref (refs_to_remove[i], error);
+      if (ref == NULL)
+        return FALSE;
+      if (g_hash_table_contains (used_refs, ref))
+        return flatpak_fail_error (error, FLATPAK_ERROR_REMOTE_USED,
+                                   _("Can't remove remote '%s': %s is still in use"),
+                                   remote_name, refs_to_remove[i]);
+    }
+
+  return TRUE;
 }
 
 /* See the documentation for
@@ -18467,63 +18787,19 @@ flatpak_dir_list_unused_refs (FlatpakDir            *self,
 {
   g_autoptr(GHashTable) used_refs = NULL;
   g_autoptr(GHashTable) autoprune_refs = NULL;
-  g_autoptr(GHashTable) excluded_refs_ht = NULL;
-  g_autoptr(GPtrArray) refs =  NULL;
+  g_autoptr(GPtrArray) refs = NULL;
   g_autoptr(GPtrArray) runtime_refs = NULL;
   gboolean filter_by_eol = (filter_flags & FLATPAK_DIR_FILTER_EOL) != 0;
   gboolean filter_by_autoprune = (filter_flags & FLATPAK_DIR_FILTER_AUTOPRUNE) != 0;
-
-  /* Convert refs_to_exclude to hashtable for fast repeated lookups */
-  if (refs_to_exclude)
-    {
-      excluded_refs_ht = g_hash_table_new_full ((GHashFunc)flatpak_decomposed_hash, (GEqualFunc)flatpak_decomposed_equal, (GDestroyNotify)flatpak_decomposed_unref, NULL);
-      for (int i = 0; refs_to_exclude[i] != NULL; i++)
-        {
-          const char *ref_to_exclude = refs_to_exclude[i];
-          g_autoptr(FlatpakDecomposed) d = flatpak_decomposed_new_from_ref (ref_to_exclude, NULL);
-          if (d)
-            g_hash_table_add (excluded_refs_ht, flatpak_decomposed_ref (d));
-        }
-    }
-
-  used_refs = g_hash_table_new_full ((GHashFunc)flatpak_decomposed_hash, (GEqualFunc)flatpak_decomposed_equal, (GDestroyNotify)flatpak_decomposed_unref, NULL);
-  autoprune_refs = g_hash_table_new_full ((GHashFunc)flatpak_decomposed_hash, (GEqualFunc)flatpak_decomposed_equal, (GDestroyNotify)flatpak_decomposed_unref, NULL);
 
   g_info ("Checking installation ‘%s’ %s%s",
           flatpak_dir_get_name_cached (self),
           filter_by_eol ? "for EOL unused refs" : "for unused refs",
           filter_by_autoprune ? " and autoprunes" : "");
-  if (!find_used_refs (self, NULL, arch, metadata_injection, excluded_refs_ht,
-                       used_refs, autoprune_refs, cancellable, error))
+  used_refs = collect_used_refs (self, arch, metadata_injection, refs_to_exclude, COLLECT_USED_REFS, NULL,
+                                 &autoprune_refs, cancellable, error);
+  if (used_refs == NULL)
     return NULL;
-
-  /* If @self is a system installation, also check the per-user installation
-   * for any apps there using runtimes in the system installation or runtimes
-   * there with sdks or extensions in the system installation. Only do so if
-   * the per-user installation exists; it wouldn't make sense to create it here
-   * if not.
-   */
-  if (!flatpak_dir_is_user (self))
-    {
-      g_autoptr(FlatpakDir) user_dir = flatpak_dir_get_user ();
-      g_autoptr(GError) local_error = NULL;
-
-      g_info ("Checking installation ‘%s’ by checking for dependent refs in ‘%s’",
-              flatpak_dir_get_name_cached (self), flatpak_dir_get_name_cached (user_dir));
-      if (!find_used_refs (self, user_dir, arch, metadata_injection, excluded_refs_ht,
-                           used_refs, autoprune_refs, cancellable, &local_error))
-        {
-          /* We may get permission denied if the process is sandboxed with
-           * systemd's ProtectHome=
-           */
-          if (!g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_NOT_FOUND) &&
-              !g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_PERMISSION_DENIED))
-            {
-              g_propagate_error (error, g_steal_pointer (&local_error));
-              return NULL;
-            }
-        }
-    }
 
   runtime_refs = flatpak_dir_list_refs (self, FLATPAK_KINDS_RUNTIME, cancellable, error);
   if (runtime_refs == NULL)

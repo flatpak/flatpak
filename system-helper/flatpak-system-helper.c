@@ -968,6 +968,45 @@ handle_uninstall (FlatpakSystemHelper   *object,
   return G_DBUS_METHOD_INVOCATION_HANDLED;
 }
 
+static void
+runtime_removal_clear (gpointer data)
+{
+  FlatpakRuntimeRemoval *removal = data;
+  flatpak_decomposed_unref (removal->ref);
+}
+
+static gboolean
+handle_uninstall_runtime_group (FlatpakSystemHelper *object, GDBusMethodInvocation *invocation,
+                                guint flags, GVariant *members, const char *installation)
+{
+  g_autoptr(GError) error = NULL;
+  g_autoptr(FlatpakDir) system = dir_get_system (installation, invocation,
+                                                flags & FLATPAK_HELPER_UNINSTALL_FLAGS_NO_INTERACTION, &error);
+  g_autoptr(GArray) removals = g_array_new (FALSE, FALSE, sizeof (FlatpakRuntimeRemoval));
+  guint completed = FLATPAK_UNINSTALL_GROUP_REJECTED;
+  g_array_set_clear_func (removals, runtime_removal_clear);
+  if (system && flatpak_dir_ensure_repo (system, NULL, &error))
+    {
+      for (size_t i = 0; i < g_variant_n_children (members); i++)
+        {
+          const char *name;
+          FlatpakRuntimeRemoval removal;
+          g_variant_get_child (members, i, "(&sb)", &name, &removal.update_preinstalled);
+          removal.ref = flatpak_decomposed_new_from_ref (name, &error);
+          if (!removal.ref)
+            break;
+          g_array_append_val (removals, removal);
+        }
+      if (!error)
+        flatpak_dir_uninstall_runtime_group (system, (FlatpakRuntimeRemoval *) removals->data, removals->len,
+                                            flags, &completed, NULL, &error);
+    }
+  g_autofree char *error_name = error ? g_dbus_error_encode_gerror (error) : NULL;
+  flatpak_system_helper_complete_uninstall_runtime_group (object, invocation, completed,
+                                                         error_name ? error_name : "", error ? error->message : "");
+  return G_DBUS_METHOD_INVOCATION_HANDLED;
+}
+
 static gboolean
 handle_install_bundle (FlatpakSystemHelper   *object,
                        GDBusMethodInvocation *invocation,
@@ -2062,6 +2101,13 @@ flatpak_authorize_method_handler (GDBusInterfaceSkeleton *interface,
 
       polkit_details_insert (details, "path", path);
     }
+  else if (g_strcmp0 (method_name, "UninstallRuntimeGroup") == 0)
+    {
+      guint32 flags;
+      g_variant_get_child (parameters, 0, "u", &flags);
+      action = "org.freedesktop.Flatpak.runtime-uninstall";
+      no_interaction = (flags & FLATPAK_HELPER_UNINSTALL_FLAGS_NO_INTERACTION) != 0;
+    }
   else if (g_strcmp0 (method_name, "Uninstall") == 0)
     {
       const char *installation;
@@ -2246,6 +2292,7 @@ on_bus_acquired (GDBusConnection *connection,
   g_signal_connect (helper, "handle-deploy", G_CALLBACK (handle_deploy), NULL);
   g_signal_connect (helper, "handle-deploy-appstream", G_CALLBACK (handle_deploy_appstream), NULL);
   g_signal_connect (helper, "handle-uninstall", G_CALLBACK (handle_uninstall), NULL);
+  g_signal_connect (helper, "handle-uninstall-runtime-group", G_CALLBACK (handle_uninstall_runtime_group), NULL);
   g_signal_connect (helper, "handle-install-bundle", G_CALLBACK (handle_install_bundle), NULL);
   g_signal_connect (helper, "handle-configure-remote", G_CALLBACK (handle_configure_remote), NULL);
   g_signal_connect (helper, "handle-configure", G_CALLBACK (handle_configure), NULL);

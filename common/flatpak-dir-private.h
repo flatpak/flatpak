@@ -217,12 +217,14 @@ typedef enum {
   FLATPAK_HELPER_UNINSTALL_FLAGS_FORCE_REMOVE = 1 << 1,
   FLATPAK_HELPER_UNINSTALL_FLAGS_NO_INTERACTION = 1 << 2,
   FLATPAK_HELPER_UNINSTALL_FLAGS_UPDATE_PREINSTALLED = 1 << 3,
+  FLATPAK_HELPER_UNINSTALL_FLAGS_ONLY_IF_UNUSED = 1 << 4,
 } FlatpakHelperUninstallFlags;
 
 #define FLATPAK_HELPER_UNINSTALL_FLAGS_ALL (FLATPAK_HELPER_UNINSTALL_FLAGS_KEEP_REF | \
                                             FLATPAK_HELPER_UNINSTALL_FLAGS_FORCE_REMOVE | \
                                             FLATPAK_HELPER_UNINSTALL_FLAGS_NO_INTERACTION | \
-                                            FLATPAK_HELPER_UNINSTALL_FLAGS_UPDATE_PREINSTALLED)
+                                            FLATPAK_HELPER_UNINSTALL_FLAGS_UPDATE_PREINSTALLED | \
+                                            FLATPAK_HELPER_UNINSTALL_FLAGS_ONLY_IF_UNUSED)
 
 typedef enum {
   FLATPAK_HELPER_CONFIGURE_REMOTE_FLAGS_NONE = 0,
@@ -806,6 +808,21 @@ gboolean              flatpak_dir_update                                    (Fla
                                                                              FlatpakProgress               *progress,
                                                                              GCancellable                  *cancellable,
                                                                              GError                       **error);
+typedef struct
+{
+  FlatpakDecomposed *ref;
+  gboolean update_preinstalled;
+} FlatpakRuntimeRemoval;
+
+#define FLATPAK_UNINSTALL_GROUP_REJECTED G_MAXUINT
+
+gboolean flatpak_dir_uninstall_runtime_group (FlatpakDir *self,
+                                              const FlatpakRuntimeRemoval *members,
+                                              size_t n_members,
+                                              FlatpakHelperUninstallFlags flags,
+                                              guint *completed,
+                                              GCancellable *cancellable,
+                                              GError **error);
 gboolean              flatpak_dir_uninstall                                 (FlatpakDir                    *self,
                                                                              FlatpakDecomposed             *ref,
                                                                              FlatpakHelperUninstallFlags    flags,
@@ -1060,6 +1077,17 @@ void                  flatpak_dir_set_subject                               (Fla
                                                                              PolkitSubject                 *subject);
 gboolean              flatpak_dir_delete_mirror_refs                        (FlatpakDir                    *self,
                                                                              gboolean                       dry_run,
+                                                                             GCancellable                  *cancellable,
+                                                                             GError                       **error);
+GHashTable *          flatpak_dir_collect_remaining_dependencies            (FlatpakDir                    *self,
+                                                                             GHashTable                    *metadata_injection,
+                                                                             const char * const            *refs_to_exclude,
+                                                                             GHashTable                    *cleanup_candidates,
+                                                                             GCancellable                  *cancellable,
+                                                                             GError                       **error);
+gboolean              flatpak_dir_check_remote_deps                         (FlatpakDir                    *self,
+                                                                             const char                    *remote_name,
+                                                                             const char * const            *refs_to_remove,
                                                                              GCancellable                  *cancellable,
                                                                              GError                       **error);
 char **               flatpak_dir_list_unused_refs                          (FlatpakDir                    *self,

@@ -36,6 +36,7 @@
 #include "flatpak-utils-private.h"
 #include "flatpak-cli-transaction.h"
 #include "flatpak-quiet-transaction.h"
+#include "flatpak-transaction-private.h"
 #include <flatpak-dir-private.h>
 #include <flatpak-installation-private.h>
 #include "flatpak-error.h"
@@ -498,6 +499,7 @@ flatpak_builtin_uninstall (int argc, char **argv, GCancellable *cancellable, GEr
 
     flatpak_transaction_set_disable_prune (transaction, opt_keep_ref);
     flatpak_transaction_set_force_uninstall (transaction, opt_force_remove);
+    flatpak_transaction_set_uninstall_only_if_unused (transaction, opt_unused);
     flatpak_transaction_set_disable_related (transaction, opt_no_related);
 
     /* This disables the remote metadata update, since uninstall is a local-only op */

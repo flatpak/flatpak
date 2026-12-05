@@ -32,6 +32,7 @@
 #include "flatpak-builtins.h"
 #include "flatpak-builtins-utils.h"
 #include "flatpak-quiet-transaction.h"
+#include "flatpak-transaction-private.h"
 
 static gboolean opt_force;
 
@@ -96,6 +97,11 @@ flatpak_builtin_remote_delete (int argc, char **argv, GCancellable *cancellable,
 
           g_ptr_array_add (refs_to_remove, NULL);
 
+          if (!flatpak_dir_check_remote_deps (preferred_dir, remote_name,
+                                              (const char * const *) refs_to_remove->pdata,
+                                              cancellable, error))
+            return FALSE;
+
           flatpak_format_choices ((const char **) refs_to_remove->pdata,
                                   _("The following refs are installed from remote '%s':"), remote_name);
           if (!flatpak_yes_no_prompt (FALSE, _("Remove them?")))
@@ -105,6 +111,13 @@ flatpak_builtin_remote_delete (int argc, char **argv, GCancellable *cancellable,
           transaction = flatpak_quiet_transaction_new (preferred_dir, error);
           if (transaction == NULL)
             return FALSE;
+
+          if (!flatpak_dir_check_remote_deps (preferred_dir, remote_name,
+                                              (const char * const *) refs_to_remove->pdata,
+                                              cancellable, error))
+            return FALSE;
+
+          flatpak_transaction_set_uninstall_only_if_unused (transaction, TRUE);
 
           for (i = 0; i < refs_to_remove->len - 1; i++)
             {
