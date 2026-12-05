@@ -31,7 +31,7 @@ typedef struct
 } XmlData;
 
 static FlatpakXml *
-flatpak_xml_new (const gchar *element_name)
+flatpak_xml_new_element (const char *element_name)
 {
   FlatpakXml *node = g_new0 (FlatpakXml, 1);
 
@@ -40,12 +40,24 @@ flatpak_xml_new (const gchar *element_name)
 }
 
 static FlatpakXml *
-flatpak_xml_new_text (const gchar *text)
+flatpak_xml_new_text_take (char *text)
 {
   FlatpakXml *node = g_new0 (FlatpakXml, 1);
 
-  node->text = g_strdup (text);
+  node->text = text;
   return node;
+}
+
+static FlatpakXml *
+flatpak_xml_new_text (const char *text)
+{
+  return flatpak_xml_new_text_take (g_strdup (text));
+}
+
+static gboolean
+flatpak_xml_is_text (const FlatpakXml *node)
+{
+  return node->text != NULL;
 }
 
 void
@@ -71,7 +83,7 @@ xml_start_element (GMarkupParseContext *context,
   XmlData *data = user_data;
   FlatpakXml *node;
 
-  node = flatpak_xml_new (element_name);
+  node = flatpak_xml_new_element (element_name);
   node->attribute_names = g_strdupv ((char **) attribute_names);
   node->attribute_values = g_strdupv ((char **) attribute_values);
 
@@ -100,8 +112,7 @@ xml_text (GMarkupParseContext *context,
   XmlData *data = user_data;
   FlatpakXml *node;
 
-  node = flatpak_xml_new (NULL);
-  node->text = g_strndup (text, text_len);
+  node = flatpak_xml_new_text_take (g_strndup (text, text_len));
   flatpak_xml_add (data->current, node);
 }
 
@@ -149,13 +160,13 @@ flatpak_xml_free (FlatpakXml *node)
 static void
 flatpak_xml_to_string (FlatpakXml *node, GString *res)
 {
-  int i;
+  size_t i;
   FlatpakXml *child;
 
   if (node->parent == NULL)
     g_string_append (res, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
 
-  if (node->element_name)
+  if (!flatpak_xml_is_text (node))
     {
       if (node->parent != NULL)
         {
@@ -191,7 +202,7 @@ flatpak_xml_to_string (FlatpakXml *node, GString *res)
             g_string_append_printf (res, "</%s>", node->element_name);
         }
     }
-  else if (node->text)
+  else
     {
       g_autofree char *escaped = g_markup_escape_text (node->text, -1);
       g_string_append (res, escaped);
@@ -223,9 +234,9 @@ flatpak_xml_unlink (FlatpakXml *node,
 }
 
 FlatpakXml *
-flatpak_xml_find (FlatpakXml  *node,
-                  const char  *type,
-                  FlatpakXml **prev_child_out)
+flatpak_xml_find_element (FlatpakXml  *node,
+                          const char  *element_name,
+                          FlatpakXml **prev_child_out)
 {
   FlatpakXml *child = NULL;
   FlatpakXml *prev_child = NULL;
@@ -236,7 +247,7 @@ flatpak_xml_find (FlatpakXml  *node,
     {
       FlatpakXml *next = child->next_sibling;
 
-      if (g_strcmp0 (child->element_name, type) == 0)
+      if (!flatpak_xml_is_text (child) && strcmp (child->element_name, element_name) == 0)
         {
           if (prev_child_out)
             *prev_child_out = prev_child;
@@ -245,6 +256,18 @@ flatpak_xml_find (FlatpakXml  *node,
 
       prev_child = child;
       child = next;
+    }
+
+  return NULL;
+}
+
+const char *
+flatpak_xml_find_text (const FlatpakXml *node)
+{
+  for (const FlatpakXml *child = node->first_child; child; child = child->next_sibling)
+    {
+      if (flatpak_xml_is_text (child))
+        return child->text;
     }
 
   return NULL;
@@ -275,7 +298,7 @@ flatpak_xml_parse (GInputStream *in,
       real_in = g_object_ref (in);
     }
 
-  xml_root = flatpak_xml_new ("root");
+  xml_root = flatpak_xml_new_element ("root");
   data.current = xml_root;
 
   ctx = g_markup_parse_context_new (&xml_parser,
@@ -302,8 +325,8 @@ flatpak_appstream_xml_new (void)
   FlatpakXml *appstream_root = NULL;
   FlatpakXml *appstream_components;
 
-  appstream_root = flatpak_xml_new ("root");
-  appstream_components = flatpak_xml_new ("components");
+  appstream_root = flatpak_xml_new_element ("root");
+  appstream_components = flatpak_xml_new_element ("components");
   flatpak_xml_add (appstream_root, appstream_components);
   flatpak_xml_add (appstream_components, flatpak_xml_new_text ("\n  "));
 
@@ -380,7 +403,7 @@ flatpak_appstream_xml_filter (FlatpakXml *appstream,
 
           if (g_strcmp0 (component->element_name, "component") == 0)
             {
-              bundle = flatpak_xml_find (component, "bundle", NULL);
+              bundle = flatpak_xml_find_element (component, "bundle", NULL);
               if (bundle && bundle->first_child && bundle->first_child->text)
                 allow = flatpak_filters_allow_ref (allow_refs, deny_refs, bundle->first_child->text);
             }
@@ -412,22 +435,23 @@ validate_component (FlatpakXml *component,
                     const char *runtime,
                     const char *sdk)
 {
-  FlatpakXml *bundle, *text, *prev, *id_node, *id_text_node, *metadata, *value;
+  FlatpakXml *bundle, *prev, *id_node, *metadata, *value;
+  const char *raw_id;
   g_autofree char *id_text = NULL;
-  int i;
+  size_t i;
 
   if (g_strcmp0 (component->element_name, "component") != 0)
     return FALSE;
 
-  id_node = flatpak_xml_find (component, "id", NULL);
+  id_node = flatpak_xml_find_element (component, "id", NULL);
   if (id_node == NULL)
     return FALSE;
 
-  id_text_node = flatpak_xml_find (id_node, NULL, NULL);
-  if (id_text_node == NULL || id_text_node->text == NULL)
+  raw_id = flatpak_xml_find_text (id_node);
+  if (raw_id == NULL)
     return FALSE;
 
-  id_text = g_strstrip (g_strdup (id_text_node->text));
+  id_text = g_strstrip (g_strdup (raw_id));
 
   /* Drop .desktop file suffix (unless the actual app id ends with .desktop) */
   if (g_str_has_suffix (id_text, ".desktop") &&
@@ -440,10 +464,10 @@ validate_component (FlatpakXml *component,
       return FALSE;
     }
 
-  while ((bundle = flatpak_xml_find (component, "bundle", &prev)) != NULL)
+  while ((bundle = flatpak_xml_find_element (component, "bundle", &prev)) != NULL)
     flatpak_xml_free (flatpak_xml_unlink (bundle, prev));
 
-  bundle = flatpak_xml_new ("bundle");
+  bundle = flatpak_xml_new_element ("bundle");
   bundle->attribute_names = g_new0 (char *, 2 * 4);
   bundle->attribute_values = g_new0 (char *, 2 * 4);
   bundle->attribute_names[0] = g_strdup ("type");
@@ -464,9 +488,7 @@ validate_component (FlatpakXml *component,
       i++;
     }
 
-  text = flatpak_xml_new (NULL);
-  text->text = g_strdup (ref);
-  flatpak_xml_add (bundle, text);
+  flatpak_xml_add (bundle, flatpak_xml_new_text (ref));
 
   flatpak_xml_add (component, flatpak_xml_new_text ("  "));
   flatpak_xml_add (component, bundle);
@@ -474,10 +496,10 @@ validate_component (FlatpakXml *component,
 
   if (tags != NULL && tags[0] != NULL)
     {
-      metadata = flatpak_xml_find (component, "metadata", NULL);
+      metadata = flatpak_xml_find_element (component, "metadata", NULL);
       if (metadata == NULL)
         {
-          metadata = flatpak_xml_new ("metadata");
+          metadata = flatpak_xml_new_element ("metadata");
           metadata->attribute_names = g_new0 (char *, 1);
           metadata->attribute_values = g_new0 (char *, 1);
 
@@ -486,7 +508,7 @@ validate_component (FlatpakXml *component,
           flatpak_xml_add (component, flatpak_xml_new_text ("\n  "));
         }
 
-      value = flatpak_xml_new ("value");
+      value = flatpak_xml_new_element ("value");
       value->attribute_names = g_new0 (char *, 2);
       value->attribute_values = g_new0 (char *, 2);
       value->attribute_names[0] = g_strdup ("key");
@@ -495,9 +517,7 @@ validate_component (FlatpakXml *component,
       flatpak_xml_add (metadata, value);
       flatpak_xml_add (metadata, flatpak_xml_new_text ("\n    "));
 
-      text = flatpak_xml_new (NULL);
-      text->text = g_strjoinv (",", tags);
-      flatpak_xml_add (value, text);
+      flatpak_xml_add (value, flatpak_xml_new_text_take (g_strjoinv (",", tags)));
     }
 
   return TRUE;
