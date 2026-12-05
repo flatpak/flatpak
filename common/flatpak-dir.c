@@ -14615,6 +14615,20 @@ flatpak_dir_get_remote_state_local_only (FlatpakDir   *self,
   return _flatpak_dir_get_remote_state (self, remote, TRUE, TRUE, FALSE, FALSE, NULL, NULL, cancellable, error);
 }
 
+static gboolean
+record_newer_ref_timestamp (GHashTable *ref_timestamps,
+                            const char *ref_name,
+                            uint64_t    timestamp)
+{
+  const uint64_t *previous = g_hash_table_lookup (ref_timestamps, ref_name);
+
+  if (previous != NULL && *previous >= timestamp)
+    return FALSE;
+
+  g_hash_table_replace (ref_timestamps, g_strdup (ref_name), g_memdup2 (&timestamp, sizeof (timestamp)));
+  return TRUE;
+}
+
 static void
 populate_hash_table_from_refs_map (GHashTable         *ret_all_refs,
                                    GHashTable         *ref_timestamps,
@@ -14629,10 +14643,9 @@ populate_hash_table_from_refs_map (GHashTable         *ret_all_refs,
     {
       VarRefMapEntryRef entry = var_ref_map_get_at (ref_map, i);
       const char *ref_name = var_ref_map_entry_get_ref (entry);
-      const guint8 *csum_bytes;
+      const uint8_t *csum_bytes;
       gsize csum_len;
       VarRefInfoRef info;
-      guint64 *new_timestamp = NULL;
       g_autoptr(FlatpakDecomposed) decomposed = NULL;
 
       if (!flatpak_remote_state_allow_ref (state, ref_name))
@@ -14648,24 +14661,11 @@ populate_hash_table_from_refs_map (GHashTable         *ret_all_refs,
       if (decomposed == NULL)
         continue;
 
-      if (ref_timestamps)
-        {
-          guint64 timestamp = get_timestamp_from_ref_info (info);
-          gpointer value;
-
-          if (g_hash_table_lookup_extended (ref_timestamps, ref_name, NULL, &value))
-            {
-              guint64 *old_timestamp = value;
-              if (*old_timestamp >= timestamp)
-                continue; /* New timestamp is older, skip this commit */
-            }
-
-          new_timestamp = g_memdup2 (&timestamp, sizeof (guint64));
-        }
+      if (ref_timestamps != NULL &&
+          !record_newer_ref_timestamp (ref_timestamps, ref_name, get_timestamp_from_ref_info (info)))
+        continue;
 
       g_hash_table_replace (ret_all_refs, g_steal_pointer (&decomposed), ostree_checksum_from_bytes (csum_bytes));
-      if (new_timestamp)
-        g_hash_table_replace (ref_timestamps, g_strdup (ref_name), new_timestamp);
     }
 }
 
@@ -14679,13 +14679,12 @@ populate_hash_table_from_image_collection (GHashTable             *ret_all_refs,
 {
   g_autoptr(GPtrArray) sources = flatpak_image_collection_get_sources (image_collection);
 
-  for (guint i = 0; i < sources->len; i++)
+  for (size_t i = 0; i < sources->len; i++)
     {
       FlatpakImageSource *image_source = g_ptr_array_index (sources, i);
       const char *ref_name = flatpak_image_source_get_ref (image_source);
       const char *digest = flatpak_image_source_get_digest (image_source);
       const char *checksum;
-      guint64 *new_timestamp = NULL;
       g_autoptr(FlatpakDecomposed) decomposed = NULL;
 
       if (!flatpak_remote_state_allow_ref (state, ref_name))
@@ -14698,24 +14697,11 @@ populate_hash_table_from_image_collection (GHashTable             *ret_all_refs,
       if (decomposed == NULL)
         continue;
 
-      if (ref_timestamps)
-        {
-          guint64 timestamp = flatpak_image_source_get_commit_timestamp (image_source);
-          gpointer value;
-
-          if (g_hash_table_lookup_extended (ref_timestamps, ref_name, NULL, &value))
-            {
-              guint64 *old_timestamp = value;
-              if (*old_timestamp >= timestamp)
-                continue; /* New timestamp is older, skip this commit */
-            }
-
-          new_timestamp = g_memdup2 (&timestamp, sizeof (guint64));
-        }
+      if (ref_timestamps != NULL &&
+          !record_newer_ref_timestamp (ref_timestamps, ref_name, flatpak_image_source_get_commit_timestamp (image_source)))
+        continue;
 
       g_hash_table_replace (ret_all_refs, g_steal_pointer (&decomposed), g_strdup (checksum));
-      if (new_timestamp)
-        g_hash_table_replace (ref_timestamps, g_strdup (ref_name), new_timestamp);
     }
 }
 
