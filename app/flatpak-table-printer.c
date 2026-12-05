@@ -92,7 +92,7 @@ struct FlatpakTablePrinter
   GHashTable *rows_ht;
   char      *key;
   GPtrArray *current;
-  int        n_columns;
+  size_t     n_columns;
 };
 
 FlatpakTablePrinter *
@@ -121,7 +121,7 @@ flatpak_table_printer_free (FlatpakTablePrinter *printer)
 
 static TableColumn *
 peek_table_column (FlatpakTablePrinter *printer,
-                   int                  column)
+                   size_t               column)
 {
   if (column < printer->columns->len)
     return g_ptr_array_index (printer->columns, column);
@@ -131,17 +131,15 @@ peek_table_column (FlatpakTablePrinter *printer,
 
 static TableColumn *
 get_table_column (FlatpakTablePrinter *printer,
-                  int                  column)
+                  size_t               column)
 {
-  TableColumn *col = NULL;
-
-  if (column < printer->columns->len)
-    col = g_ptr_array_index (printer->columns, column);
+  TableColumn *col = peek_table_column (printer, column);
 
   if (col == NULL)
     {
       col = g_new0 (TableColumn, 1);
-      g_ptr_array_insert (printer->columns, column, col);
+      g_assert (column == printer->columns->len);
+      g_ptr_array_add (printer->columns, col);
     }
 
   return col;
@@ -149,7 +147,7 @@ get_table_column (FlatpakTablePrinter *printer,
 
 void
 flatpak_table_printer_set_column_title (FlatpakTablePrinter *printer,
-                                        int                  column,
+                                        size_t               column,
                                         const char          *text)
 {
   TableColumn *col = get_table_column (printer, column);
@@ -162,9 +160,7 @@ flatpak_table_printer_set_columns (FlatpakTablePrinter *printer,
                                    Column              *columns,
                                    gboolean             defaults)
 {
-  int i;
-
-  for (i = 0; columns[i].name; i++)
+  for (size_t i = 0; columns[i].name; i++)
     {
       flatpak_table_printer_set_column_title (printer, i, _(columns[i].title));
       flatpak_table_printer_set_column_expand (printer, i, columns[i].expand);
@@ -314,22 +310,23 @@ flatpak_table_printer_sort (FlatpakTablePrinter *printer, GCompareFunc cmp)
   g_ptr_array_sort_with_data (printer->rows, cmp_row, cmp);
 }
 
-int
-flatpak_table_printer_lookup_row (FlatpakTablePrinter *printer, const char *key)
+gboolean
+flatpak_table_printer_lookup_row (FlatpakTablePrinter *printer, const char *key, size_t *row_out)
 {
   gpointer value;
 
-  if (g_hash_table_lookup_extended (printer->rows_ht, key, NULL, &value))
-    return GPOINTER_TO_INT(value);
+  if (!g_hash_table_lookup_extended (printer->rows_ht, key, NULL, &value))
+    return FALSE;
 
-  return -1;
+  *row_out = GPOINTER_TO_SIZE (value);
+  return TRUE;
 }
 
 void
 flatpak_table_printer_finish_row (FlatpakTablePrinter *printer)
 {
   Row *row;
-  int row_nr = flatpak_table_printer_get_current_row (printer);
+  size_t row_nr = flatpak_table_printer_get_current_row (printer);
 
   if (printer->current->len == 0)
     return; /* Ignore empty rows */
@@ -340,7 +337,7 @@ flatpak_table_printer_finish_row (FlatpakTablePrinter *printer)
   row->key = g_steal_pointer (&printer->key);
   g_ptr_array_add (printer->rows, row);
   if (row->key)
-    g_hash_table_insert (printer->rows_ht, row->key, GINT_TO_POINTER (row_nr));
+    g_hash_table_insert (printer->rows_ht, row->key, GSIZE_TO_POINTER (row_nr));
   printer->current = g_ptr_array_new_with_free_func (free_cell);
 }
 
@@ -399,11 +396,11 @@ string_add_spaces (GString *str, int count)
 }
 
 static gboolean
-column_is_unique (FlatpakTablePrinter *printer, int col)
+column_is_unique (FlatpakTablePrinter *printer, size_t col)
 {
-  TableColumn *column = get_table_column (printer, col);
+  TableColumn *column = g_ptr_array_index (printer->columns, col);
   char *first_row = column->skip_unique_str;
-  int i;
+  size_t i;
 
   for (i = 0; i < printer->rows->len; i++)
     {
@@ -443,12 +440,12 @@ print_full (FlatpakTablePrinter *printer,
   g_autofree int *rwidths = NULL;
   g_autofree int *shrinks = NULL;
   g_autoptr(GString) row_s = g_string_new ("");
-  int i, j;
+  size_t i, j;
   int rows = 0;
   int total_skip = skip;
   int width;
-  int expand_columns;
-  int shrink_columns;
+  size_t expand_columns = 0;
+  gboolean has_shrinkable_columns = FALSE;
   gboolean has_title;
   int expand_by, expand_extra;
 
@@ -515,12 +512,10 @@ print_full (FlatpakTablePrinter *printer,
   for (i = 0; i < printer->n_columns; i++)
     widths[i] = MAX (widths[i], lwidths[i] + rwidths[i]);
 
-  width = printer->n_columns - 1;
+  width = -1;
   for (i = 0; i < printer->n_columns; i++)
-    width += widths[i];
+    width = width + 1 + widths[i];
 
-  expand_columns = 0;
-  shrink_columns = 0;
   for (i = 0; i < printer->columns->len; i++)
     {
       TableColumn *col = g_ptr_array_index (printer->columns, i);
@@ -529,7 +524,7 @@ print_full (FlatpakTablePrinter *printer,
       if (col && col->expand)
         expand_columns++;
       if (col && col->ellipsize)
-        shrink_columns++;
+        has_shrinkable_columns = TRUE;
     }
 
   expand_by = 0;
@@ -542,7 +537,7 @@ print_full (FlatpakTablePrinter *printer,
       width += excess;
     }
 
-  if (shrink_columns > 0)
+  if (has_shrinkable_columns)
     {
       int shortfall = MAX (width - columns, 0);
       int last;
@@ -770,7 +765,7 @@ flatpak_table_printer_print_json (FlatpakTablePrinter *printer)
 {
   g_autoptr(JsonArray) json_array = json_array_new ();
   g_autoptr(JsonNode) root_node = NULL;
-  g_autofree gchar *json_string = NULL;
+  g_autofree char *json_string = NULL;
 
   for (size_t i = 0; i < printer->rows->len; i++)
     {
@@ -782,7 +777,7 @@ flatpak_table_printer_print_json (FlatpakTablePrinter *printer)
           Cell *cell = g_ptr_array_index (row->cells, j);
           TableColumn *col = peek_table_column (printer, j);
           const char *title = col && col->title ? col->title : "";
-          g_autofree gchar *normalized_title = g_ascii_strdown (title, -1);
+          g_autofree char *normalized_title = g_ascii_strdown (title, -1);
           g_strdelimit (normalized_title, " ", '_');
           json_object_set_string_member (json_object, normalized_title, cell->text);
         }
@@ -797,7 +792,7 @@ flatpak_table_printer_print_json (FlatpakTablePrinter *printer)
   g_print ("%s\n", json_string);
 }
 
-int
+size_t
 flatpak_table_printer_get_current_row (FlatpakTablePrinter *printer)
 {
   return printer->rows->len;
@@ -805,8 +800,8 @@ flatpak_table_printer_get_current_row (FlatpakTablePrinter *printer)
 
 static void
 set_cell (FlatpakTablePrinter *printer,
-          int                  r,
-          int                  c,
+          size_t               r,
+          size_t               c,
           const char          *text,
           int                  align,
           int                  append)
@@ -839,8 +834,8 @@ set_cell (FlatpakTablePrinter *printer,
 
 void
 flatpak_table_printer_set_cell (FlatpakTablePrinter *printer,
-                                int                  r,
-                                int                  c,
+                                size_t               r,
+                                size_t               c,
                                 const char          *text)
 {
   set_cell (printer, r, c, text, -1, 0);
@@ -848,8 +843,8 @@ flatpak_table_printer_set_cell (FlatpakTablePrinter *printer,
 
 void
 flatpak_table_printer_append_cell (FlatpakTablePrinter *printer,
-                                   int                  r,
-                                   int                  c,
+                                   size_t               r,
+                                   size_t               c,
                                    const char          *text)
 {
   set_cell (printer, r, c, text, -1, 1);
@@ -857,8 +852,8 @@ flatpak_table_printer_append_cell (FlatpakTablePrinter *printer,
 
 void
 flatpak_table_printer_append_cell_with_comma (FlatpakTablePrinter *printer,
-                                              int                  r,
-                                              int                  c,
+                                              size_t               r,
+                                              size_t               c,
                                               const char          *text)
 {
   set_cell (printer, r, c, text, -1, 2);
@@ -866,8 +861,8 @@ flatpak_table_printer_append_cell_with_comma (FlatpakTablePrinter *printer,
 
 void
 flatpak_table_printer_append_cell_with_comma_unique (FlatpakTablePrinter *printer,
-                                                     int                  r,
-                                                     int                  c,
+                                                     size_t               r,
+                                                     size_t               c,
                                                      const char          *text)
 {
   Row *row;
@@ -901,8 +896,8 @@ flatpak_table_printer_append_cell_with_comma_unique (FlatpakTablePrinter *printe
 
 void
 flatpak_table_printer_set_decimal_cell (FlatpakTablePrinter *printer,
-                                        int                  r,
-                                        int                  c,
+                                        size_t               r,
+                                        size_t               c,
                                         const char          *text)
 {
   int align = -1;
@@ -916,7 +911,7 @@ flatpak_table_printer_set_decimal_cell (FlatpakTablePrinter *printer,
 
 void
 flatpak_table_printer_set_column_expand (FlatpakTablePrinter *printer,
-                                         int                  column,
+                                         size_t               column,
                                          gboolean             expand)
 {
   TableColumn *col = get_table_column (printer, column);
@@ -926,7 +921,7 @@ flatpak_table_printer_set_column_expand (FlatpakTablePrinter *printer,
 
 void
 flatpak_table_printer_set_column_ellipsize (FlatpakTablePrinter *printer,
-                                            int                  column,
+                                            size_t               column,
                                             FlatpakEllipsizeMode mode)
 {
   TableColumn *col = get_table_column (printer, column);
@@ -937,7 +932,7 @@ flatpak_table_printer_set_column_ellipsize (FlatpakTablePrinter *printer,
 /* Specifies that the column should be skipped if all values are the same */
 void
 flatpak_table_printer_set_column_skip_unique (FlatpakTablePrinter *printer,
-                                              int                  column,
+                                              size_t               column,
                                               gboolean             skip_unique)
 {
   TableColumn *col = get_table_column (printer, column);
@@ -952,7 +947,7 @@ flatpak_table_printer_set_column_skip_unique (FlatpakTablePrinter *printer,
  */
 void
 flatpak_table_printer_set_column_skip_unique_string (FlatpakTablePrinter *printer,
-                                                     int                  column,
+                                                     size_t               column,
                                                      const char          *str)
 {
   TableColumn *col = get_table_column (printer, column);

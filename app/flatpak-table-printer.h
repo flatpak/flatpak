@@ -30,7 +30,7 @@ typedef struct FlatpakTablePrinter FlatpakTablePrinter;
 FlatpakTablePrinter *flatpak_table_printer_new (void);
 void                flatpak_table_printer_free (FlatpakTablePrinter *printer);
 void                flatpak_table_printer_set_column_title (FlatpakTablePrinter *printer,
-                                                            int                  column,
+                                                            size_t               column,
                                                             const char          *title);
 void                flatpak_table_printer_set_columns (FlatpakTablePrinter *printer,
                                                        Column              *columns,
@@ -59,7 +59,7 @@ void                flatpak_table_printer_set_key (FlatpakTablePrinter *printer,
 void                flatpak_table_printer_finish_row (FlatpakTablePrinter *printer);
 void                flatpak_table_printer_sort (FlatpakTablePrinter *printer,
                                                 GCompareFunc         cmp);
-int                 flatpak_table_printer_lookup_row (FlatpakTablePrinter *printer, const char *key);
+gboolean            flatpak_table_printer_lookup_row (FlatpakTablePrinter *printer, const char *key, size_t *row_out);
 void                flatpak_table_printer_print (FlatpakTablePrinter *printer);
 void                flatpak_table_printer_print_json (FlatpakTablePrinter *printer);
 void                flatpak_table_printer_print_full (FlatpakTablePrinter *printer,
@@ -73,38 +73,38 @@ void                flatpak_table_printer_print_full_to_string (FlatpakTablePrin
                                                                 int                 *table_height,
                                                                 int                 *table_width,
                                                                 GString             *out);
-int                 flatpak_table_printer_get_current_row (FlatpakTablePrinter *printer);
+size_t              flatpak_table_printer_get_current_row (FlatpakTablePrinter *printer);
 void                flatpak_table_printer_set_cell (FlatpakTablePrinter *printer,
-                                                    int                  row,
-                                                    int                  col,
+                                                    size_t               row,
+                                                    size_t               col,
                                                     const char          *cell);
 void                flatpak_table_printer_append_cell (FlatpakTablePrinter *printer,
-                                                       int                  row,
-                                                       int                  col,
+                                                       size_t               row,
+                                                       size_t               col,
                                                        const char          *cell);
 void                flatpak_table_printer_append_cell_with_comma (FlatpakTablePrinter *printer,
-                                                                  int                  row,
-                                                                  int                  col,
+                                                                  size_t               row,
+                                                                  size_t               col,
                                                                   const char          *cell);
 void                flatpak_table_printer_append_cell_with_comma_unique (FlatpakTablePrinter *printer,
-                                                                         int                  row,
-                                                                         int                  col,
+                                                                         size_t               row,
+                                                                         size_t               col,
                                                                          const char          *cell);
 void                flatpak_table_printer_set_decimal_cell (FlatpakTablePrinter *printer,
-                                                            int                  row,
-                                                            int                  col,
+                                                            size_t               row,
+                                                            size_t               col,
                                                             const char          *cell);
 void               flatpak_table_printer_set_column_expand (FlatpakTablePrinter *printer,
-                                                            int                  col,
+                                                            size_t               col,
                                                             gboolean             expand);
 void               flatpak_table_printer_set_column_ellipsize (FlatpakTablePrinter *printer,
-                                                               int                  col,
+                                                               size_t               col,
                                                                FlatpakEllipsizeMode mode);
 void               flatpak_table_printer_set_column_skip_unique (FlatpakTablePrinter *printer,
-                                                                 int                  column,
+                                                                 size_t               column,
                                                                  gboolean             skip_unique);
 void               flatpak_table_printer_set_column_skip_unique_string (FlatpakTablePrinter *printer,
-                                                                        int                  column,
+                                                                        size_t               column,
                                                                         const char          *str);
 
 

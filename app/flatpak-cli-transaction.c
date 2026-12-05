@@ -22,6 +22,8 @@
 
 #include "config.h"
 
+#include <stdint.h>
+
 #include "flatpak-cli-transaction.h"
 #include "flatpak-builtins-utils.h"
 #include "flatpak-transaction-private.h"
@@ -54,16 +56,16 @@ struct _FlatpakCliTransaction
 
   int                  n_ops;
   int                  op;
-  int                  op_progress;
+  size_t               op_progress;
 
   gboolean             installing;
   gboolean             updating;
   gboolean             uninstalling;
 
-  int                  download_col;
+  size_t               download_col;
 
   FlatpakTablePrinter *printer;
-  int                  progress_row;
+  size_t               progress_row;
   char                *progress_msg;
   int                  speed_len;
 
@@ -242,6 +244,12 @@ redraw (FlatpakCliTransaction *self)
   return FALSE;
 }
 
+static size_t
+get_operation_row (FlatpakTransactionOperation *op)
+{
+  return GPOINTER_TO_SIZE (g_object_get_data (G_OBJECT (op), "row"));
+}
+
 static void
 set_op_progress (FlatpakCliTransaction       *self,
                  FlatpakTransactionOperation *op,
@@ -249,7 +257,7 @@ set_op_progress (FlatpakCliTransaction       *self,
 {
   if (flatpak_fancy_output ())
     {
-      int row = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (op), "row"));
+      size_t row = get_operation_row (op);
       g_autofree char *cell = g_strdup_printf ("[%s]", progress);
       flatpak_table_printer_set_cell (self->printer, row, 1, cell);
     }
@@ -293,13 +301,13 @@ progress_changed_cb (FlatpakTransactionProgress *progress,
   };
   const char *full_block = "█";
 
-  guint percent = flatpak_transaction_progress_get_progress (progress);
-  guint64 start_time = flatpak_transaction_progress_get_start_time (progress);
-  guint64 elapsed_time = (g_get_monotonic_time () - start_time) / G_USEC_PER_SEC;
-  guint64 transferred = flatpak_transaction_progress_get_bytes_transferred (progress);
-  guint64 total = flatpak_transaction_progress_get_bytes_total (progress);
-  guint64 bytes_per_second = flatpak_transaction_progress_get_bytes_per_second (progress);
-  guint64 max = flatpak_transaction_operation_get_download_size (op);
+  unsigned int percent = flatpak_transaction_progress_get_progress (progress);
+  uint64_t start_time = flatpak_transaction_progress_get_start_time (progress);
+  uint64_t elapsed_time = (g_get_monotonic_time () - start_time) / G_USEC_PER_SEC;
+  uint64_t transferred = flatpak_transaction_progress_get_bytes_transferred (progress);
+  uint64_t total = flatpak_transaction_progress_get_bytes_total (progress);
+  uint64_t bytes_per_second = flatpak_transaction_progress_get_bytes_per_second (progress);
+  uint64_t max = flatpak_transaction_operation_get_download_size (op);
 
   if (elapsed_time > 0)
     {
@@ -359,15 +367,13 @@ progress_changed_cb (FlatpakTransactionProgress *progress,
           g_autofree char *formatted_max = NULL;
           g_autofree char *formatted = NULL;
           g_autofree char *text = NULL;
-          int row;
 
           // avoid "bytes"
           formatted = transferred < 1000 ? g_format_size (1000) : g_format_size (transferred);
           formatted_max = max < 1000 ? g_format_size (1000) : g_format_size (max);
 
           text = g_strdup_printf ("%s / %s", formatted, formatted_max);
-          row = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (op), "row"));
-          flatpak_table_printer_set_decimal_cell (cli->printer, row, cli->download_col, text);
+          flatpak_table_printer_set_decimal_cell (cli->printer, get_operation_row (op), cli->download_col, text);
         }
       if (!redraw (cli))
         g_print ("\r%s", str->str); /* redraw failed, just update the progress */
@@ -796,7 +802,7 @@ check_current_transaction_for_dependent_apps (GPtrArray          *apps,
   if (related_ops == NULL)
     return;
 
-  for (int i = 0; i < related_ops->len; i++)
+  for (size_t i = 0; i < related_ops->len; i++)
     {
       FlatpakTransactionOperation *related_op = g_ptr_array_index (related_ops, i);
       const char *related_op_ref = flatpak_transaction_operation_get_ref (related_op);
@@ -904,7 +910,7 @@ end_of_lifed_with_rebase (FlatpakTransaction *transaction,
     {
       GLNX_HASH_TABLE_FOREACH_KV (self->eol_actions, FlatpakDecomposed *, eoled_ref, gpointer, value)
         {
-          guint old_eol_action = GPOINTER_TO_UINT (value);
+          unsigned int old_eol_action = GPOINTER_TO_UINT (value);
 
           if (flatpak_decomposed_id_is_subref_of (ref, eoled_ref))
               {
@@ -952,7 +958,7 @@ end_of_lifed_with_rebase (FlatpakTransaction *transaction,
                 g_print (_("Info: applications using this runtime:\n"));
 
               g_print ("   ");
-              for (guint i = 0; i < apps->len; i++)
+              for (size_t i = 0; i < apps->len; i++)
                 {
                   FlatpakDecomposed *app_ref = g_ptr_array_index (apps, i);
                   g_autofree char *id = flatpak_decomposed_dup_id (app_ref);
@@ -1020,7 +1026,7 @@ append_permissions (GPtrArray  *permissions,
 {
   g_auto(GStrv) options = g_key_file_get_string_list (metadata, FLATPAK_METADATA_GROUP_CONTEXT, group, NULL, NULL);
   g_auto(GStrv) old_options = NULL;
-  int i;
+  size_t i;
 
   if (options == NULL)
     return;
@@ -1163,7 +1169,7 @@ print_perm_line (int        idx,
 {
   g_autoptr(GString) res = g_string_new (NULL);
   g_autofree char *escaped_first_perm = NULL;
-  int i;
+  size_t i;
 
   escaped_first_perm = flatpak_escape_string (items->pdata[0], FLATPAK_ESCAPE_DEFAULT);
   g_string_append_printf (res, "    [%d] %s", idx, escaped_first_perm);
@@ -1173,13 +1179,13 @@ print_perm_line (int        idx,
       g_autofree char *escaped = flatpak_escape_string (items->pdata[i],
                                                         FLATPAK_ESCAPE_DEFAULT);
       char *p;
-      int len;
+      size_t len;
 
       p = strrchr (res->str, '\n');
       if (!p)
         p = res->str;
 
-      len = (res->str + strlen (res->str)) - p;
+      len = res->len - (size_t) (p - res->str);
       if (len + strlen (escaped) + 2 >= cols)
         g_string_append_printf (res, ",\n        %s", escaped);
       else
@@ -1205,9 +1211,9 @@ print_permissions (FlatpakCliTransaction *self,
   g_autoptr(GPtrArray) system_bus_own = g_ptr_array_new_with_free_func (g_free);
   g_autoptr(GPtrArray) tags = g_ptr_array_new_with_free_func (g_free);
   g_autoptr(FlatpakTablePrinter) printer = NULL;
-  int max_permission_width;
-  int n_permission_cols;
-  int i, j;
+  size_t max_permission_width;
+  size_t n_permission_cols;
+  int j;
   int rows, cols;
   int table_rows, table_cols;
   const char *on = "";
@@ -1269,14 +1275,14 @@ print_permissions (FlatpakCliTransaction *self,
 
   flatpak_get_window_size (&rows, &cols);
   max_permission_width = 0;
-  for (i = 0; i < permissions->len; i++)
+  for (size_t i = 0; i < permissions->len; i++)
     max_permission_width = MAX (max_permission_width, strlen (g_ptr_array_index (permissions, i)));
 
   /* At least 4 columns, but more if we're guaranteed to fit */
-  n_permission_cols =  MAX (4, cols / (max_permission_width + 4));
+  n_permission_cols = MAX (4, (size_t) cols / (max_permission_width + 4));
 
   printer = flatpak_table_printer_new ();
-  for (i = 0; i < permissions->len; i++)
+  for (size_t i = 0; i < permissions->len; i++)
     {
       char *perm = g_ptr_array_index (permissions, i);
       if (i % n_permission_cols == 0)
@@ -1294,7 +1300,7 @@ print_permissions (FlatpakCliTransaction *self,
     }
   flatpak_table_printer_finish_row (printer);
 
-  for (i = 0; i < n_permission_cols; i++)
+  for (size_t i = 0; i < n_permission_cols; i++)
     flatpak_table_printer_set_column_expand (printer, i, TRUE);
 
   flatpak_table_printer_print_full (printer, 0, cols, &table_rows, &table_cols);
@@ -1347,7 +1353,7 @@ transaction_ready_pre_auth (FlatpakTransaction *transaction)
   FlatpakCliTransaction *self = FLATPAK_CLI_TRANSACTION (transaction);
   g_autolist(FlatpakTransactionOperation) ops = flatpak_transaction_get_operations (transaction);
   GList *l;
-  int i;
+  size_t i;
   FlatpakTablePrinter *printer;
   const char *op_shorthand[] = { "i", "u", "i", "r", "i" };
 
@@ -1358,13 +1364,14 @@ transaction_ready_pre_auth (FlatpakTransaction *transaction)
   if (ops == NULL)
     return TRUE;
 
-  self->n_ops = g_list_length (ops);
+  self->n_ops = 0;
 
   for (l = ops; l != NULL; l = l->next)
     {
       FlatpakTransactionOperation *op = l->data;
       FlatpakTransactionOperationType type = flatpak_transaction_operation_get_operation_type (op);
 
+      self->n_ops++;
       switch (type)
         {
         case FLATPAK_TRANSACTION_OPERATION_UNINSTALL:
@@ -1450,7 +1457,8 @@ transaction_ready_pre_auth (FlatpakTransaction *transaction)
       flatpak_table_printer_set_column_title (printer, i++, text);
     }
 
-  for (l = ops, i = 1; l != NULL; l = l->next, i++)
+  size_t op_number = 0;
+  for (l = ops; l != NULL; l = l->next)
     {
       FlatpakTransactionOperation *op = l->data;
       FlatpakTransactionOperationType type = flatpak_transaction_operation_get_operation_type (op);
@@ -1459,7 +1467,7 @@ transaction_ready_pre_auth (FlatpakTransaction *transaction)
       g_autofree char *id = flatpak_decomposed_dup_id (ref);
       const char *branch = flatpak_decomposed_get_branch (ref);
       g_autofree char *arch = flatpak_decomposed_dup_arch (ref);
-      g_autofree char *rownum = g_strdup_printf ("%2d.", i);
+      g_autofree char *rownum = g_strdup_printf ("%2zu.", ++op_number);
 
       flatpak_table_printer_add_column (printer, rownum);
       flatpak_table_printer_add_column (printer, "   ");
@@ -1472,7 +1480,7 @@ transaction_ready_pre_auth (FlatpakTransaction *transaction)
           type == FLATPAK_TRANSACTION_OPERATION_INSTALL_BUNDLE ||
           type == FLATPAK_TRANSACTION_OPERATION_UPDATE)
         {
-          guint64 download_size;
+          uint64_t download_size;
           g_autofree char *formatted = NULL;
           g_autofree char *text = NULL;
           const char *prefix;
@@ -1493,7 +1501,7 @@ transaction_ready_pre_auth (FlatpakTransaction *transaction)
           flatpak_table_printer_add_decimal_column (printer, text);
         }
 
-      g_object_set_data (G_OBJECT (op), "row", GINT_TO_POINTER (flatpak_table_printer_get_current_row (printer)));
+      g_object_set_data (G_OBJECT (op), "row", GSIZE_TO_POINTER (flatpak_table_printer_get_current_row (printer)));
       flatpak_table_printer_finish_row (printer);
     }
 

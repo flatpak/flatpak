@@ -320,6 +320,7 @@ test_table (void)
 {
   GPrintFunc print_func;
   FlatpakTablePrinter *printer;
+  size_t row;
 
   g_assert_null (g_print_buffer);
   g_print_buffer = g_string_new ("");
@@ -331,13 +332,21 @@ test_table (void)
   flatpak_table_printer_set_column_title (printer, 0, "Column1");
   flatpak_table_printer_set_column_title (printer, 1, "Column2");
 
+  flatpak_table_printer_set_key (printer, "first");
   flatpak_table_printer_add_column (printer, "text1");
   flatpak_table_printer_add_column (printer, "text2");
   flatpak_table_printer_finish_row (printer);
 
+  flatpak_table_printer_set_key (printer, "second");
   flatpak_table_printer_add_column (printer, "text3");
   flatpak_table_printer_add_column (printer, "text4");
   flatpak_table_printer_finish_row (printer);
+
+  g_assert_true (flatpak_table_printer_lookup_row (printer, "first", &row));
+  g_assert_cmpuint (row, ==, 0);
+  g_assert_true (flatpak_table_printer_lookup_row (printer, "second", &row));
+  g_assert_cmpuint (row, ==, 1);
+  g_assert_false (flatpak_table_printer_lookup_row (printer, "missing", &row));
 
   flatpak_table_printer_print (printer);
   g_assert_cmpstr (g_print_buffer->str, ==,
