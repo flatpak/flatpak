@@ -134,9 +134,9 @@ typedef struct
   gboolean             skip_unique_if_default;
 } Column;
 
-int find_column (Column     *columns,
-                 const char *name,
-                 GError    **error);
+Column *find_column (Column     *columns,
+                     const char *name,
+                     GError    **error);
 char   *column_help (Column *columns);
 Column *handle_column_args (Column      *all_columns,
                             gboolean     opt_show_all,
