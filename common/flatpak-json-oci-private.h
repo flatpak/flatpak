@@ -21,6 +21,8 @@
 #ifndef __FLATPAK_JSON_OCI_H__
 #define __FLATPAK_JSON_OCI_H__
 
+#include <stdint.h>
+
 #include "flatpak-json-private.h"
 
 G_BEGIN_DECLS
@@ -46,14 +48,14 @@ typedef struct
 {
   char       *mediatype;
   char       *digest;
-  gint64      size;
+  int64_t     size;
   char      **urls;
   GHashTable *annotations;
 } FlatpakOciDescriptor;
 
 FlatpakOciDescriptor *flatpak_oci_descriptor_new (const char *mediatype,
                                                   const char *digest,
-                                                  gint64      size);
+                                                  int64_t     size);
 void flatpak_oci_descriptor_copy (FlatpakOciDescriptor *source,
                                   FlatpakOciDescriptor *dest);
 void flatpak_oci_descriptor_destroy (FlatpakOciDescriptor *self);
@@ -90,7 +92,7 @@ struct _FlatpakOciVersioned
 {
   FlatpakJson parent;
 
-  int         version;
+  int64_t     version;
   char       *mediatype;
 };
 
@@ -103,7 +105,7 @@ FlatpakOciVersioned *flatpak_oci_versioned_from_json (GBytes     *bytes,
                                                       const char *content_type,
                                                       GError    **error);
 const char *         flatpak_oci_versioned_get_mediatype (FlatpakOciVersioned *self);
-gint64               flatpak_oci_versioned_get_version (FlatpakOciVersioned *self);
+int64_t              flatpak_oci_versioned_get_version (FlatpakOciVersioned *self);
 
 #define FLATPAK_TYPE_OCI_MANIFEST flatpak_oci_manifest_get_type ()
 G_DECLARE_FINAL_TYPE (FlatpakOciManifest, flatpak_oci_manifest, FLATPAK, OCI_MANIFEST, FlatpakOciVersioned)
@@ -130,9 +132,9 @@ void                flatpak_oci_manifest_set_layers (FlatpakOciManifest    *self
                                                      FlatpakOciDescriptor **descs);
 void                flatpak_oci_manifest_set_layer (FlatpakOciManifest   *self,
                                                     FlatpakOciDescriptor *desc);
-int                 flatpak_oci_manifest_get_n_layers (FlatpakOciManifest *self);
+size_t              flatpak_oci_manifest_get_n_layers (FlatpakOciManifest *self);
 const char *        flatpak_oci_manifest_get_layer_digest (FlatpakOciManifest *self,
-                                                           int                 i);
+                                                           size_t              i);
 GHashTable *        flatpak_oci_manifest_get_annotations (FlatpakOciManifest *self);
 
 /* Only useful for delta manifest */
@@ -169,7 +171,7 @@ FlatpakOciManifestDescriptor *flatpak_oci_index_get_only_manifest (FlatpakOciInd
 FlatpakOciManifestDescriptor *flatpak_oci_index_get_manifest_for_arch (FlatpakOciIndex *self,
                                                                        const char      *oci_arch);
 
-int                           flatpak_oci_index_get_n_manifests (FlatpakOciIndex *self);
+size_t                        flatpak_oci_index_get_n_manifests (FlatpakOciIndex *self);
 /* Only useful for delta index */
 FlatpakOciDescriptor *flatpak_oci_index_find_delta_for (FlatpakOciIndex *delta_index,
                                                         const char      *for_digest);
@@ -188,9 +190,9 @@ typedef struct
 {
   char       *user;
   char       *working_dir;
-  gint64      memory;
-  gint64      memory_swap;
-  gint64      cpu_shares;
+  int64_t     memory;
+  int64_t     memory_swap;
+  int64_t     cpu_shares;
   char      **env;
   char      **cmd;
   char      **entrypoint;
@@ -235,11 +237,11 @@ void             flatpak_oci_image_set_os (FlatpakOciImage *image,
                                            const char      *os);
 void             flatpak_oci_image_set_layers (FlatpakOciImage *image,
                                                const char     **layers);
-int              flatpak_oci_image_get_n_layers (FlatpakOciImage *image);
+size_t           flatpak_oci_image_get_n_layers (FlatpakOciImage *image);
 void             flatpak_oci_image_set_layer (FlatpakOciImage *image,
                                               const char      *layer);
 GHashTable *     flatpak_oci_image_get_labels (FlatpakOciImage *self);
-int              flatpak_oci_image_add_history (FlatpakOciImage *image);
+FlatpakOciImageHistory *flatpak_oci_image_add_history (FlatpakOciImage *image);
 
 FlatpakOciImage * flatpak_oci_image_from_json (GBytes *bytes,
                                                GError **error);
@@ -276,7 +278,7 @@ typedef struct
 typedef struct
 {
   char  *creator;
-  gint64 timestamp;
+  int64_t timestamp;
 } FlatpakOciSignatureOptional;
 
 struct _FlatpakOciSignature

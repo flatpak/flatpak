@@ -3218,8 +3218,8 @@ flatpak_mirror_image_from_oci (FlatpakOciRegistry    *dst_registry,
   g_autofree char *old_diffid = NULL;
   g_autoptr(FlatpakOciIndex) index = NULL;
   g_autoptr(FlatpakOciSignatures) signatures = NULL;
-  int n_layers;
-  int i;
+  size_t n_layers;
+  size_t i;
 
   if (!flatpak_oci_registry_mirror_blob (dst_registry, registry, oci_repository, TRUE, digest, NULL, NULL, NULL, cancellable, error))
     return FALSE;
@@ -3367,8 +3367,8 @@ flatpak_pull_from_oci (OstreeRepo            *repo,
   g_autoptr(FlatpakOciSignatures) signatures = NULL;
   const char *sigcheck_registry_uri = opt_sigcheck_registry_uri ? opt_sigcheck_registry_uri : registry->uri;
   const char *sigcheck_repository = opt_sigcheck_repository ? opt_sigcheck_repository : oci_repository;
-  int n_layers;
-  int i;
+  size_t n_layers;
+  size_t i;
 
   g_assert (g_str_has_prefix (digest, "sha256:"));
 

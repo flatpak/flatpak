@@ -489,7 +489,7 @@ build_oci (OstreeRepo                 *repo,
   g_autoptr(GHashTable) flatpak_labels = NULL;
   g_autoptr(FlatpakDecomposed) ref = NULL;
   g_autofree char *arch = NULL;
-  int history_index;
+  FlatpakOciImageHistory *history;
   GTimeVal tv;
 
   if (!ostree_repo_read_commit (repo, commit_checksum, &root, NULL, NULL, error))
@@ -536,11 +536,11 @@ build_oci (OstreeRepo                 *repo,
   image = flatpak_oci_image_new ();
   flatpak_oci_image_set_layer (image, uncompressed_digest);
   flatpak_oci_image_set_architecture (image, flatpak_arch_to_oci_arch (arch));
-  history_index = flatpak_oci_image_add_history (image);
+  history = flatpak_oci_image_add_history (image);
 
   g_get_current_time (&tv);
-  image->history[history_index]->created = g_time_val_to_iso8601 (&tv);
-  image->history[history_index]->created_by = g_strdup ("flatpak build-bundle");
+  history->created = g_time_val_to_iso8601 (&tv);
+  history->created_by = g_strdup ("flatpak build-bundle");
 
   flatpak_oci_copy_labels (flatpak_labels,
                            flatpak_oci_image_get_labels (image));
