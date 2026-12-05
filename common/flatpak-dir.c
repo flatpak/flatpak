@@ -6532,35 +6532,6 @@ extra_data_progress_report (guint64  downloaded_bytes,
   flatpak_progress_update_extra_data (progress, downloaded_bytes);
 }
 
-static void
-compute_extra_data_download_size (GVariant *extra_data_sources,
-                                  guint64  *out_n_extra_data,
-                                  guint64  *out_total_download_size)
-{
-  guint64 i;
-  guint64 n_extra_data = 0;
-  guint64 total_download_size = 0;
-
-  if (extra_data_sources != NULL)
-    {
-      n_extra_data = g_variant_n_children (extra_data_sources);
-      for (i = 0; i < n_extra_data; i++)
-        {
-          guint64 download_size;
-          flatpak_repo_parse_extra_data_sources (extra_data_sources, i,
-                                                 NULL,
-                                                 &download_size,
-                                                 NULL,
-                                                 NULL,
-                                                 NULL);
-          total_download_size += download_size;
-        }
-    }
-
-  *out_n_extra_data = n_extra_data;
-  *out_total_download_size = total_download_size;
-}
-
 static gboolean
 flatpak_dir_setup_extra_data (FlatpakDir                           *self,
                               FlatpakRemoteState                   *state,
@@ -6573,7 +6544,7 @@ flatpak_dir_setup_extra_data (FlatpakDir                           *self,
                               GCancellable                         *cancellable,
                               GError                              **error)
 {
-  guint64 n_extra_data = 0;
+  size_t n_extra_data = 0;
   guint64 total_download_size = 0;
 
   /* ostree-metadata and appstreams never have extra data, so ignore those */
@@ -6617,7 +6588,7 @@ flatpak_dir_setup_extra_data (FlatpakDir                           *self,
             return FALSE;
 
           extra_data_sources = flatpak_commit_get_extra_data_sources (commitv, NULL);
-          compute_extra_data_download_size (extra_data_sources, &n_extra_data, &total_download_size);
+          n_extra_data = flatpak_count_extra_data_sources_and_add_sizes (extra_data_sources, NULL, &total_download_size);
         }
     }
 
@@ -6633,7 +6604,7 @@ flatpak_dir_setup_extra_data (FlatpakDir                           *self,
 static gboolean
 flatpak_dir_pull_extra_data_to_bytes (FlatpakDir       *self,
                                       GVariant         *extra_data_sources,
-                                      int               extra_data_index,
+                                      size_t            extra_data_index,
                                       FlatpakProgress  *progress,
                                       GBytes          **bytes_out,
                                       const char      **name_out,
@@ -6643,7 +6614,7 @@ flatpak_dir_pull_extra_data_to_bytes (FlatpakDir       *self,
   const char *name = NULL;
   guint64 download_size;
   guint64 installed_size;
-  const guchar *expected_sha256_bytes;
+  const unsigned char *expected_sha256_bytes;
   const char *uri = NULL;
   g_autofree char *expected_sha256 = NULL;
   g_autofree char *actual_sha256 = NULL;
@@ -6886,7 +6857,7 @@ flatpak_dir_pull_ostree_extra_data (FlatpakDir        *self,
       int dfd;
       g_autoptr(GVariant) normalized = NULL;
       gsize normalized_size;
-      const guint8 *data;
+      const uint8_t *data;
       g_autofree char *filename = NULL;
 
       dfd =  ostree_repo_get_dfd (repo);
@@ -6947,12 +6918,9 @@ flatpak_dir_mirror_oci_extra_data (FlatpakDir          *self,
     return TRUE;
 
   {
-    guint64 n_extra_data = 0;
     guint64 total_download_size = 0;
+    size_t n_extra_data = flatpak_count_extra_data_sources_and_add_sizes (extra_data_sources, NULL, &total_download_size);
 
-    compute_extra_data_download_size (extra_data_sources,
-                                      &n_extra_data,
-                                      &total_download_size);
     flatpak_progress_init_extra_data (progress,
                                       n_extra_data,
                                       total_download_size);
@@ -7016,7 +6984,7 @@ flatpak_dir_pull_oci_extra_data (OstreeRepo              *repo,
     {
       const char *name = NULL;
       const char *uri = NULL;
-      const guchar *expected_sha256_bytes;
+      const unsigned char *expected_sha256_bytes;
       g_autofree char *expected_sha256 = NULL;
       g_autofree char *digest = NULL;
       g_autoptr(GBytes) bytes = NULL;
