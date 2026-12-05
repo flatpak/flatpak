@@ -83,10 +83,11 @@ def run_delete_sig(args):
 
 
 def run_configure_auth(args):
-    params = {"token": args.token}
-    query = urllib.parse.urlencode(params)
+    # Without --token, auth is turned off again
+    path = "/testing-auth/configure"
+    if args.token is not None:
+        path += "?" + urllib.parse.urlencode({"token": args.token})
     conn = get_conn(args)
-    path = "/testing-auth/configure?{query}".format(query=query)
     conn.request("POST", path)
     response = conn.getresponse()
     if response.status != 200:
@@ -128,7 +129,7 @@ delete_sig_parser.add_argument("digest")
 delete_sig_parser.set_defaults(func=run_delete_sig)
 
 configure_auth_parser = subparsers.add_parser("configure-auth")
-configure_auth_parser.add_argument("--token", required=True)
+configure_auth_parser.add_argument("--token")
 configure_auth_parser.set_defaults(func=run_configure_auth)
 
 args = parser.parse_args()

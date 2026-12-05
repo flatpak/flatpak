@@ -359,11 +359,12 @@ assert_not_file_has_content remotes-list '^hello-origin'
 ok "clean up"
 
 # Install from registry via a docker:// location
-# TODO: docker:// locations only support HTTPS
-# This needs https://github.com/flatpak/flatpak/pull/5916
+# docker:// locations are always HTTPS, so this only runs with HTTPS
 
-if false && [ x${USE_SYSTEMDIR-} != xyes ]; then
-    $FLATPAK --user -y install docker://127.0.0.1/platform-image:latest >&2
+if [ x${USE_HTTPS} = xyes ] && [ x${USE_SYSTEMDIR-} != xyes ]; then
+    image="docker://127.0.0.1:${port}/platform:latest"
+
+    ${FLATPAK} ${U} -y install --image "${image}" >&2
 
     ${FLATPAK} ${U} list --columns=application,origin > flatpak-list
     assert_file_has_content flatpak-list '^org.test.Platform	*platform-origin$'
@@ -371,9 +372,27 @@ if false && [ x${USE_SYSTEMDIR-} != xyes ]; then
     ${FLATPAK} ${U} remotes --show-disabled > remotes-list
     assert_file_has_content remotes-list '^platform-origin'
 
+    ${FLATPAK} ${U} -y uninstall org.test.Platform >&2
+
     ok "install image from registry"
+
+    # Like registry.gitlab.com, ghcr.io and docker.io, make the registry
+    # answer anonymous requests with 401 and a Bearer challenge, and hand
+    # out the token from its /token endpoint
+    $client configure-auth --token anonymous-token
+
+    ${FLATPAK} ${U} -y install --image "${image}" >&2
+
+    ${FLATPAK} ${U} list --columns=application,origin > flatpak-list
+    assert_file_has_content flatpak-list '^org.test.Platform	*platform-origin$'
+
+    ${FLATPAK} ${U} -y uninstall org.test.Platform >&2
+    $client configure-auth
+
+    ok "install image from registry with anonymous token"
 else
-    ok "install image from registry # skip  Not supported"
+    ok "install image from registry # skip  Only supported with HTTPS"
+    ok "install image from registry with anonymous token # skip  Only supported with HTTPS"
 fi
 
 # Test OCI signing
