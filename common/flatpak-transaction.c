@@ -96,6 +96,22 @@ enum {
   APP_INSTALL
 };
 
+typedef struct
+{
+  GPtrArray *ops; /* borrowed operations, owned by the transaction */
+  gboolean attempted;
+  guint completed;
+  GError *error;
+} UninstallGroup;
+
+static void
+uninstall_group_clear (gpointer data)
+{
+  UninstallGroup *group = data;
+  g_ptr_array_unref (group->ops);
+  g_clear_error (&group->error);
+}
+
 struct _FlatpakTransactionOperation
 {
   GObject                         parent;
@@ -136,12 +152,13 @@ struct _FlatpakTransactionOperation
   int                             run_after_count;
   int                             run_after_prio; /* Higher => run later (when it becomes runnable). Used to run related ops (runtime extensions) before deps (apps using the runtime) */
   GList                          *run_before_ops;
-  gboolean                        run_last;  /* Run this after all the other apps that are not run_last */
+  gboolean                        automatic_uninstall;
   FlatpakTransactionOperation    *fail_if_op_fails; /* main app/runtime for related extensions, runtime for apps, install/update for uninstalls of eol-rebase apps */
   /* main app/runtime for related extensions, app for runtimes; could be multiple
    * related-to-ops if this op is for a runtime which is needed by multiple apps
    * in the transaction: */
   GPtrArray                      *related_to_ops;  /* (element-type FlatpakTransactionOperation) (nullable) */
+  UninstallGroup                 *uninstall_group;
 };
 
 typedef struct _BundleData
@@ -199,6 +216,7 @@ typedef struct _FlatpakTransactionPrivate
   gboolean                     reinstall;
   gboolean                     flatpakref_or_update;
   gboolean                     force_uninstall;
+  gboolean                     uninstall_only_if_unused;
   gboolean                     can_run;
   gboolean                     include_unused_uninstall_ops;
   gboolean                     auto_install_sdk;
@@ -711,6 +729,8 @@ flatpak_transaction_operation_finalize (GObject *object)
   g_clear_pointer (&self->resolved_token, g_free);
   g_clear_pointer (&self->run_before_ops, g_list_free);
   g_clear_pointer (&self->related_to_ops, g_ptr_array_unref);
+  if (self->uninstall_group)
+    g_rc_box_release_full (self->uninstall_group, uninstall_group_clear);
   g_clear_pointer (&self->summary_metadata, g_variant_unref);
   g_clear_object (&self->image_source);
   g_clear_object (&self->resolved_image_source);
@@ -1938,6 +1958,15 @@ flatpak_transaction_set_force_uninstall (FlatpakTransaction *self,
   priv->force_uninstall = force_uninstall;
 }
 
+void
+flatpak_transaction_set_uninstall_only_if_unused (FlatpakTransaction *self,
+                                                  gboolean            only_if_unused)
+{
+  FlatpakTransactionPrivate *priv = flatpak_transaction_get_instance_private (self);
+
+  priv->uninstall_only_if_unused = only_if_unused;
+}
+
 /**
  * flatpak_transaction_set_default_arch:
  * @self: a #FlatpakTransaction
@@ -2279,12 +2308,6 @@ run_operation_before (FlatpakTransactionOperation *op,
   before_this->run_after_prio = MAX (before_this->run_after_prio, prio);
 }
 
-static void
-run_operation_last (FlatpakTransactionOperation *op)
-{
-  op->run_last = TRUE;
-}
-
 static gboolean
 op_get_related (FlatpakTransaction           *self,
                 FlatpakTransactionOperation  *op,
@@ -2328,8 +2351,15 @@ op_get_related (FlatpakTransaction           *self,
 }
 
 static gboolean
+related_ref_should_autodelete (FlatpakDir *dir, FlatpakRelated *rel)
+{
+  return rel->delete && !flatpak_dir_ref_is_pinned (dir, flatpak_decomposed_get_ref (rel->ref));
+}
+
+static gboolean
 add_related (FlatpakTransaction          *self,
              FlatpakTransactionOperation *op,
+             GHashTable                  *used_refs,
              GError                     **error)
 {
   FlatpakTransactionPrivate *priv = flatpak_transaction_get_instance_private (self);
@@ -2337,9 +2367,6 @@ add_related (FlatpakTransaction          *self,
   g_autoptr(FlatpakDir) dir = flatpak_installation_get_dir (installation, NULL);
   g_autoptr(GPtrArray) related = NULL;
   int i;
-
-  if (priv->disable_related)
-    return TRUE;
 
   if (!op_get_related (self, op, &related, error))
     return FALSE;
@@ -2349,12 +2376,24 @@ add_related (FlatpakTransaction          *self,
 
   if (op->kind == FLATPAK_TRANSACTION_OPERATION_UNINSTALL)
     {
+      g_assert (used_refs != NULL);
+
       for (i = 0; i < related->len; i++)
         {
           FlatpakRelated *rel = g_ptr_array_index (related, i);
           FlatpakTransactionOperation *related_op;
 
-          if (!rel->delete || flatpak_dir_ref_is_pinned (dir, flatpak_decomposed_get_ref (rel->ref)))
+          related_op = flatpak_transaction_get_last_op_for_ref (self, rel->ref);
+          if (related_op && related_op->kind == FLATPAK_TRANSACTION_OPERATION_UNINSTALL)
+            {
+              if (related_op->automatic_uninstall)
+                flatpak_transaction_operation_add_related_to_op (related_op, op);
+              run_operation_before (op, related_op, 1);
+              continue;
+            }
+
+          if (priv->disable_related || !related_ref_should_autodelete (dir, rel) ||
+              g_hash_table_contains (used_refs, rel->ref))
             continue;
 
           if (priv->no_deploy)
@@ -2369,7 +2408,7 @@ add_related (FlatpakTransaction          *self,
                                                    FLATPAK_TRANSACTION_OPERATION_UNINSTALL,
                                                    FALSE, FALSE);
           related_op->non_fatal = TRUE;
-          related_op->fail_if_op_fails = op;
+          related_op->automatic_uninstall = TRUE;
           flatpak_transaction_operation_add_related_to_op (related_op, op);
           run_operation_before (op, related_op, 1);
         }
@@ -2594,10 +2633,10 @@ op_get_sdk_ref (FlatpakTransactionOperation *op)
   g_autofree char *sdk_pref = NULL;
   FlatpakDecomposed *decomposed;
 
-  if (!op->resolved_metakey || !flatpak_decomposed_is_app (op->ref))
+  if (!op->resolved_metakey)
     return NULL;
 
-  sdk_pref = g_key_file_get_string (op->resolved_metakey, "Application", "sdk", NULL);
+  sdk_pref = g_key_file_get_string (op->resolved_metakey, flatpak_decomposed_is_app (op->ref) ? "Application" : "Runtime", "sdk", NULL);
   if (sdk_pref == NULL)
     return NULL;
 
@@ -2658,13 +2697,18 @@ add_deps (FlatpakTransaction          *self,
     return TRUE;
 
   runtime_ref = op_get_runtime_ref (op);
-  if (runtime_ref == NULL)
-    return TRUE;
-
-  runtime_op = flatpak_transaction_get_last_op_for_ref (self, runtime_ref);
+  if (runtime_ref)
+    runtime_op = flatpak_transaction_get_last_op_for_ref (self, runtime_ref);
 
   if (op->kind == FLATPAK_TRANSACTION_OPERATION_UNINSTALL)
     {
+      g_autoptr(FlatpakDecomposed) sdk_ref = op_get_sdk_ref (op);
+      FlatpakTransactionOperation *sdk_op = sdk_ref ? flatpak_transaction_get_last_op_for_ref (self, sdk_ref) : NULL;
+
+      if (sdk_op && sdk_op != runtime_op &&
+          sdk_op->kind == FLATPAK_TRANSACTION_OPERATION_UNINSTALL)
+        run_operation_before (op, sdk_op, 1);
+
       /* If the runtime this app uses is already to be uninstalled, then this uninstall must happen before
          the runtime is uninstalled */
       if (runtime_op && runtime_op->kind == FLATPAK_TRANSACTION_OPERATION_UNINSTALL)
@@ -2673,7 +2717,7 @@ add_deps (FlatpakTransaction          *self,
       return TRUE;
     }
 
-  if (priv->disable_deps)
+  if (runtime_ref == NULL || priv->disable_deps)
     return TRUE;
 
   if (runtime_op == NULL)
@@ -2695,7 +2739,7 @@ add_deps (FlatpakTransaction          *self,
       run_operation_before (runtime_op, op, 2);
     }
 
-  if (priv->auto_install_sdk)
+  if (priv->auto_install_sdk && flatpak_decomposed_is_app (op->ref))
     {
       g_autoptr(FlatpakDecomposed) sdk_ref = NULL;
 
@@ -4457,9 +4501,9 @@ compare_op_ref (FlatpakTransactionOperation *a, FlatpakTransactionOperation *b)
   const char *aa = flatpak_decomposed_get_pref (a->ref);
   const char *bb = flatpak_decomposed_get_pref (b->ref);
 
-  if (a->run_last != b->run_last)
+  if (a->automatic_uninstall != b->automatic_uninstall)
     {
-      if (a->run_last)
+      if (a->automatic_uninstall)
         return 1;
       return -1;
     }
@@ -4473,6 +4517,82 @@ compare_op_prio (FlatpakTransactionOperation *a, FlatpakTransactionOperation *b)
   return b->run_after_prio - a->run_after_prio;
 }
 
+/* When the topological sort stalls, the last root of a forward traversal
+ * belongs to a source component. All its remaining predecessors, recursively,
+ * are in that same cycle. Only runtime removals can execute as a group. */
+static gboolean
+queue_uninstall_cycle (GList **remaining, GList **runnable)
+{
+  g_autoptr(GHashTable) visited = g_hash_table_new (NULL, NULL);
+  g_autoptr(GHashTable) component = g_hash_table_new (NULL, NULL);
+  g_autoptr(GPtrArray) group = g_ptr_array_new ();
+  FlatpakTransactionOperation *root = NULL;
+
+  for (GList *l = *remaining; l; l = l->next)
+    {
+      GQueue queue = G_QUEUE_INIT;
+      if (!g_hash_table_add (visited, l->data))
+        continue;
+      root = l->data;
+      g_queue_push_tail (&queue, root);
+      while (!g_queue_is_empty (&queue))
+        {
+          FlatpakTransactionOperation *op = g_queue_pop_head (&queue);
+          for (GList *edge = op->run_before_ops; edge; edge = edge->next)
+            if (g_hash_table_add (visited, edge->data))
+              g_queue_push_tail (&queue, edge->data);
+        }
+    }
+
+  g_hash_table_add (component, root);
+  size_t previous_size;
+  do
+    {
+      previous_size = g_hash_table_size (component);
+      for (GList *l = *remaining; l; l = l->next)
+        {
+          FlatpakTransactionOperation *op = l->data;
+          for (GList *edge = op->run_before_ops; edge; edge = edge->next)
+            if (g_hash_table_contains (component, edge->data))
+              {
+                g_hash_table_add (component, op);
+                break;
+              }
+        }
+    }
+  while (previous_size != g_hash_table_size (component));
+
+  for (GList *l = *remaining; l; l = l->next)
+    {
+      FlatpakTransactionOperation *op = l->data;
+      if (!g_hash_table_contains (component, op))
+        continue;
+      if (op->kind != FLATPAK_TRANSACTION_OPERATION_UNINSTALL || !flatpak_decomposed_is_runtime (op->ref))
+        return FALSE;
+      g_ptr_array_add (group, op);
+    }
+  if (group->len < 2)
+    return FALSE;
+
+  UninstallGroup *cycle = g_rc_box_new0 (UninstallGroup);
+  cycle->ops = g_ptr_array_ref (group);
+  for (size_t i = 0; i < group->len; i++)
+    {
+      FlatpakTransactionOperation *op = g_ptr_array_index (group, i);
+      op->uninstall_group = g_rc_box_acquire (cycle);
+      for (GList *edge = op->run_before_ops, *next; edge; edge = next)
+        {
+          next = edge->next;
+          if (g_hash_table_contains (component, edge->data))
+            op->run_before_ops = g_list_delete_link (op->run_before_ops, edge);
+        }
+      *remaining = g_list_remove (*remaining, op);
+      *runnable = g_list_prepend (*runnable, op);
+    }
+  g_rc_box_release (cycle);
+  return TRUE;
+}
+
 static void
 sort_ops (FlatpakTransaction *self)
 {
@@ -4480,6 +4600,7 @@ sort_ops (FlatpakTransaction *self)
   GList *sorted = NULL;
   GList *remaining;
   GList *runnable = NULL;
+  GQueue deferred = G_QUEUE_INIT;
   GList *l, *next;
 
   remaining = priv->ops;
@@ -4503,13 +4624,15 @@ sort_ops (FlatpakTransaction *self)
   /* If no other order, start in alphabetical ref-order */
   runnable = g_list_sort (runnable, (GCompareFunc) compare_op_ref);
 
-  while (runnable)
+  while (runnable || !g_queue_is_empty (&deferred) ||
+         (remaining && queue_uninstall_cycle (&remaining, &runnable)))
     {
-      GList *run = runnable;
+      GList *run = runnable ? runnable : g_queue_pop_head_link (&deferred);
       FlatpakTransactionOperation *run_op = run->data;
 
       /* Put the first runnable on the sorted list */
-      runnable = g_list_remove_link (runnable, run);
+      if (runnable)
+        runnable = g_list_remove_link (runnable, run);
       sorted = g_list_concat (run, sorted); /* prepends, so reverse at the end */
 
       /* Then greedily run ops that become runnable, in run_after_prio order, so that
@@ -4524,7 +4647,10 @@ sort_ops (FlatpakTransaction *self)
               GList *after_l = g_list_find (remaining, after_op);
               g_assert (after_l != NULL);
               remaining = g_list_remove_link (remaining, after_l);
-              runnable = g_list_concat (after_l, runnable);
+              if (after_op->automatic_uninstall)
+                g_queue_push_tail_link (&deferred, after_l);
+              else
+                runnable = g_list_concat (after_l, runnable);
             }
         }
     }
@@ -4535,7 +4661,24 @@ sort_ops (FlatpakTransaction *self)
       sorted = g_list_concat (remaining, sorted);
     }
 
-  priv->ops = g_list_reverse (sorted);
+  /* Keep each group contiguous in execution and notification order. All its
+   * external predecessors were already sorted when the group became ready. */
+  GQueue ordered = G_QUEUE_INIT;
+  g_autoptr(GHashTable) emitted_groups = g_hash_table_new (NULL, NULL);
+  for (l = g_list_last (sorted); l; l = l->prev)
+    {
+      FlatpakTransactionOperation *op = l->data;
+      if (!op->uninstall_group)
+        g_queue_push_tail (&ordered, op);
+      else if (g_hash_table_add (emitted_groups, op->uninstall_group))
+        {
+          GPtrArray *ops = op->uninstall_group->ops;
+          for (size_t i = 0; i < ops->len; i++)
+            g_queue_push_tail (&ordered, g_ptr_array_index (ops, i));
+        }
+    }
+  g_list_free (sorted);
+  priv->ops = ordered.head;
 }
 
 /**
@@ -5134,6 +5277,67 @@ flatpak_transaction_run (FlatpakTransaction *transaction,
   return FLATPAK_TRANSACTION_GET_CLASS (transaction)->run (transaction, cancellable, error);
 }
 
+static gboolean has_failed_parent (FlatpakTransactionOperation *op);
+
+static gboolean
+check_failed_prerequisites (FlatpakTransactionOperation *op, GError **error)
+{
+  /* An installed runtime can still run an app if its update failed. */
+  if ((op->automatic_uninstall && has_failed_parent (op)) ||
+      (op->fail_if_op_fails && op->fail_if_op_fails->failed &&
+       !(op->fail_if_op_fails->kind == FLATPAK_TRANSACTION_OPERATION_UPDATE && flatpak_decomposed_is_app (op->ref))))
+    return flatpak_fail_error (error, FLATPAK_ERROR_SKIPPED, _("Skipping %s due to previous error"),
+                               flatpak_decomposed_get_pref (op->ref));
+  return TRUE;
+}
+
+static gboolean
+run_uninstall_group (FlatpakTransaction *self, FlatpakTransactionOperation *op,
+                     FlatpakHelperUninstallFlags flags, GCancellable *cancellable,
+                     GError **error)
+{
+  FlatpakTransactionPrivate *priv = flatpak_transaction_get_instance_private (self);
+  UninstallGroup *group = op->uninstall_group;
+  if (!group->attempted)
+    {
+      g_autofree FlatpakRuntimeRemoval *members = g_new (FlatpakRuntimeRemoval, group->ops->len);
+      g_autoptr(GPtrArray) progresses = g_ptr_array_new_with_free_func (g_object_unref);
+      group->attempted = TRUE;
+      group->completed = FLATPAK_UNINSTALL_GROUP_REJECTED;
+      for (size_t i = 0; i < group->ops->len; i++)
+        {
+          FlatpakTransactionOperation *member = g_ptr_array_index (group->ops, i);
+          FlatpakTransactionProgress *progress = flatpak_transaction_progress_new ();
+          g_ptr_array_add (progresses, progress);
+          priv->current_op = member;
+          emit_new_op (self, member, progress);
+          members[i].ref = member->ref;
+          members[i].update_preinstalled = member->update_preinstalled_on_deploy;
+          if (!group->error)
+            check_failed_prerequisites (member, &group->error);
+        }
+      if (!group->error)
+        flatpak_dir_uninstall_runtime_group (priv->dir, members, group->ops->len, flags,
+                                            &group->completed, cancellable, &group->error);
+      for (size_t i = 0; i < progresses->len; i++)
+        flatpak_transaction_progress_done (g_ptr_array_index (progresses, i));
+      priv->current_op = op;
+    }
+
+  guint index;
+  gboolean found = g_ptr_array_find (group->ops, op, &index);
+  g_assert (found);
+  if (group->error && (group->completed == FLATPAK_UNINSTALL_GROUP_REJECTED || index >= group->completed))
+    {
+      if (index > group->completed)
+        return flatpak_fail_error (error, FLATPAK_ERROR_SKIPPED, _("Skipping %s due to previous error"),
+                                   flatpak_decomposed_get_pref (op->ref));
+      g_propagate_error (error, g_error_copy (group->error));
+      return FALSE;
+    }
+  return TRUE;
+}
+
 static gboolean
 _run_op_kind (FlatpakTransaction           *self,
               FlatpakTransactionOperation  *op,
@@ -5315,15 +5519,19 @@ _run_op_kind (FlatpakTransaction           *self,
       if (priv->force_uninstall)
         flags |= FLATPAK_HELPER_UNINSTALL_FLAGS_FORCE_REMOVE;
 
-      if (op->update_preinstalled_on_deploy)
-        flags |= FLATPAK_HELPER_UNINSTALL_FLAGS_UPDATE_PREINSTALLED;
+      if (op->automatic_uninstall || priv->uninstall_only_if_unused)
+        flags |= FLATPAK_HELPER_UNINSTALL_FLAGS_ONLY_IF_UNUSED;
 
-      emit_new_op (self, op, progress);
-
-      res = flatpak_dir_uninstall (priv->dir, op->ref, flags,
-                                   cancellable, error);
-
-      flatpak_transaction_progress_done (progress);
+      if (op->uninstall_group)
+        res = run_uninstall_group (self, op, flags, cancellable, error);
+      else
+        {
+          emit_new_op (self, op, progress);
+          if (op->update_preinstalled_on_deploy)
+            flags |= FLATPAK_HELPER_UNINSTALL_FLAGS_UPDATE_PREINSTALLED;
+          res = flatpak_dir_uninstall (priv->dir, op->ref, flags, cancellable, error);
+          flatpak_transaction_progress_done (progress);
+        }
 
       if (res)
         {
@@ -5382,24 +5590,25 @@ flatpak_transaction_normalize_ops (FlatpakTransaction *self)
 }
 
 static gboolean
-add_uninstall_unused_ops (FlatpakTransaction  *self,
-                          GCancellable        *cancellable,
-                          GError             **error)
+add_related_and_unused_uninstall_ops (FlatpakTransaction  *self,
+                                      GPtrArray           *uninstalls_to_check_for_related_refs,
+                                      GCancellable        *cancellable,
+                                      GError             **error)
 {
   FlatpakTransactionPrivate *priv = flatpak_transaction_get_instance_private (self);
   g_autoptr(GHashTable) metadata_injection = NULL;
   g_autoptr(GHashTable) eol_injection = NULL;
   g_autoptr(GPtrArray) to_be_excluded = NULL;
   g_auto(GStrv) old_unused_refs = NULL;
+  g_autoptr(GHashTable) cleanup_candidates = NULL;
   g_auto(GStrv) unused_refs = NULL;
-  const char * const *to_be_excluded_strv = NULL;
+  g_autoptr(GHashTable) used_refs = NULL;
   GList *l, *next;
-  int i;
 
-  if (priv->disable_deps)
+  if (priv->disable_deps && uninstalls_to_check_for_related_refs->len == 0)
     return TRUE;
 
-  if (!priv->include_unused_uninstall_ops)
+  if (!priv->disable_deps && !priv->include_unused_uninstall_ops)
     {
       old_unused_refs = flatpak_dir_list_unused_refs (priv->dir,
                                                       NULL, /* arch */
@@ -5451,25 +5660,55 @@ add_uninstall_unused_ops (FlatpakTransaction  *self,
         }
     }
 
-  if (to_be_excluded->len > 0)
+  g_ptr_array_add (to_be_excluded, NULL);
+  if (!priv->disable_deps)
     {
-      g_ptr_array_add (to_be_excluded, NULL);
-      to_be_excluded_strv = (const char * const *) to_be_excluded->pdata;
+      unused_refs = flatpak_dir_list_unused_refs (priv->dir, NULL, metadata_injection, eol_injection,
+                                                  (const char * const *) to_be_excluded->pdata,
+                                                  FLATPAK_DIR_FILTER_EOL | FLATPAK_DIR_FILTER_AUTOPRUNE,
+                                                  cancellable, error);
+      if (unused_refs == NULL)
+        return FALSE;
+      cleanup_candidates = g_hash_table_new_full ((GHashFunc) flatpak_decomposed_hash,
+                                                  (GEqualFunc) flatpak_decomposed_equal,
+                                                  (GDestroyNotify) flatpak_decomposed_unref, NULL);
+      for (size_t i = 0; unused_refs[i]; i++)
+        {
+          if (old_unused_refs && g_strv_contains ((const char * const *) old_unused_refs, unused_refs[i]))
+            continue;
+
+          g_autoptr(FlatpakDecomposed) parent = flatpak_decomposed_new_from_ref (unused_refs[i], error);
+          if (!parent)
+            return FALSE;
+          g_hash_table_add (cleanup_candidates, flatpak_decomposed_ref (parent));
+          if (!priv->disable_related)
+            {
+              g_autoptr(GPtrArray) related = flatpak_dir_find_local_related (priv->dir, parent, NULL,
+                                                                             TRUE, cancellable, error);
+              if (!related)
+                return FALSE;
+              for (size_t j = 0; j < related->len; j++)
+                {
+                  FlatpakRelated *rel = g_ptr_array_index (related, j);
+                  if (related_ref_should_autodelete (priv->dir, rel))
+                    g_hash_table_add (cleanup_candidates, flatpak_decomposed_ref (rel->ref));
+                }
+            }
+        }
     }
 
-  /* These are the refs that will be unused & eol after the transaction */
-  unused_refs = flatpak_dir_list_unused_refs (priv->dir,
-                                              NULL, /* arch */
-                                              metadata_injection,
-                                              eol_injection,
-                                              to_be_excluded_strv,
-                                              FLATPAK_DIR_FILTER_EOL | FLATPAK_DIR_FILTER_AUTOPRUNE,
-                                              cancellable, error);
-  if (unused_refs == NULL)
+  if (uninstalls_to_check_for_related_refs->len == 0 &&
+      (!cleanup_candidates || g_hash_table_size (cleanup_candidates) == 0))
+    return TRUE;
+
+  used_refs = flatpak_dir_collect_remaining_dependencies (priv->dir, metadata_injection,
+                                                         (const char * const *) to_be_excluded->pdata,
+                                                         cleanup_candidates, cancellable, error);
+  if (!used_refs)
     return FALSE;
 
   /* Schedule each unused runtime to be uninstalled */
-  for (i = 0; unused_refs[i] != NULL; i++)
+  for (size_t i = 0; unused_refs && unused_refs[i] != NULL; i++)
     {
       FlatpakTransactionOperation *uninstall_op;
       const char *unused_ref_str = unused_refs[i];
@@ -5479,9 +5718,12 @@ add_uninstall_unused_ops (FlatpakTransaction  *self,
       if (unused_ref == NULL)
         continue;
 
-      /* Don't uninstall refs that were already unused before the transaction (unless include_unused_uninstall_ops is set) */
-      if (old_unused_refs &&
-          g_strv_contains ((const char * const*)old_unused_refs, flatpak_decomposed_get_ref (unused_ref)))
+      if (!g_hash_table_contains (cleanup_candidates, unused_ref) ||
+          g_hash_table_contains (used_refs, unused_ref))
+        continue;
+
+      uninstall_op = flatpak_transaction_get_last_op_for_ref (self, unused_ref);
+      if (uninstall_op && uninstall_op->kind == FLATPAK_TRANSACTION_OPERATION_UNINSTALL)
         continue;
 
       origin = flatpak_dir_get_origin (priv->dir, unused_ref, NULL, NULL);
@@ -5494,16 +5736,42 @@ add_uninstall_unused_ops (FlatpakTransaction  *self,
               continue;
             }
 
-          /* These get added last and have no dependencies, so will run last */
           uninstall_op = flatpak_transaction_add_op (self, origin, unused_ref,
                                                      NULL, NULL, NULL, NULL,
                                                      FLATPAK_TRANSACTION_OPERATION_UNINSTALL,
                                                      FALSE, FALSE);
-          run_operation_last (uninstall_op);
+          uninstall_op->automatic_uninstall = TRUE;
+          g_ptr_array_add (uninstalls_to_check_for_related_refs, uninstall_op);
         }
     }
 
+  if (uninstalls_to_check_for_related_refs->len == 0)
+    return TRUE;
+
+  if (!resolve_all_ops (self, cancellable, error))
+    return FALSE;
+
+  for (size_t j = 0; j < uninstalls_to_check_for_related_refs->len; j++)
+    {
+      FlatpakTransactionOperation *op = g_ptr_array_index (uninstalls_to_check_for_related_refs, j);
+      if (!op->skip && !add_related (self, op, used_refs, error))
+        return FALSE;
+    }
+
   return TRUE;
+}
+
+static gboolean
+has_failed_parent (FlatpakTransactionOperation *op)
+{
+  for (size_t i = 0; op->related_to_ops && i < op->related_to_ops->len; i++)
+    {
+      FlatpakTransactionOperation *parent = g_ptr_array_index (op->related_to_ops, i);
+      if (parent->failed)
+        return TRUE;
+    }
+
+  return FALSE;
 }
 
 static gboolean
@@ -5513,6 +5781,7 @@ flatpak_transaction_real_run (FlatpakTransaction *self,
 {
   FlatpakTransactionPrivate *priv = flatpak_transaction_get_instance_private (self);
   GList *l;
+  g_autoptr(GPtrArray) uninstalls_to_check_for_related_refs = g_ptr_array_new ();
   gboolean succeeded = TRUE;
   gboolean needs_prune = FALSE;
   gboolean needs_triggers = FALSE;
@@ -5583,7 +5852,7 @@ flatpak_transaction_real_run (FlatpakTransaction *self,
     {
       FlatpakTransactionOperation *op = l->data;
 
-      if (!op->skip && !add_deps (self, op, error))
+      if (!op->skip && op->kind != FLATPAK_TRANSACTION_OPERATION_UNINSTALL && !add_deps (self, op, error))
         {
           g_assert (error == NULL || *error != NULL);
           return FALSE;
@@ -5597,12 +5866,17 @@ flatpak_transaction_real_run (FlatpakTransaction *self,
       return FALSE;
     }
 
-  /* Add all related extensions */
+  /* Resolve related downloads before deciding which extensions can be removed. */
   for (l = priv->ops; l != NULL; l = l->next)
     {
       FlatpakTransactionOperation *op = l->data;
 
-      if (!op->skip && !add_related (self, op, error))
+      if (op->skip)
+        continue;
+
+      if (op->kind == FLATPAK_TRANSACTION_OPERATION_UNINSTALL)
+        g_ptr_array_add (uninstalls_to_check_for_related_refs, op);
+      else if (!priv->disable_related && !add_related (self, op, NULL, error))
         {
           g_assert (error == NULL || *error != NULL);
           return FALSE;
@@ -5619,14 +5893,18 @@ flatpak_transaction_real_run (FlatpakTransaction *self,
   /* Ensure the operation kind is normalized and not no-op */
   flatpak_transaction_normalize_ops (self);
 
-  /* Add uninstall ops for things that are made unused by this transaction (and
-   * which match a heuristic). We don't need to do another round of
-   * resolve_all_ops() since uninstalls don't require that.
-   */
-  if (!add_uninstall_unused_ops (self, cancellable, error))
+  if (!add_related_and_unused_uninstall_ops (self, uninstalls_to_check_for_related_refs, cancellable, error) ||
+      !resolve_all_ops (self, cancellable, error))
     {
       g_assert (error == NULL || *error != NULL);
       return FALSE;
+    }
+
+  for (l = priv->ops; l; l = l->next)
+    {
+      FlatpakTransactionOperation *op = l->data;
+      if (!op->skip && op->kind == FLATPAK_TRANSACTION_OPERATION_UNINSTALL && !add_deps (self, op, error))
+        return FALSE;
     }
 
   sort_ops (self);
@@ -5654,7 +5932,6 @@ flatpak_transaction_real_run (FlatpakTransaction *self,
       FlatpakTransactionOperation *op = l->data;
       g_autoptr(GError) local_error = NULL;
       gboolean res = TRUE;
-      const char *pref;
       g_autoptr(FlatpakRemoteState) state = NULL;
 
       if (op->skip)
@@ -5662,19 +5939,8 @@ flatpak_transaction_real_run (FlatpakTransaction *self,
 
       priv->current_op = op;
 
-      pref = flatpak_decomposed_get_pref (op->ref);
-
-      if (op->fail_if_op_fails && (op->fail_if_op_fails->failed) &&
-          /* Allow installing an app if the runtime failed to update (i.e. is installed) because
-           * the app should still run, and otherwise you could never install the app until the runtime
-           * remote is fixed. */
-          !(op->fail_if_op_fails->kind == FLATPAK_TRANSACTION_OPERATION_UPDATE &&
-            flatpak_decomposed_is_app (op->ref)))
-        {
-          flatpak_fail_error (&local_error, FLATPAK_ERROR_SKIPPED,
-                              _("Skipping %s due to previous error"), pref);
-          res = FALSE;
-        }
+      if (!op->uninstall_group && !check_failed_prerequisites (op, &local_error))
+        res = FALSE;
       else if (op->kind != FLATPAK_TRANSACTION_OPERATION_UNINSTALL &&
                (state = flatpak_transaction_ensure_remote_state (self, op->kind, op->remote, NULL, &local_error)) == NULL)
         {
@@ -5718,19 +5984,18 @@ flatpak_transaction_real_run (FlatpakTransaction *self,
                          local_error, error_details,
                          &do_cont);
 
-          if (!do_cont)
+          if (!do_cont && succeeded)
             {
-              if (g_cancellable_set_error_if_cancelled (cancellable, error))
-                {
-                  succeeded = FALSE;
-                  break;
-                }
-
-              flatpak_fail_error (error, FLATPAK_ERROR_ABORTED, _("Aborted due to failure (%s)"), local_error->message);
+              if (!g_cancellable_set_error_if_cancelled (cancellable, error))
+                flatpak_fail_error (error, FLATPAK_ERROR_ABORTED, _("Aborted due to failure (%s)"), local_error->message);
               succeeded = FALSE;
-              break;
             }
         }
+      /* Every announced group member needs its terminal signal, even when
+       * the client asks to stop. No more removals are started here. */
+      if (!succeeded && (!op->uninstall_group || !l->next ||
+                         ((FlatpakTransactionOperation *) l->next->data)->uninstall_group != op->uninstall_group))
+        break;
     }
   priv->current_op = NULL;
 

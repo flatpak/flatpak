@@ -37,4 +37,7 @@ void flatpak_transaction_set_flatpakref_or_update (FlatpakTransaction *self,
 
 #include "flatpak-dir-private.h"
 
+void flatpak_transaction_set_uninstall_only_if_unused (FlatpakTransaction *self,
+                                                      gboolean            only_if_unused);
+
 #endif /* __FLATPAK_TRANSACTION_PRIVATE_H__ */

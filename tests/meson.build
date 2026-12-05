@@ -298,6 +298,22 @@ executable(
   override_options: ['b_sanitize=none'],
 )
 
+continue_after_error = executable(
+  'continue-after-error',
+  'continue-after-error.c',
+  dependencies : libflatpak_dep,
+  install : get_option('installed_tests'),
+  install_dir : installed_testdir,
+)
+
+install_during_uninstall = executable(
+  'install-during-uninstall',
+  'install-during-uninstall.c',
+  dependencies : libflatpak_dep,
+  install : get_option('installed_tests'),
+  install_dir : installed_testdir,
+)
+
 executable(
   'list-unused',
   'list-unused.c',
@@ -422,6 +438,7 @@ tests = {
   'default-remotes': {},
   'metadata-validation': {},
   'extensions': {},
+  'unused-shared-extension': {'depends': [continue_after_error, install_during_uninstall], 'timeout': 120},
   'extension-branch-follow': {},
   'bundle': {'timeout': 60, 'wrap': ['user', 'system', 'system-norevokefs']},
   'oci': {},
