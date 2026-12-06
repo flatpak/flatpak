@@ -1000,6 +1000,18 @@ test_filter (void)
 }
 
 static void
+test_strv_sort_by_length (void)
+{
+  const char *ids[] = { "org.example.App", "org.example.App.Editor.Text", "org.example.App.Editor", NULL };
+  g_auto(GStrv) sorted = flatpak_strv_sort_by_length (ids);
+
+  g_assert_cmpstr (sorted[0], ==, ids[1]);
+  g_assert_cmpstr (sorted[1], ==, ids[2]);
+  g_assert_cmpstr (sorted[2], ==, ids[0]);
+  g_assert_null (sorted[3]);
+}
+
+static void
 test_dconf_app_id (void)
 {
   struct {
@@ -1508,6 +1520,7 @@ main (int argc, char *argv[])
   g_test_add_func ("/common/filter", test_filter);
   g_test_add_func ("/common/dconf-app-id", test_dconf_app_id);
   g_test_add_func ("/common/dconf-paths", test_dconf_paths);
+  g_test_add_func ("/common/strv-sort-by-length", test_strv_sort_by_length);
   g_test_add_func ("/common/decompose-ref", test_decompose);
   g_test_add_func ("/common/describe-invalid-char", test_describe_invalid_char);
   g_test_add_func ("/common/envp-cmp", test_envp_cmp);
