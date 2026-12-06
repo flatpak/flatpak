@@ -9,8 +9,8 @@ msgid ""
 msgstr ""
 "Project-Id-Version: flatpak\n"
 "Report-Msgid-Bugs-To: https://github.com/flatpak/flatpak/issues\n"
-"POT-Creation-Date: 2026-11-20 18:53+0000\n"
-"PO-Revision-Date: 2026-10-30 20:05+0100\n"
+"POT-Creation-Date: 2026-11-26 17:11+0000\n"
+"PO-Revision-Date: 2026-11-30 21:35+0100\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: Polish <community-poland@mozilla.org>\n"
 "Language: pl\n"
@@ -275,7 +275,7 @@ msgstr "Brak punktu rozszerzeń pasującego do %s w %s"
 msgid "Missing '=' in bind mount option '%s'"
 msgstr "Brak „=” w opcji montowania dowiązania „%s”"
 
-#: app/flatpak-builtins-build.c:679 common/flatpak-run.c:4030
+#: app/flatpak-builtins-build.c:679 common/flatpak-run.c:4029
 #, c-format
 msgid "Unable to start app"
 msgstr "Nie można uruchomić aplikacji"
@@ -1919,7 +1919,7 @@ msgstr "Bez wsparcia:"
 #: app/flatpak-builtins-remote-info.c:276
 #: app/flatpak-builtins-remote-info.c:324
 msgid "End-of-life-rebase:"
-msgstr "Rebase bez wspracia:"
+msgstr "Rebase bez wsparcia:"
 
 #: app/flatpak-builtins-info.c:254 app/flatpak-builtins-info.c:317
 msgid "Subdirectories:"
@@ -5753,57 +5753,57 @@ msgstr "Kolekcja „%s” pakietu nie zgadza się z kolekcją „%s” repozyto
 msgid "Metadata in header and app are inconsistent"
 msgstr "Metadane w nagłówku i aplikacji są niespójne"
 
-#: common/flatpak-run.c:991
+#: common/flatpak-run.c:990
 msgid "No systemd user session available, cgroups not available"
 msgstr "Brak dostępnej sesji użytkownika systemd, cgroups nie są dostępne"
 
-#: common/flatpak-run.c:1546
+#: common/flatpak-run.c:1545
 msgid "Unable to allocate instance id"
 msgstr "Nie można przydzielić identyfikatora wystąpienia"
 
-#: common/flatpak-run.c:1691 common/flatpak-run.c:1700
+#: common/flatpak-run.c:1690 common/flatpak-run.c:1699
 #, c-format
 msgid "Failed to open flatpak-info file: %s"
 msgstr "Otwarcie pliku „flatpak-info” się nie powiodło: %s"
 
-#: common/flatpak-run.c:1727
+#: common/flatpak-run.c:1726
 #, c-format
 msgid "Failed to open bwrapinfo.json file: %s"
 msgstr "Otwarcie pliku „bwrapinfo.json” się nie powiodło: %s"
 
-#: common/flatpak-run.c:2126
+#: common/flatpak-run.c:2125
 msgid "Initialize seccomp failed"
 msgstr "Inicjacja seccomp się nie powiodła"
 
-#: common/flatpak-run.c:2165
+#: common/flatpak-run.c:2164
 #, c-format
 msgid "Failed to add architecture to seccomp filter: %s"
 msgstr "Dodanie architektury do filtru seccomp się nie powiodło: %s"
 
-#: common/flatpak-run.c:2173
+#: common/flatpak-run.c:2172
 #, c-format
 msgid "Failed to add multiarch architecture to seccomp filter: %s"
 msgstr ""
 "Dodanie dodatkowej architektury (wieloarchitekturowość) do filtru seccomp "
 "się nie powiodło: %s"
 
-#: common/flatpak-run.c:2205 common/flatpak-run.c:2222
-#: common/flatpak-run.c:2244
+#: common/flatpak-run.c:2204 common/flatpak-run.c:2221
+#: common/flatpak-run.c:2243
 #, c-format
 msgid "Failed to block syscall %d: %s"
 msgstr "Zablokowanie wywołania systemowego %d się nie powiodło: %s"
 
-#: common/flatpak-run.c:2277
+#: common/flatpak-run.c:2276
 #, c-format
 msgid "Failed to export bpf: %s"
 msgstr "Wyeksportowanie bpf się nie powiodło: %s"
 
-#: common/flatpak-run.c:2639
+#: common/flatpak-run.c:2638
 #, c-format
 msgid "Failed to open ‘%s’"
 msgstr "Otwarcie „%s” się nie powiodło"
 
-#: common/flatpak-run.c:2651
+#: common/flatpak-run.c:2650
 #, c-format
 msgid ""
 "Directory forwarding needs version 4 of the document portal (have version %d)"
@@ -5811,29 +5811,29 @@ msgstr ""
 "Przekazywanie katalogów wymaga 4. wersji portalu dokumentów (obecna wersja "
 "to %d)"
 
-#: common/flatpak-run.c:2783
+#: common/flatpak-run.c:2782
 #, c-format
 msgid "Invalid path ‘%s’"
 msgstr "Nieprawidłowa ścieżka „%s”"
 
-#: common/flatpak-run.c:3015
+#: common/flatpak-run.c:3014
 #, c-format
 msgid "ldconfig failed, exit status %d"
 msgstr "ldconfig się nie powiodło, stan wyjścia %d"
 
-#: common/flatpak-run.c:3021
+#: common/flatpak-run.c:3020
 msgid "Can't open generated ld.so.cache"
 msgstr "Nie można otworzyć utworzonego ld.so.cache"
 
 #. Translators: The placeholder is for an app ref.
-#: common/flatpak-run.c:3142
+#: common/flatpak-run.c:3141
 #, c-format
 msgid "Running %s is not allowed by the policy set by your administrator"
 msgstr ""
 "Uruchomienie aplikacji %s jest zabronione przez zasady ustawione przez "
 "administratora"
 
-#: common/flatpak-run.c:3331
+#: common/flatpak-run.c:3330
 msgid ""
 "\"flatpak run\" is not intended to be run as `sudo flatpak run`. Use `sudo "
 "-i` or `su -l` instead and invoke \"flatpak run\" from inside the new shell."
@@ -5842,19 +5842,19 @@ msgstr ""
 "użyć „sudo -i” lub „su -l” zamiast tego i wywołać „flatpak run” z nowej "
 "powłoki."
 
-#: common/flatpak-run.c:3486
+#: common/flatpak-run.c:3485
 #, c-format
 msgid "Failed to migrate from %s: %s"
 msgstr "Migracja z %s się nie powiodła: %s"
 
-#: common/flatpak-run.c:3507
+#: common/flatpak-run.c:3506
 #, c-format
 msgid "Failed to migrate old app data directory %s to new name %s: %s"
 msgstr ""
 "Migracja poprzedniego katalogu danych aplikacji %s do nowej nazwy %s się nie "
 "powiodła: %s"
 
-#: common/flatpak-run.c:3516
+#: common/flatpak-run.c:3515
 #, c-format
 msgid "Failed to create symlink while migrating %s: %s"
 msgstr ""
