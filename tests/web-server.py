@@ -50,10 +50,15 @@ class RequestHandler(http_server.SimpleHTTPRequestHandler):
         self.log_flatpak_headers()
         if self.handle_tokens():
             return None
+        status_file = self.translate_path(self.path) + ".http-status"
+        if os.path.isfile(status_file):
+            with open(status_file) as f:
+                self.send_error(int(f.read()))
+            return
         self.headers.__delitem__("If-Modified-Since")
         return super().do_GET()
 
-def run(dir, headers_log=None):
+def run(dir, headers_log=None, once=False):
     RequestHandler.protocol_version = "HTTP/1.0"
     RequestHandler.headers_log_file = headers_log
     httpd = http_server.HTTPServer( ("127.0.0.1", 0), RequestHandler)
@@ -69,9 +74,16 @@ def run(dir, headers_log=None):
     print("Serving HTTP on port %d" % port);
     if dir:
         os.chdir(dir)
-    httpd.serve_forever()
+    if once:
+        httpd.handle_request()
+        httpd.server_close()
+    else:
+        httpd.serve_forever()
 
 if __name__ == '__main__':
+    once = sys.argv[1:2] == ["--once"]
+    if once:
+        del sys.argv[1]
     dir = None
     headers_log = None
     if len(sys.argv) >= 2 and len(sys.argv[1]) > 0:
@@ -79,4 +91,4 @@ if __name__ == '__main__':
     if len(sys.argv) >= 3 and len(sys.argv[2]) > 0:
         headers_log = sys.argv[2]
 
-    run(dir, headers_log)
+    run(dir, headers_log, once)
