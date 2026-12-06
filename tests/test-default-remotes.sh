@@ -131,4 +131,15 @@ assert_remote_has_no_config added-default xa.filter
 
 ok "override default filter"
 
+offline_repofile="http://127.0.0.1:0/offline.flatpakrepo"
+cp added-default.flatpakrepo repos/with-filter.flatpakrepo
+echo "Filter=${test_srcdir}/test.filter" >> repos/with-filter.flatpakrepo
+${FLATPAK} --system remote-add --if-not-exists added-default "http://127.0.0.1:${port}/with-filter.flatpakrepo"
+assert_remote_has_config added-default xa.filter "${test_srcdir}/test.filter"
+
+assert_fail ${FLATPAK} --system remote-add --if-not-exists added-default "$offline_repofile"
+assert_remote_has_config added-default xa.filter "${test_srcdir}/test.filter"
+
+ok "apply a descriptor filter to an unfiltered remote and preserve it offline"
+
 done_testing
