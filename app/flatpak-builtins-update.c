@@ -70,6 +70,58 @@ static GOptionEntry options[] = {
   { NULL }
 };
 
+static gboolean
+find_update_refs (GPtrArray     *dirs,
+                  const char    *pref,
+                  FlatpakKinds   kinds,
+                  const char    *default_branch,
+                  GPtrArray     *refs_by_dir,
+                  GError       **error)
+{
+  g_autofree char *id = NULL;
+  g_autofree char *arch = NULL;
+  g_autofree char *branch = NULL;
+  FlatpakKinds matched_kinds;
+  g_autoptr(GHashTable) names = g_hash_table_new (g_str_hash, g_str_equal);
+
+  if (!flatpak_split_partial_ref_arg (pref, kinds, opt_arch, default_branch,
+                                      &matched_kinds, &id, &arch, &branch, error))
+    return FALSE;
+
+  for (guint i = 0; i < dirs->len; i++)
+    {
+      FlatpakDir *dir = g_ptr_array_index (dirs, i);
+      GPtrArray *refs = flatpak_dir_find_installed_refs (dir, id, branch, arch, matched_kinds & kinds,
+                                                         FIND_MATCHING_REFS_FLAGS_NONE, error);
+      if (refs == NULL)
+        return FALSE;
+      g_ptr_array_add (refs_by_dir, refs);
+
+      /* Multiple installations of the same full ref count as one match. */
+      for (guint j = 0; j < refs->len; j++)
+        {
+          FlatpakDecomposed *ref = g_ptr_array_index (refs, j);
+          g_hash_table_add (names, (gpointer) flatpak_decomposed_get_ref (ref));
+        }
+    }
+
+  if (g_hash_table_size (names) == 0)
+    return flatpak_fail_error (error, FLATPAK_ERROR_NOT_INSTALLED, "%s not installed", pref);
+
+  if (g_hash_table_size (names) > 1)
+    {
+      guint len;
+      g_autofree char **matches = (char **) g_hash_table_get_keys_as_array (names, &len);
+      g_autofree char *choices = NULL;
+
+      qsort (matches, len, sizeof (char *), flatpak_strcmp0_ptr);
+      choices = g_strjoinv (", ", matches);
+      return flatpak_fail (error, _("Multiple installed refs match ‘%s’. Specify one of: %s"), pref, choices);
+    }
+
+  return TRUE;
+}
+
 gboolean
 flatpak_builtin_update (int           argc,
                         char        **argv,
@@ -161,22 +213,12 @@ flatpak_builtin_update (int           argc,
 
   for (j = 0; j == 0 || j < n_prefs; j++)
     {
-      const char *pref = NULL;
-      FlatpakKinds matched_kinds;
-      g_autofree char *match_id = NULL;
-      g_autofree char *match_arch = NULL;
-      g_autofree char *match_branch = NULL;
-      gboolean found = FALSE;
+      g_autoptr(GPtrArray) refs_by_dir = NULL;
 
-      if (n_prefs == 0)
+      if (n_prefs > 0)
         {
-          matched_kinds = kinds;
-        }
-      else
-        {
-          pref = prefs[j];
-          if (!flatpak_split_partial_ref_arg (pref, kinds, opt_arch, default_branch,
-                                              &matched_kinds, &match_id, &match_arch, &match_branch, error))
+          refs_by_dir = g_ptr_array_new_with_free_func ((GDestroyNotify) g_ptr_array_unref);
+          if (!find_update_refs (dirs, prefs[j], kinds, default_branch, refs_by_dir, error))
             return FALSE;
         }
 
@@ -186,7 +228,10 @@ flatpak_builtin_update (int           argc,
           FlatpakTransaction *transaction = g_ptr_array_index (transactions, k);
           g_autoptr(GPtrArray) refs = NULL;
 
-          refs = flatpak_dir_list_refs (dir, kinds, cancellable, error);
+          if (refs_by_dir != NULL)
+            refs = g_ptr_array_ref (g_ptr_array_index (refs_by_dir, k));
+          else
+            refs = flatpak_dir_list_refs (dir, kinds, cancellable, error);
           if (refs == NULL)
             return FALSE;
 
@@ -194,16 +239,6 @@ flatpak_builtin_update (int           argc,
             {
               FlatpakDecomposed *ref = g_ptr_array_index (refs, i);
 
-              if (match_id != NULL && !flatpak_decomposed_is_id (ref, match_id))
-                continue;
-
-              if (match_arch != NULL && !flatpak_decomposed_is_arch (ref, match_arch))
-                continue;
-
-              if (match_branch != NULL && !flatpak_decomposed_is_branch (ref, match_branch))
-                continue;
-
-              found = TRUE;
               if (flatpak_transaction_add_update (transaction, flatpak_decomposed_get_ref (ref),
                                                   (const char **) opt_subpaths, opt_commit, error))
                 continue;
@@ -218,13 +253,6 @@ flatpak_builtin_update (int           argc,
                   return FALSE;
                 }
             }
-        }
-
-      if (n_prefs > 0 && !found)
-        {
-          g_set_error (error, FLATPAK_ERROR, FLATPAK_ERROR_NOT_INSTALLED,
-                       "%s not installed", pref);
-          return FALSE;
         }
     }
 

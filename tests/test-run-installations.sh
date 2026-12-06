@@ -101,4 +101,28 @@ assert_streq "$(run --system --runtime=org.test.Sdk --command=runtime_hello.sh o
 assert_streq "$(run --system --devel --runtime=org.test.Platform --command=runtime_hello.sh org.test.Hello)" "${runtime_output}USER"
 ok "development launches use the SDK unless the runtime is overridden"
 
+master_ref="runtime/org.test.Platform/$ARCH/master"
+stable_ref="runtime/org.test.Platform/$ARCH/stable"
+old_master=$($FLATPAK info --user --show-commit "$master_ref")
+old_stable=$($FLATPAK info --user --show-commit "$stable_ref")
+make_updated_runtime test "" master UPDATED-MASTER
+make_updated_runtime test "" stable UPDATED-STABLE
+
+if $FLATPAK update --user --noninteractive "$master_ref" org.test.Platform > /dev/null 2>update-error; then
+    assert_not_reached "an ambiguous runtime ID updated multiple branches"
+fi
+assert_file_has_content update-error "$master_ref"
+assert_file_has_content update-error "$stable_ref"
+assert_streq "$($FLATPAK info --user --show-commit "$master_ref")" "$old_master"
+assert_streq "$($FLATPAK info --user --show-commit "$stable_ref")" "$old_stable"
+ok "ambiguous update lists the matching refs before deploying changes"
+
+$FLATPAK update --noninteractive "$master_ref" >&2
+expected_master=$(ostree rev-parse --repo=repos/test "$master_ref")
+for selector in --user --system --installation=alt; do
+    assert_streq "$($FLATPAK info "$selector" --show-commit "$master_ref")" "$expected_master"
+done
+assert_streq "$($FLATPAK info --user --show-commit "$stable_ref")" "$old_stable"
+ok "an explicit update applies to all installations containing the same ref"
+
 done_testing
