@@ -1085,8 +1085,9 @@ installed_ref_compare (gconstpointer _iref_a,
  * ref to the returning #GPtrArray to pull in the #FlatpakRelatedRef or runtime
  * again via an update operation in #FlatpakTransaction.
  *
- * In case more than one app needs an update of the same runtime or extension,
- * this function will return all of those apps.
+ * If several apps need the same missing runtime or extension, this function
+ * returns all of those apps. If only the installed runtime or extension needs
+ * an update, this function returns just that ref.
  *
  * Returns: (transfer container) (element-type FlatpakInstalledRef): a GPtrArray of
  *   #FlatpakInstalledRef instances, or %NULL on error
