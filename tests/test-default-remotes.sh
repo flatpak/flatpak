@@ -132,6 +132,7 @@ assert_remote_has_no_config added-default xa.filter
 ok "override default filter"
 
 offline_repofile="http://127.0.0.1:0/offline.flatpakrepo"
+missing_repofile="http://127.0.0.1:${port}/missing.flatpakrepo"
 cp added-default.flatpakrepo repos/with-filter.flatpakrepo
 echo "Filter=${test_srcdir}/test.filter" >> repos/with-filter.flatpakrepo
 ${FLATPAK} --system remote-add --if-not-exists added-default "http://127.0.0.1:${port}/with-filter.flatpakrepo"
@@ -141,5 +142,40 @@ assert_fail ${FLATPAK} --system remote-add --if-not-exists added-default "$offli
 assert_remote_has_config added-default xa.filter "${test_srcdir}/test.filter"
 
 ok "apply a descriptor filter to an unfiltered remote and preserve it offline"
+
+# Replace an existing filter even if the descriptor is unavailable.
+cp "${test_srcdir}/test.filter" replacement.filter
+httpd_clear_log
+${FLATPAK} --system remote-add --if-not-exists --filter="$PWD/replacement.filter" added-default "$missing_repofile"
+assert_remote_has_config added-default xa.filter "$PWD/replacement.filter"
+assert_not_file_has_content httpd-log 'GET /missing.flatpakrepo'
+
+cp added-default.flatpakrepo repos/clear-filter.flatpakrepo
+${FLATPAK} --system remote-add --if-not-exists added-default "http://127.0.0.1:${port}/clear-filter.flatpakrepo"
+assert_file_has_content httpd-log 'GET /clear-filter.flatpakrepo'
+assert_remote_has_no_config added-default xa.filter
+
+ok "apply an explicit filter offline and clear it from an online descriptor"
+
+${FLATPAK} --system remote-add --if-not-exists added-default "$offline_repofile" 2>offline-warning
+assert_file_has_content offline-warning "Could not check the filter"
+assert_remote_has_no_config added-default xa.filter
+assert_fail ${FLATPAK} --system remote-add --if-not-exists new-remote "$offline_repofile"
+assert_fail ${FLATPAK} --system remote-add --if-not-exists added-default "$missing_repofile"
+echo 408 > repos/timeout.flatpakrepo.http-status
+assert_fail ${FLATPAK} --system remote-add --if-not-exists added-default "http://127.0.0.1:${port}/timeout.flatpakrepo" 2>http-timeout
+assert_file_has_content http-timeout 'status 408'
+echo 'invalid descriptor' > repos/invalid.flatpakrepo
+assert_fail ${FLATPAK} --system remote-add --if-not-exists added-default "http://127.0.0.1:${port}/invalid.flatpakrepo"
+
+ok "only tolerate connection failures for an existing unfiltered remote"
+
+echo 500 > repos/retry.flatpakrepo.http-status
+httpd web-server.py --once repos
+port=$(cat httpd-port)
+assert_fail ${FLATPAK} --system remote-add --if-not-exists added-default "http://127.0.0.1:${port}/retry.flatpakrepo"
+assert_file_has_content httpd-log 'GET /retry\.flatpakrepo HTTP/[^"]*" 500'
+
+ok "report a failed download when the server goes offline after an HTTP error"
 
 done_testing

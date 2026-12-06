@@ -238,6 +238,7 @@ static GKeyFile *
 load_options (const char *remote_name,
               const char *filename,
               GBytes    **gpg_data,
+              int        *http_status,
               GError    **error)
 {
   g_autoptr(GError) local_error = NULL;
@@ -254,11 +255,13 @@ load_options (const char *remote_name,
       g_autoptr(FlatpakHttpSession) http_session = NULL;
 
       http_session = flatpak_create_http_session (PACKAGE_STRING);
-      bytes = flatpak_load_uri (http_session, filename, 0, NULL, NULL, NULL, NULL, NULL, &local_error);
+      bytes = flatpak_load_uri_full (http_session, filename, NULL, FLATPAK_HTTP_FLAGS_NONE,
+                                     NULL, NULL, NULL, NULL, http_status, NULL, NULL, NULL, &local_error);
 
       if (bytes == NULL)
         {
-          flatpak_fail (error, _("Can't load uri %s: %s\n"), filename, local_error->message);
+          g_propagate_prefixed_error (error, g_steal_pointer (&local_error),
+                                      _("Can't load uri %s: "), filename);
           return NULL;
         }
 
@@ -297,6 +300,7 @@ flatpak_builtin_remote_add (int argc, char **argv,
   g_autofree char *remote_url = NULL;
   const char *remote_name;
   const char *location = NULL;
+  gboolean remote_exists;
   g_autoptr(GKeyFile) config = NULL;
   g_autoptr(GBytes) gpg_data = NULL;
   g_autoptr(GError) local_error = NULL;
@@ -333,12 +337,42 @@ flatpak_builtin_remote_add (int argc, char **argv,
   remote_name = argv[1];
   location = argv[2];
 
+  remotes = flatpak_dir_list_remotes (dir, cancellable, error);
+  if (remotes == NULL)
+    return FALSE;
+  remote_exists = g_strv_contains ((const char **) remotes, remote_name);
+
   if (opt_from ||
       flatpak_file_arg_has_suffix (location, ".flatpakrepo"))
     {
-      config = load_options (remote_name, location, &gpg_data, error);
-      if (config == NULL)
-        return FALSE;
+      gboolean existing_http_remote = remote_exists && opt_if_not_exists &&
+                                      (g_str_has_prefix (location, "http:") || g_str_has_prefix (location, "https:"));
+
+      /* Only an explicit filter takes precedence over the descriptor's filter. */
+      if (existing_http_remote && opt_filter != NULL)
+        config = g_key_file_new ();
+      else
+        {
+          int http_status = 0;
+          config = load_options (remote_name, location, &gpg_data, &http_status, &local_error);
+          if (config == NULL)
+            {
+              /* DNS and connection failures can occur when reapplying a remote
+               * offline. A configured filter still requires a successful fetch. */
+              if (existing_http_remote && http_status == 0 &&
+                  (g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_HOST_NOT_FOUND) ||
+                   g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_TIMED_OUT)) &&
+                  flatpak_dir_compare_remote_filter (dir, remote_name, NULL))
+                {
+                  g_printerr (_("Warning: Could not check the filter for '%s': %s\n"),
+                              remote_name, local_error->message);
+                  return TRUE;
+                }
+
+              g_propagate_error (error, g_steal_pointer (&local_error));
+              return FALSE;
+            }
+        }
     }
   else
     {
@@ -361,11 +395,7 @@ flatpak_builtin_remote_add (int argc, char **argv,
   if (!get_config_from_opts (config, remote_name, &gpg_data, error))
     return FALSE;
 
-  remotes = flatpak_dir_list_remotes (dir, cancellable, error);
-  if (remotes == NULL)
-    return FALSE;
-
-  if (g_strv_contains ((const char **) remotes, remote_name))
+  if (remote_exists)
     {
       if (opt_if_not_exists)
         {
