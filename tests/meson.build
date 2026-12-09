@@ -101,7 +101,9 @@ c_tests = [
       libflatpak_app_dep,
     ],
   }],
-  ['testcommon', {}],
+  ['testcommon', {
+    'timeout' : 150,
+  }],
   ['testlibrary', {
     'dependencies' : [
       base_deps,

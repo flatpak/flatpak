@@ -13784,7 +13784,7 @@ flatpak_dir_remote_load_cached_summary (FlatpakDir   *self,
    */
   if (checksum != NULL)
     {
-      sha256 = g_compute_checksum_for_bytes (G_CHECKSUM_SHA256, mfile_bytes);
+      sha256 = flatpak_summary_digest (mfile_bytes);
       if (strcmp (sha256, checksum) != 0)
         {
           g_autoptr(GError) local_error = NULL;
@@ -14068,7 +14068,7 @@ flatpak_dir_remote_fetch_summary_index (FlatpakDir   *self,
 
       if (gpg_verify_summary && index_sig == NULL)
         {
-          g_autofree char *index_digest = g_compute_checksum_for_bytes (G_CHECKSUM_SHA256, index);
+          g_autofree char *index_digest = flatpak_summary_digest (index);
           g_autofree char *index_sig_filename = g_strconcat (index_digest, ".idx.sig", NULL);
           g_autofree char *index_sig_url = g_build_filename (url, "summaries", index_sig_filename, NULL);
           g_autofree char *index_sig_url2 = g_build_filename (url, "summary.idx.sig", NULL);
@@ -14232,7 +14232,7 @@ flatpak_dir_remote_fetch_indexed_summary (FlatpakDir   *self,
                 g_warning ("Failed to apply delta, falling back: %s", delta_error->message);
               else
                 {
-                  sha256 = g_compute_checksum_for_bytes (G_CHECKSUM_SHA256, applied);
+                  sha256 = flatpak_summary_digest (applied);
                   if (strcmp (sha256, checksum) != 0)
                     g_warning ("Applying delta gave wrong checksum, falling back");
                   else
@@ -14257,7 +14257,7 @@ flatpak_dir_remote_fetch_indexed_summary (FlatpakDir   *self,
             return FALSE;
 
           g_free (sha256);
-          sha256 = g_compute_checksum_for_bytes (G_CHECKSUM_SHA256, summary);
+          sha256 = flatpak_summary_digest (summary);
           if (strcmp (sha256, checksum) != 0)
             return flatpak_fail_error (error, FLATPAK_ERROR_INVALID_DATA, _("Invalid checksum for indexed summary %s for remote '%s'"), checksum, name_or_uri);
         }
