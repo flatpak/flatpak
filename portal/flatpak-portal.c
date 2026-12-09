@@ -22,6 +22,7 @@
 
 /* NOTE: This code was copied mostly as-is from xdg-desktop-portal */
 
+#include <stdint.h>
 #include <locale.h>
 #include <stdlib.h>
 #include <errno.h>
@@ -2384,8 +2385,8 @@ request_update_permissions_sync (PortalFlatpakUpdateMonitor *monitor,
 
 static void
 emit_progress (PortalFlatpakUpdateMonitor *monitor,
-               int op,
-               int n_ops,
+               uint32_t op,
+               uint32_t n_ops,
                int progress,
                int status,
                const char *error_name,
@@ -2395,7 +2396,7 @@ emit_progress (PortalFlatpakUpdateMonitor *monitor,
   GVariantBuilder builder;
   g_autoptr(GError) error = NULL;
 
-  g_info ("%d/%d ops, progress %d, status: %d", op, n_ops, progress, status);
+  g_info ("%u/%u ops, progress %d, status: %d", op, n_ops, progress, status);
 
   g_variant_builder_init (&builder, G_VARIANT_TYPE_VARDICT);
   if (n_ops > 0)
@@ -2476,8 +2477,8 @@ send_variant (GVariant *v, GOutputStream *out)
 
 static void
 send_progress (GOutputStream *out,
-               int op,
-               int n_ops,
+               size_t op,
+               size_t n_ops,
                int progress,
                int status,
                const GError *update_error)
@@ -2485,11 +2486,12 @@ send_progress (GOutputStream *out,
   g_autoptr(GVariant) v = NULL;
   g_autofree gchar *error_name = NULL;
 
+  g_assert (op <= G_MAXUINT32 && n_ops <= G_MAXUINT32);
   if (update_error)
     error_name = get_progress_error (update_error);
 
   v = g_variant_ref_sink (g_variant_new ("(uuuuss)",
-                                         op, n_ops, progress, status,
+                                         (guint32) op, (guint32) n_ops, progress, status,
                                          error_name ? error_name : "",
                                          update_error ? update_error->message : ""));
   send_variant (v, out);
@@ -2497,8 +2499,8 @@ send_progress (GOutputStream *out,
 
 typedef struct {
   GOutputStream *out;
-  int n_ops;
-  int op;
+  size_t n_ops;
+  size_t op;
   int progress;
   gboolean saw_first_operation;
 } TransactionData;
@@ -2512,9 +2514,21 @@ transaction_ready (FlatpakTransaction *transaction,
   int status;
   GList *l;
 
-  d->n_ops = g_list_length (ops);
+  d->n_ops = 0;
   d->op = 0;
   d->progress = 0;
+
+  for (l = ops; l != NULL; l = l->next)
+    {
+      if (d->n_ops == G_MAXUINT32)
+        {
+          g_autoptr(GError) error = g_error_new_literal (G_DBUS_ERROR, G_DBUS_ERROR_LIMITS_EXCEEDED,
+                                                         _("Too many operations in update"));
+          send_progress (d->out, 0, 0, 0, PROGRESS_STATUS_ERROR, error);
+          return FALSE;
+        }
+      d->n_ops++;
+    }
 
   for (l = ops; l != NULL; l = l->next)
     {
