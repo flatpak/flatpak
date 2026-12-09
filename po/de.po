@@ -3443,7 +3443,7 @@ msgid "Unable to update %s: %s\n"
 msgstr ""
 
 #: app/flatpak-builtins-update.c:272
-#, fuzzy, c-format
+#, c-format
 msgid "Nothing to update.\n"
 msgstr "Nichts zu tun.\n"
 
