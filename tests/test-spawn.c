@@ -75,7 +75,7 @@ main (int argc, char *argv[])
   g_autoptr(GOptionContext) context = NULL;
   g_autoptr(GMainLoop) loop = NULL;
   g_autoptr(GError) error = NULL;
-  guint flags = FLATPAK_SPAWN_FLAGS_NONE;
+  unsigned int flags = FLATPAK_SPAWN_FLAGS_NONE;
   GVariant *spawn_options;
   SpawnData data = { NULL, FALSE };
   guint pid;

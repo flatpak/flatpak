@@ -34,12 +34,12 @@ flatpak_list_deployed_refs (const char   *type,
                             GCancellable *cancellable,
                             GError      **error)
 {
-  gchar **ret = NULL;
+  char **ret = NULL;
   g_autoptr(GPtrArray) names = NULL;
   g_autoptr(GHashTable) hash = NULL;
   g_autoptr(FlatpakDir) user_dir = NULL;
   g_autoptr(GPtrArray) system_dirs = NULL;
-  int i;
+  size_t i;
 
   hash = g_hash_table_new_full ((GHashFunc)flatpak_decomposed_hash, (GEqualFunc)flatpak_decomposed_equal, (GDestroyNotify)flatpak_decomposed_unref, NULL);
 
@@ -86,14 +86,14 @@ flatpak_list_unmaintained_refs (const char   *name_prefix,
                                 GCancellable *cancellable,
                                 GError      **error)
 {
-  gchar **ret = NULL;
+  char **ret = NULL;
   g_autoptr(GPtrArray) names = NULL;
   g_autoptr(GHashTable) hash = NULL;
   g_autoptr(FlatpakDir) user_dir = NULL;
   const char *key;
   GHashTableIter iter;
   g_autoptr(GPtrArray) system_dirs = NULL;
-  int i;
+  size_t i;
 
   hash = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
 
@@ -152,7 +152,7 @@ flatpak_find_deploy_dir_for_ref (FlatpakDecomposed *ref,
   deploy = flatpak_dir_get_if_deployed (dir, ref, NULL, cancellable);
   if (deploy == NULL)
     {
-      int i;
+      size_t i;
       for (i = 0; deploy == NULL && i < system_dirs->len; i++)
         {
           dir = g_ptr_array_index (system_dirs, i);
@@ -203,7 +203,7 @@ flatpak_find_unmaintained_extension_dir_if_exists (const char   *name,
   if (extension_dir == NULL)
     {
       g_autoptr(GPtrArray) system_dirs = NULL;
-      int i;
+      size_t i;
 
       system_dirs = flatpak_dir_get_system_list (cancellable, &local_error);
       if (system_dirs == NULL)
@@ -310,7 +310,7 @@ flatpak_find_deploy_for_ref_in (GPtrArray    *dirs,
                                 GError      **error)
 {
   FlatpakDeploy *deploy = NULL;
-  int i;
+  size_t i;
   g_autoptr(GError) my_error = NULL;
 
   g_autoptr(FlatpakDecomposed) ref = flatpak_decomposed_new_from_ref (ref_str, error);
@@ -553,7 +553,7 @@ add_extension (GKeyFile   *metakey,
       g_autofree char *prefix = g_strconcat (extension, ".", NULL);
       g_auto(GStrv) ids = NULL;
       g_auto(GStrv) unmaintained_refs = NULL;
-      int j;
+      size_t j;
 
       ids = flatpak_list_deployed_refs ("runtime", prefix, arch, branch,
                                         NULL, NULL);
@@ -617,7 +617,7 @@ flatpak_list_extensions (GKeyFile   *metakey,
                          const char *default_branch)
 {
   g_auto(GStrv) groups = NULL;
-  int i, j;
+  size_t i, j;
   GList *res;
 
   res = NULL;

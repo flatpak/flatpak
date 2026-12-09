@@ -1149,7 +1149,7 @@ flatpak_remote_new_from_file (const char *name, GBytes *data, GError **error)
 static gboolean
 g_key_file_is_group_name (const gchar *name)
 {
-  gchar *p, *q;
+  char *p, *q;
 
   if (name == NULL)
     return FALSE;

@@ -15,6 +15,7 @@
  * License along with this library. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <stdint.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -31,14 +32,12 @@ main (int argc,
       char **argv,
       char **envp)
 {
-  int i;
-
   g_info ("This is a mock implementation of `flatpak run` for the portal");
 
-  for (i = 0; i < argc; i++)
-    g_print ("argv[%d] = %s\n", i, argv[i]);
+  for (size_t i = 0; i < (size_t) argc; i++)
+    g_print ("argv[%zu] = %s\n", i, argv[i]);
 
-  for (i = 0; envp != NULL && envp[i] != NULL; i++)
+  for (size_t i = 0; envp != NULL && envp[i] != NULL; i++)
     {
       const char *eq = strchr (envp[i], '=');
 
@@ -50,15 +49,15 @@ main (int argc,
         }
     }
 
-  for (i = 0; i < argc; i++)
+  for (size_t i = 0; i < (size_t) argc; i++)
     {
       if (g_str_has_prefix (argv[i], "--env-fd="))
         {
           g_autoptr(FlatpakContext) context = flatpak_context_new ();
           const char *value = argv[i] + strlen ("--env-fd=");
           g_autoptr(GError) error = NULL;
-          guint64 fd;
-          gchar *endptr;
+          uint64_t fd;
+          char *endptr;
           GHashTableIter iter;
           gpointer k, v;
 
@@ -77,7 +76,7 @@ main (int argc,
         }
     }
 
-  for (i = 0; i < 256; i++)
+  for (int i = 0; i < 256; i++)
     {
       struct stat stat_buf;
 

@@ -70,7 +70,7 @@ print_documents (const char   *app_id,
   g_autofree char *mountpoint = NULL;
   gboolean need_perms = FALSE;
   gboolean found_documents_to_print = FALSE;
-  int i;
+  size_t i;
 
   if (columns[0].name == NULL)
     return TRUE;

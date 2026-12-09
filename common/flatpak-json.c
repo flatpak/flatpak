@@ -202,7 +202,7 @@ demarshal (JsonNode            *parent_node,
         guint array_len = json_array_get_length (array);
         FlatpakJsonProp *struct_props = type_data;
         g_autoptr(GPtrArray) obj_array = g_ptr_array_sized_new (array_len + 1);
-        int i, j;
+        size_t i, j;
         gboolean res = TRUE;
 
         for (j = 0; res && j < array_len; j++)

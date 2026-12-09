@@ -20,6 +20,7 @@
 
 #include "config.h"
 
+#include <stdint.h>
 #include <locale.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -103,7 +104,7 @@ get_time (sd_journal *j,
 {
   g_autofree char *value = NULL;
   GError *local_error = NULL;
-  gint64 t;
+  int64_t t;
 
   value = get_field (j, "_SOURCE_REALTIME_TIMESTAMP", &local_error);
 
@@ -129,8 +130,8 @@ print_history (GPtrArray    *dirs,
   g_autoptr(FlatpakTablePrinter) printer = NULL;
   sd_journal *j;
   int r;
-  int i;
-  int k;
+  size_t i;
+  size_t k;
   int ret;
 
   if (columns[0].name == NULL)
@@ -396,7 +397,7 @@ parse_time (const char *since_opt)
 {
   g_autoptr(GDateTime) now = NULL;
   g_auto(GStrv) parts = NULL;
-  int i;
+  size_t i;
   int days = 0;
   int hours = 0;
   int minutes = 0;
@@ -431,7 +432,7 @@ parse_time (const char *since_opt)
 
   for (i = 0; parts[i]; i++)
     {
-      gint64 n;
+      int64_t n;
       char *end;
 
       n = g_ascii_strtoll (parts[i], &end, 10);

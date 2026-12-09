@@ -49,7 +49,6 @@ flatpak_builtin_mask (int argc, char **argv, GCancellable *cancellable, GError *
   g_autoptr(GOptionContext) context = NULL;
   g_autoptr(GPtrArray) dirs = NULL;
   FlatpakDir *dir;
-  int i;
 
   context = g_option_context_new (_("[PATTERN…] - disable updates and automatic installation matching patterns"));
   g_option_context_set_translation_domain (context, GETTEXT_PACKAGE);
@@ -77,7 +76,7 @@ flatpak_builtin_mask (int argc, char **argv, GCancellable *cancellable, GError *
           if (flatpak_fancy_output ())
             g_print (_("Masked patterns:\n"));
 
-          for (i = 0; i < patterns->len; i++)
+          for (size_t i = 0; i < patterns->len; i++)
             {
               const char *old = g_ptr_array_index (patterns, i);
               g_print ("  %s\n", old);
@@ -86,7 +85,7 @@ flatpak_builtin_mask (int argc, char **argv, GCancellable *cancellable, GError *
     }
   else
     {
-      for (i = 1; i < argc; i++)
+      for (size_t i = 1; i < (size_t) argc; i++)
         {
           const char *pattern = argv[i];
 

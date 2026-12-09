@@ -132,7 +132,7 @@ static inline const gchar *
 g_strv_subset (const gchar * const *strv,
                const gchar * const *subset)
 {
-  int i;
+  size_t i;
 
   for (i = 0; subset[i]; i++)
     {

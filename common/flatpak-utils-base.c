@@ -31,7 +31,7 @@
 const char *
 flatpak_get_tzdir (void)
 {
-  const gchar *tzdir;
+  const char *tzdir;
 
   tzdir = getenv ("TZDIR");
   if (tzdir)
@@ -43,16 +43,16 @@ flatpak_get_tzdir (void)
 char *
 flatpak_get_timezone (void)
 {
-  g_autofree gchar *symlink = NULL;
-  gchar *etc_timezone = NULL;
+  g_autofree char *symlink = NULL;
+  char *etc_timezone = NULL;
 
   symlink = flatpak_resolve_link ("/etc/localtime", NULL);
   if (symlink != NULL)
     {
       /* Resolve relative path */
-      g_autofree gchar *canonical = flatpak_canonicalize_filename (symlink);
+      g_autofree char *canonical = flatpak_canonicalize_filename (symlink);
       char *canonical_suffix;
-      const gchar *tzdir = flatpak_get_tzdir ();
+      const char *tzdir = flatpak_get_tzdir ();
 
       /* Strip the prefix and slashes if possible. */
       if (g_str_has_prefix (canonical, tzdir))

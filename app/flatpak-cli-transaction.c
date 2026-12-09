@@ -796,7 +796,7 @@ check_current_transaction_for_dependent_apps (GPtrArray          *apps,
   if (related_ops == NULL)
     return;
 
-  for (int i = 0; i < related_ops->len; i++)
+  for (size_t i = 0; i < related_ops->len; i++)
     {
       FlatpakTransactionOperation *related_op = g_ptr_array_index (related_ops, i);
       const char *related_op_ref = flatpak_transaction_operation_get_ref (related_op);

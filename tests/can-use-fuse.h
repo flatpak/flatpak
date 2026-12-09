@@ -7,6 +7,6 @@
 
 #include <glib.h>
 
-extern gchar *cannot_use_fuse;
+extern char *cannot_use_fuse;
 gboolean check_fuse (void);
 gboolean check_fuse_or_skip_test (void);
