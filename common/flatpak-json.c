@@ -46,6 +46,19 @@ flatpak_json_init (FlatpakJson *self)
 {
 }
 
+static void *
+new_array_with_terminator_space (size_t length, const char *name, GError **error)
+{
+  void *array = NULL;
+
+  if (length < G_MAXSIZE)
+    array = g_try_new0 (void *, length + 1);
+  if (array == NULL)
+    g_set_error (error, G_IO_ERROR, G_IO_ERROR_FAILED,
+                 "Unable to allocate array for property %s", name);
+  return array;
+}
+
 static gboolean
 demarshal (JsonNode            *parent_node,
            const char          *name,
@@ -127,8 +140,12 @@ demarshal (JsonNode            *parent_node,
         }
       {
         JsonArray *array = json_node_get_array (node);
-        guint i, array_len = json_array_get_length (array);
-        g_autoptr(GPtrArray) str_array = g_ptr_array_sized_new (array_len + 1);
+        size_t i, array_len = json_array_get_length (array);
+        char **str_array = new_array_with_terminator_space (array_len, name, error);
+        size_t n_strings = 0;
+
+        if (str_array == NULL)
+          return FALSE;
 
         for (i = 0; i < array_len; i++)
           {
@@ -138,11 +155,10 @@ demarshal (JsonNode            *parent_node,
               continue;
 
             if (json_node_get_string (val) != NULL)
-              g_ptr_array_add (str_array, (gpointer) g_strdup (json_node_get_string (val)));
+              str_array[n_strings++] = g_strdup (json_node_get_string (val));
           }
 
-        g_ptr_array_add (str_array, NULL);
-        *(char ***) dest = (char **) g_ptr_array_free (g_steal_pointer (&str_array), FALSE);
+        *(char ***) dest = str_array;
       }
 
       break;
@@ -199,11 +215,15 @@ demarshal (JsonNode            *parent_node,
         }
       {
         JsonArray *array = json_node_get_array (node);
-        guint array_len = json_array_get_length (array);
+        size_t array_len = json_array_get_length (array);
         FlatpakJsonProp *struct_props = type_data;
-        g_autoptr(GPtrArray) obj_array = g_ptr_array_sized_new (array_len + 1);
-        int i, j;
+        void **obj_array = new_array_with_terminator_space (array_len, name, error);
+        int i;
+        size_t j;
         gboolean res = TRUE;
+
+        if (obj_array == NULL)
+          return FALSE;
 
         for (j = 0; res && j < array_len; j++)
           {
@@ -219,7 +239,7 @@ demarshal (JsonNode            *parent_node,
               }
 
             new_element = g_malloc0 ((gsize) type_data2);
-            g_ptr_array_add (obj_array, new_element);
+            obj_array[j] = new_element;
 
             for (i = 0; struct_props[i].name != NULL; i++)
               {
@@ -234,12 +254,9 @@ demarshal (JsonNode            *parent_node,
               }
           }
 
-        /* NULL terminate */
-        g_ptr_array_add (obj_array, NULL);
-
         /* We always set the array, even if it is partial, because we don't know how
            to free what we demarshalled so far */
-        *(gpointer *) dest = (gpointer *) g_ptr_array_free (g_steal_pointer (&obj_array), FALSE);
+        *(gpointer *) dest = obj_array;
         return res;
       }
       break;
@@ -434,7 +451,7 @@ marshal (JsonObject          *parent,
     case FLATPAK_JSON_PROP_TYPE_STRV:
       {
         char **strv = *(char ***) src;
-        int i;
+        size_t i;
         JsonArray *array;
 
         if (strv != NULL && strv[0] != NULL)
@@ -497,7 +514,8 @@ marshal (JsonObject          *parent,
       {
         FlatpakJsonProp *struct_props = type_data;
         gpointer *structv = *(gpointer **) src;
-        int i, j;
+        int i;
+        size_t j;
         JsonArray *array;
 
         if (structv != NULL && structv[0] != NULL)
