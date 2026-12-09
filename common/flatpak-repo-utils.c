@@ -20,6 +20,8 @@
  */
 
 #include "config.h"
+
+#include <stdint.h>
 #include "flatpak-repo-utils-private.h"
 
 #include <gio/gunixinputstream.h>
@@ -366,7 +368,7 @@ flatpak_repo_get_extra_data_sources (OstreeRepo   *repo,
 
 void
 flatpak_repo_parse_extra_data_sources (GVariant      *extra_data_sources,
-                                       int            index,
+                                       size_t         index,
                                        const char   **name,
                                        guint64       *download_size,
                                        guint64       *installed_size,
@@ -497,22 +499,32 @@ flatpak_repo_collect_sizes (OstreeRepo   *repo,
   return _flatpak_repo_collect_sizes (repo, root, NULL, installed_size, download_size, cancellable, error);
 }
 
-void
-flatpak_commit_add_extra_data_sizes (GVariant *commitv,
-                                     guint64  *installed_size,
-                                     guint64  *download_size)
+gboolean
+flatpak_summary_encode_extra_data_count (size_t       count,
+                                        const char  *rev,
+                                        uint32_t    *count_le,
+                                        GError     **error)
 {
-  g_autoptr(GVariant) extra_data_sources = NULL;
-  gsize n_extra_data;
-  int i;
+  if (count > G_MAXUINT32)
+    return flatpak_fail_error (error, FLATPAK_ERROR_INVALID_DATA,
+                               _("Too many extra data sources in commit %s"), rev);
 
-  extra_data_sources = flatpak_commit_get_extra_data_sources (commitv, NULL);
+  *count_le = GUINT32_TO_LE ((uint32_t) count);
+  return TRUE;
+}
+
+size_t
+flatpak_count_extra_data_sources_and_add_sizes (GVariant *extra_data_sources,
+                                                guint64  *installed_size,
+                                                guint64  *download_size)
+{
+  gsize n_extra_data;
+  size_t i;
+
   if (extra_data_sources == NULL)
-    return;
+    return 0;
 
   n_extra_data = g_variant_n_children (extra_data_sources);
-  if (n_extra_data == 0)
-    return;
 
   for (i = 0; i < n_extra_data; i++)
     {
@@ -529,22 +541,16 @@ flatpak_commit_add_extra_data_sizes (GVariant *commitv,
       if (download_size)
         *download_size += extra_download_size;
     }
+  return n_extra_data;
 }
 
-static void
-flatpak_repo_collect_extra_data_sizes (OstreeRepo *repo,
-                                       const char *rev,
-                                       guint64    *installed_size,
-                                       guint64    *download_size)
+void
+flatpak_commit_add_extra_data_sizes (GVariant *commitv,
+                                     guint64  *installed_size,
+                                     guint64  *download_size)
 {
-  g_autoptr(GVariant) commitv = NULL;
-
-  if (!ostree_repo_load_variant (repo,
-                                 OSTREE_OBJECT_TYPE_COMMIT,
-                                 rev, &commitv, NULL))
-    return;
-
-  flatpak_commit_add_extra_data_sizes (commitv, installed_size, download_size);
+  g_autoptr(GVariant) sources = flatpak_commit_get_extra_data_sources (commitv, NULL);
+  flatpak_count_extra_data_sources_and_add_sizes (sources, installed_size, download_size);
 }
 
 /* Loads the old compat summary file from a local repo */
@@ -1040,8 +1046,9 @@ read_commit_data (OstreeRepo   *repo,
   const char *eol_rebase = NULL;
   int token_type = -1;
   g_autoptr(GVariant) extra_data_sources = NULL;
-  guint32 n_extra_data = 0;
-  guint64 total_extra_data_download_size = 0;
+  size_t n_extra_data = 0;
+  uint32_t extra_data_count_le;
+  uint64_t total_extra_data_download_size = 0;
   g_autoptr(GVariantIter) subsets_iter = NULL;
 
   if (!ostree_repo_read_commit (repo, rev, &root, &commit, NULL, error))
@@ -1078,11 +1085,18 @@ read_commit_data (OstreeRepo   *repo,
         g_ptr_array_add (subsets, g_strdup (subset));
     }
 
-  flatpak_repo_collect_extra_data_sizes (repo, rev, &installed_size, &download_size);
+  extra_data_sources = flatpak_commit_get_extra_data_sources (commit_v, NULL);
+  if (extra_data_sources != NULL)
+    n_extra_data = g_variant_n_children (extra_data_sources);
+
+  if (!flatpak_summary_encode_extra_data_count (n_extra_data, rev, &extra_data_count_le, error))
+    return NULL;
+
+  flatpak_count_extra_data_sources_and_add_sizes (extra_data_sources, &installed_size, &total_extra_data_download_size);
 
   rev_data = g_new0 (CommitData, 1);
   rev_data->installed_size = installed_size;
-  rev_data->download_size = download_size;
+  rev_data->download_size = download_size + total_extra_data_download_size;
   rev_data->metadata_contents = g_steal_pointer (&metadata_contents);
   rev_data->subsets = g_steal_pointer (&subsets);
   rev_data->commit_size = g_variant_get_size (commit_v);
@@ -1092,23 +1106,6 @@ read_commit_data (OstreeRepo   *repo,
   g_variant_lookup (commit_metadata, OSTREE_COMMIT_META_KEY_ENDOFLIFE_REBASE, "&s", &eol_rebase);
   if (g_variant_lookup (commit_metadata, "xa.token-type", "i", &token_type))
     token_type = GINT32_FROM_LE(token_type);
-
-  extra_data_sources = flatpak_commit_get_extra_data_sources (commit_v, NULL);
-  if (extra_data_sources)
-    {
-      n_extra_data = g_variant_n_children (extra_data_sources);
-      for (int i = 0; i < n_extra_data; i++)
-        {
-          guint64 extra_download_size;
-          flatpak_repo_parse_extra_data_sources (extra_data_sources, i,
-                                                 NULL,
-                                                 &extra_download_size,
-                                                 NULL,
-                                                 NULL,
-                                                 NULL);
-          total_extra_data_download_size += extra_download_size;
-        }
-    }
 
   if (eol || eol_rebase || token_type >= 0 || n_extra_data > 0)
     {
@@ -1122,7 +1119,7 @@ read_commit_data (OstreeRepo   *repo,
         g_variant_builder_add (&sparse_builder, "{sv}", FLATPAK_SPARSE_CACHE_KEY_TOKEN_TYPE, g_variant_new_int32 (GINT32_TO_LE(token_type)));
       if (n_extra_data > 0)
         g_variant_builder_add (&sparse_builder, "{sv}", FLATPAK_SPARSE_CACHE_KEY_EXTRA_DATA_SIZE,
-                               g_variant_new ("(ut)", GUINT32_TO_LE(n_extra_data), GUINT64_TO_LE(total_extra_data_download_size)));
+                               g_variant_new ("(ut)", extra_data_count_le, GUINT64_TO_LE(total_extra_data_download_size)));
 
       rev_data->sparse_data = g_variant_ref_sink (g_variant_builder_end (&sparse_builder));
     }
