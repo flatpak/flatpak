@@ -58,7 +58,7 @@ void          flatpak_bwrap_add_arg_printf (FlatpakBwrap *bwrap,
                                             ...) G_GNUC_PRINTF (2, 3);
 void          flatpak_bwrap_append_argsv (FlatpakBwrap *bwrap,
                                           char        **args,
-                                          int           len);
+                                          size_t        len);
 void          flatpak_bwrap_append_bwrap (FlatpakBwrap *bwrap,
                                           FlatpakBwrap *other);       /* Steals the fds */
 void          flatpak_bwrap_append_args (FlatpakBwrap *bwrap,
@@ -85,8 +85,7 @@ void          flatpak_bwrap_add_bind_arg (FlatpakBwrap *bwrap,
 void          flatpak_bwrap_sort_envp (FlatpakBwrap *bwrap);
 void          flatpak_bwrap_envp_to_args (FlatpakBwrap *bwrap);
 gboolean      flatpak_bwrap_bundle_args (FlatpakBwrap *bwrap,
-                                         int           start,
-                                         int           end,
+                                         size_t        start,
                                          gboolean      one_arg,
                                          GError      **error);
 void          flatpak_bwrap_add_runtime_dir_member (FlatpakBwrap *bwrap,

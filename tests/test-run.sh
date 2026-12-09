@@ -394,6 +394,10 @@ ok "install --or-update"
 DIR=`mktemp -d`
 ${FLATPAK} build-init ${DIR} org.test.Split org.test.Platform org.test.Platform stable >&2
 
+${FLATPAK} build "${DIR}" > build_out <<< 'echo "default shell: $#"'
+assert_file_has_content build_out '^default shell: 0$'
+ok "build without a command"
+
 mkdir -p ${DIR}/files/a
 echo "a" > ${DIR}/files/a/data
 mkdir -p ${DIR}/files/b

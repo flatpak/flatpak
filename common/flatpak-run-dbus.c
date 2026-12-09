@@ -101,7 +101,7 @@ add_bwrap_wrapper (FlatpakBwrap *bwrap,
   flatpak_bwrap_add_args (bwrap, "--perms", "0600", NULL);
   flatpak_bwrap_add_args_data_fd (bwrap, "--file", g_steal_fd (&app_info_fd), "/.flatpak-info");
 
-  if (!flatpak_bwrap_bundle_args (bwrap, 1, -1, FALSE, error))
+  if (!flatpak_bwrap_bundle_args (bwrap, 1, FALSE, error))
     return FALSE;
 
   /* End of options: the next argument will be the executable name */
@@ -120,7 +120,7 @@ flatpak_run_maybe_start_dbus_proxy (FlatpakBwrap *app_bwrap,
   const char *proxy;
   g_autofree char *commandline = NULL;
   g_autoptr(FlatpakBwrap) proxy_bwrap = NULL;
-  int proxy_start_index;
+  size_t proxy_start_index;
   int sync_fd;
 
   if (flatpak_bwrap_is_empty (proxy_arg_bwrap))
@@ -156,7 +156,7 @@ flatpak_run_maybe_start_dbus_proxy (FlatpakBwrap *app_bwrap,
   /* Note: This steals the fds from proxy_arg_bwrap */
   flatpak_bwrap_append_bwrap (proxy_bwrap, proxy_arg_bwrap);
 
-  if (!flatpak_bwrap_bundle_args (proxy_bwrap, proxy_start_index, -1, TRUE, error))
+  if (!flatpak_bwrap_bundle_args (proxy_bwrap, proxy_start_index, TRUE, error))
     return FALSE;
 
   flatpak_bwrap_finish (proxy_bwrap);
