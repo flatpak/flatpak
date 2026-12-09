@@ -144,6 +144,7 @@ Column *handle_column_args (Column      *all_columns,
                             GError     **error);
 
 char *  format_timestamp (guint64 timestamp);
+int     progress_bar_length (int columns, int table_width, const char *label, const char *percentage, int speed_width);
 char *  format_progress_remaining_time (guint64 bytes_transferred,
                                         guint64 bytes_total,
                                         guint64 bytes_per_second,
@@ -175,8 +176,9 @@ gboolean    flatpak_dir_load_appstream_data (FlatpakDir   *self,
                                              GError      **error);
 
 int         cell_width (const char *text);
-const char *cell_advance (const char *text,
-                          int         num);
+const char *next_wrapped_line (const char *text,
+                               int         columns);
+char *copy_styled_suffix (const char *text, const char *suffix);
 
 void print_wrapped (int         columns,
                     const char *text,

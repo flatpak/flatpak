@@ -344,47 +344,41 @@ flatpak_table_printer_finish_row (FlatpakTablePrinter *printer)
   printer->current = g_ptr_array_new_with_free_func (free_cell);
 }
 
-/* Return how many terminal rows we produced (with wrapping to columns)
- * while skipping 'skip' many of them. 'skip' is updated to reflect
- * how many we skipped.
- *
- * The output is written to `out`, or printed if NULL.
- */
-static int
-print_row (GString *row_s, gboolean bold, int *skip, int columns, GString *out)
+static size_t
+print_row (GString *row_s, gboolean bold, size_t *remaining_rows_to_skip, int columns, GString *out)
 {
-  int rows;
-  const char *p, *end;
-  int n_chars;
+  size_t rows = 0;
+  const char *line = row_s->str;
+  const char *visible = NULL;
 
   g_strchomp (row_s->str);
-  n_chars = cell_width (row_s->str);
-  if (n_chars > 0)
-    rows = (n_chars + columns - 1) / columns;
-  else
-    rows = 1;
-
-  p = row_s->str;
-  end = row_s->str + strlen (row_s->str);
-  while (*skip > 0 && p <= end)
+  do
     {
-      (*skip)--;
-      p = cell_advance (p, columns);
+      if (rows == *remaining_rows_to_skip)
+        visible = line;
+      rows++;
+      line = next_wrapped_line (line, MAX (1, columns));
     }
+  while (*line);
 
-  if (p < end || p == row_s->str)
+  *remaining_rows_to_skip -= MIN (*remaining_rows_to_skip, rows);
+  if (visible != NULL)
     {
+      g_autofree char *styled = NULL;
+      if (visible != row_s->str)
+        visible = styled = copy_styled_suffix (row_s->str, visible);
+
       if (out != NULL)
         {
           if (bold)
-            g_string_append_printf (out, FLATPAK_ANSI_BOLD_ON "%s" FLATPAK_ANSI_BOLD_OFF, p);
+            g_string_append_printf (out, FLATPAK_ANSI_BOLD_ON "%s" FLATPAK_ANSI_BOLD_OFF, visible);
           else
-            g_string_append (out, p);
+            g_string_append (out, visible);
         }
       else if (bold)
-        g_print (FLATPAK_ANSI_BOLD_ON "%s" FLATPAK_ANSI_BOLD_OFF, p);
+        g_print (FLATPAK_ANSI_BOLD_ON "%s" FLATPAK_ANSI_BOLD_OFF, visible);
       else
-        g_print ("%s", p);
+        g_print ("%s", visible);
     }
   g_string_truncate (row_s, 0);
 
@@ -432,9 +426,9 @@ column_is_unique (FlatpakTablePrinter *printer, int col)
  */
 static void
 print_full (FlatpakTablePrinter *printer,
-            int                  skip,
+            size_t               skip,
             int                  columns,
-            int                 *table_height,
+            size_t              *table_height,
             int                 *table_width,
             GString             *out)
 {
@@ -444,8 +438,8 @@ print_full (FlatpakTablePrinter *printer,
   g_autofree int *shrinks = NULL;
   g_autoptr(GString) row_s = g_string_new ("");
   int i, j;
-  int rows = 0;
-  int total_skip = skip;
+  size_t rows = 0;
+  size_t total_skip = skip;
   int width;
   int expand_columns;
   int shrink_columns;
@@ -734,9 +728,9 @@ print_full (FlatpakTablePrinter *printer,
 
 void
 flatpak_table_printer_print_full (FlatpakTablePrinter *printer,
-                                  int                  skip,
+                                  size_t               skip,
                                   int                  columns,
-                                  int                 *table_height,
+                                  size_t              *table_height,
                                   int                 *table_width)
 {
   print_full (printer, skip, columns, table_height, table_width, NULL);
@@ -744,9 +738,9 @@ flatpak_table_printer_print_full (FlatpakTablePrinter *printer,
 
 void
 flatpak_table_printer_print_full_to_string (FlatpakTablePrinter *printer,
-                                            int                  skip,
+                                            size_t               skip,
                                             int                  columns,
-                                            int                 *table_height,
+                                            size_t              *table_height,
                                             int                 *table_width,
                                             GString             *out)
 {
