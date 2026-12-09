@@ -162,9 +162,45 @@ GVariant *flatpak_repo_load_digested_summary (OstreeRepo *repo,
                                               const char *digest,
                                               GError    **error);
 
+char *flatpak_summary_digest (GBytes *bytes);
+char *flatpak_legacy_summary_index_digest (GVariant *index);
+gboolean flatpak_repo_recover_index_signature (OstreeRepo *repo, GVariant *index, const char *digest,
+                                               const char *gpg_homedir, char **legacy_digest,
+                                               GCancellable *cancellable, GError **error);
 GBytes *flatpak_summary_apply_diff (GBytes *old,
                                     GBytes *diff,
                                     GError **error);
+
+#define FLATPAK_SUMMARY_DIFF_ERROR (flatpak_summary_diff_error_quark ())
+GQuark flatpak_summary_diff_error_quark (void);
+
+typedef enum {
+  FLATPAK_SUMMARY_DIFF_ERROR_TOO_LARGE,
+} FlatpakSummaryDiffError;
+
+#define FLATPAK_SUMMARY_DIFF_KIND_SHIFT 28
+#define FLATPAK_SUMMARY_DIFF_MAX_OPS (G_MAXINT32 / sizeof (uint32_t))
+#define FLATPAK_SUMMARY_DIFF_LENGTH_MASK ((1U << FLATPAK_SUMMARY_DIFF_KIND_SHIFT) - 1)
+
+typedef enum {
+  FLATPAK_SUMMARY_DIFF_OP_REUSE_OLD,
+  FLATPAK_SUMMARY_DIFF_OP_SKIP_OLD,
+  FLATPAK_SUMMARY_DIFF_OP_DATA,
+} FlatpakSummaryDiffOpKind;
+
+typedef struct {
+  FlatpakSummaryDiffOpKind kind;
+  gsize size;
+} FlatpakSummaryDiffOp;
+
+GBytes *flatpak_summary_diff_encode (GArray *ops, GByteArray *payload, GError **error);
+
+/* Older GLib rounds GByteArray allocations to a power of two in a guint. */
+static inline gboolean
+flatpak_summary_diff_output_fits (size_t output_size, size_t additional_bytes)
+{
+  return output_size <= G_MAXINT32 && additional_bytes <= G_MAXINT32 - output_size;
+}
 
 typedef enum
 {

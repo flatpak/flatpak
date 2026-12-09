@@ -20,6 +20,7 @@
  */
 
 #include "config.h"
+#include <gpgme.h>
 #include "flatpak-repo-utils-private.h"
 
 #include <gio/gunixinputstream.h>
@@ -596,6 +597,13 @@ flatpak_repo_load_summary_index (OstreeRepo *repo,
   return g_variant_ref_sink (g_variant_new_from_bytes (FLATPAK_SUMMARY_INDEX_GVARIANT_FORMAT, bytes, TRUE));
 }
 
+static GLnxFileReplaceFlags
+summary_replace_flags (OstreeRepo *repo)
+{
+  return GLNX_FILE_REPLACE_INCREASING_MTIME |
+         (ostree_repo_get_disable_fsync (repo) ? GLNX_FILE_REPLACE_NODATASYNC : GLNX_FILE_REPLACE_DATASYNC_NEW);
+}
+
 static gboolean
 flatpak_repo_save_compat_summary (OstreeRepo   *repo,
                                   GVariant     *summary,
@@ -606,13 +614,7 @@ flatpak_repo_save_compat_summary (OstreeRepo   *repo,
   int repo_dfd = ostree_repo_get_dfd (repo);
   struct stat stbuf;
   time_t old_sig_mtime = 0;
-  GLnxFileReplaceFlags flags;
-
-  flags = GLNX_FILE_REPLACE_INCREASING_MTIME;
-  if (ostree_repo_get_disable_fsync (repo))
-    flags |= GLNX_FILE_REPLACE_NODATASYNC;
-  else
-    flags |= GLNX_FILE_REPLACE_DATASYNC_NEW;
+  GLnxFileReplaceFlags flags = summary_replace_flags (repo);
 
   if (!glnx_file_replace_contents_at (repo_dfd, "summary",
                                       g_variant_get_data (summary),
@@ -635,6 +637,22 @@ flatpak_repo_save_compat_summary (OstreeRepo   *repo,
   return TRUE;
 }
 
+static char *
+index_signature_path (const char *digest)
+{
+  return g_strconcat ("summaries/", digest, ".idx.sig", NULL);
+}
+
+static gboolean
+save_index_signature (OstreeRepo *repo, const char *path, GBytes *signature,
+                      GCancellable *cancellable, GError **error)
+{
+  int repo_fd = ostree_repo_get_dfd (repo);
+  return glnx_shutil_mkdir_p_at (repo_fd, "summaries", 0775, cancellable, error) &&
+         glnx_file_replace_contents_at (repo_fd, path, g_bytes_get_data (signature, NULL),
+                                        g_bytes_get_size (signature), summary_replace_flags (repo), cancellable, error);
+}
+
 static gboolean
 flatpak_repo_save_summary_index (OstreeRepo   *repo,
                                  GVariant     *index,
@@ -644,7 +662,7 @@ flatpak_repo_save_summary_index (OstreeRepo   *repo,
                                  GError      **error)
 {
   int repo_dfd = ostree_repo_get_dfd (repo);
-  GLnxFileReplaceFlags  flags;
+  GLnxFileReplaceFlags flags = summary_replace_flags (repo);
 
   if (index == NULL)
     {
@@ -664,25 +682,11 @@ flatpak_repo_save_summary_index (OstreeRepo   *repo,
       return TRUE;
     }
 
-  flags = GLNX_FILE_REPLACE_INCREASING_MTIME;
-  if (ostree_repo_get_disable_fsync (repo))
-    flags |= GLNX_FILE_REPLACE_NODATASYNC;
-  else
-    flags |= GLNX_FILE_REPLACE_DATASYNC_NEW;
-
   if (index_sig)
     {
-      g_autofree char *path = g_strconcat ("summaries/", index_digest, ".idx.sig", NULL);
+      g_autofree char *path = index_signature_path (index_digest);
 
-      if (!glnx_shutil_mkdir_p_at (repo_dfd, "summaries",
-                                   0775, cancellable, error))
-        return FALSE;
-
-      if (!glnx_file_replace_contents_at (repo_dfd, path,
-                                          g_bytes_get_data (index_sig, NULL),
-                                          g_bytes_get_size (index_sig),
-                                          flags,
-                                          cancellable, error))
+      if (!save_index_signature (repo, path, index_sig, cancellable, error))
         return FALSE;
     }
 
@@ -752,6 +756,190 @@ flatpak_repo_load_digested_summary (OstreeRepo *repo,
   return g_variant_ref_sink (g_variant_new_from_bytes (OSTREE_SUMMARY_GVARIANT_FORMAT, bytes, TRUE));
 }
 
+char *
+flatpak_summary_digest (GBytes *bytes)
+{
+  g_autoptr(GChecksum) checksum = g_checksum_new (G_CHECKSUM_SHA256);
+  size_t remaining;
+  const unsigned char *data = g_bytes_get_data (bytes, &remaining);
+
+  /* Older GLib SHA-256 implementations count at most one carry per update. */
+  while (remaining > 0)
+    {
+      size_t chunk = MIN (remaining, (size_t) G_MAXINT32);
+      g_checksum_update (checksum, data, chunk);
+      data += chunk;
+      remaining -= chunk;
+    }
+
+  return g_strdup (g_checksum_get_string (checksum));
+}
+
+static char *
+summary_index_digest (GVariant *index)
+{
+  g_autoptr(GBytes) bytes = NULL;
+
+  if (index == NULL)
+    return NULL;
+
+  bytes = g_variant_get_data_as_bytes (index);
+  return flatpak_summary_digest (bytes);
+}
+
+char *
+flatpak_legacy_summary_index_digest (GVariant *index)
+{
+  const unsigned char *data = g_variant_get_data (index);
+  size_t size = g_variant_get_size (index);
+
+  /* A 32-bit publisher passed a negative signed length for a 2–4 GiB
+   * index. A 64-bit publisher could carry only once into the high 32
+   * bits of the byte count in its single update. */
+  if (size > G_MAXINT32 && size <= G_MAXUINT32)
+    {
+      const unsigned char *nul = memchr (data, 0, size);
+      if (nul == NULL)
+        return NULL;
+      size = nul - data;
+    }
+  else if (size < (G_GUINT64_CONSTANT (8) << 30))
+    return NULL;
+
+  return g_compute_checksum_for_data (G_CHECKSUM_SHA256, data, size);
+}
+
+G_DEFINE_AUTO_CLEANUP_FREE_FUNC (gpgme_data_t, gpgme_data_release, NULL)
+G_DEFINE_AUTO_CLEANUP_FREE_FUNC (gpgme_ctx_t, gpgme_release, NULL)
+
+typedef enum {
+  INDEX_SIGNATURE_MISMATCH,
+  INDEX_SIGNATURE_MATCH,
+  INDEX_SIGNATURE_UNKNOWN_KEY
+} IndexSignatureMatch;
+
+static gboolean
+check_index_signature (GVariant *index, GBytes *bytes, const char *gpg_homedir,
+                       IndexSignatureMatch *out_match, GError **error)
+{
+  g_autoptr(GVariant) metadata = g_variant_ref_sink (g_variant_new_from_bytes (OSTREE_SUMMARY_SIG_GVARIANT_FORMAT,
+                                                                               bytes, FALSE));
+  g_autoptr(GVariant) signatures = g_variant_lookup_value (metadata, "ostree.gpgsigs", G_VARIANT_TYPE ("aay"));
+  g_auto(gpgme_ctx_t) context = NULL;
+  gpgme_error_t status;
+
+  *out_match = INDEX_SIGNATURE_MISMATCH;
+  if (signatures == NULL)
+    return TRUE;
+
+  gpgme_check_version (NULL);
+  status = gpgme_new (&context);
+  if (!status && gpg_homedir != NULL)
+    status = gpgme_ctx_set_engine_info (context, GPGME_PROTOCOL_OpenPGP, NULL, gpg_homedir);
+
+  for (size_t i = 0; !status && i < g_variant_n_children (signatures); i++)
+    {
+      g_autoptr(GVariant) packet = g_variant_get_child_value (signatures, i);
+      g_auto(gpgme_data_t) signature = NULL;
+      g_auto(gpgme_data_t) data = NULL;
+
+      if (g_variant_get_size (packet) == 0)
+        continue;
+      status = gpgme_data_new_from_mem (&signature, g_variant_get_data (packet), g_variant_get_size (packet), 0);
+      if (!status)
+        status = gpgme_data_new_from_mem (&data, g_variant_get_data (index), g_variant_get_size (index), 0);
+      if (!status)
+        status = gpgme_op_verify (context, signature, data, NULL);
+      if (gpgme_err_code (status) == GPG_ERR_NO_DATA)
+        status = 0;
+      else if (!status)
+        {
+          gpgme_verify_result_t result = gpgme_op_verify_result (context);
+          for (gpgme_signature_t sig = result->signatures; sig != NULL; sig = sig->next)
+            {
+              if (sig->status == GPG_ERR_NO_ERROR)
+                {
+                  *out_match = INDEX_SIGNATURE_MATCH;
+                  return TRUE;
+                }
+              if (gpgme_err_code (sig->status) == GPG_ERR_NO_PUBKEY)
+                *out_match = INDEX_SIGNATURE_UNKNOWN_KEY;
+            }
+        }
+    }
+
+  if (status)
+    return flatpak_fail (error, "Verifying previous index signature: %s", gpgme_strerror (status));
+  return TRUE;
+}
+
+static gboolean
+load_optional_signature (int repo_fd, const char *path, GBytes **out,
+                         GCancellable *cancellable, GError **error)
+{
+  *out = flatpak_load_file_at (repo_fd, path, cancellable, NULL);
+  return !g_cancellable_set_error_if_cancelled (cancellable, error);
+}
+
+gboolean
+flatpak_repo_recover_index_signature (OstreeRepo *repo, GVariant *index, const char *digest,
+                                      const char *gpg_homedir, char **legacy_digest,
+                                      GCancellable *cancellable, GError **error)
+{
+  g_autofree char *legacy_path = NULL;
+  g_autofree char *path = NULL;
+  g_autoptr(GBytes) sig = NULL;
+  g_autoptr(GBytes) corrected = NULL;
+  g_autoptr(GBytes) fallback = NULL;
+  int repo_fd = ostree_repo_get_dfd (repo);
+  IndexSignatureMatch legacy_match = INDEX_SIGNATURE_MISMATCH, fallback_match = INDEX_SIGNATURE_MISMATCH;
+
+  if (*legacy_digest != NULL && strcmp (*legacy_digest, digest) != 0)
+    {
+      legacy_path = index_signature_path (*legacy_digest);
+      if (!load_optional_signature (repo_fd, legacy_path, &sig, cancellable, error))
+        return FALSE;
+    }
+  if (sig == NULL)
+    g_clear_pointer (legacy_digest, g_free);
+
+  path = index_signature_path (digest);
+  if (!load_optional_signature (repo_fd, path, &corrected, cancellable, error))
+    return FALSE;
+  if (corrected != NULL)
+    {
+      IndexSignatureMatch corrected_match;
+      if (!check_index_signature (index, corrected, gpg_homedir, &corrected_match, error))
+        return FALSE;
+      if (corrected_match == INDEX_SIGNATURE_MATCH)
+        {
+          if (sig != NULL && !g_bytes_equal (sig, corrected))
+            g_clear_pointer (legacy_digest, g_free);
+          return TRUE;
+        }
+    }
+
+  if (sig != NULL && !check_index_signature (index, sig, gpg_homedir, &legacy_match, error))
+    return FALSE;
+  if (legacy_match == INDEX_SIGNATURE_MATCH)
+    return save_index_signature (repo, path, sig, cancellable, error);
+
+  if (!load_optional_signature (repo_fd, "summary.idx.sig", &fallback, cancellable, error))
+    return FALSE;
+  if (fallback != NULL && (sig == NULL || !g_bytes_equal (sig, fallback)) &&
+      !check_index_signature (index, fallback, gpg_homedir, &fallback_match, error))
+    return FALSE;
+  if (fallback_match != INDEX_SIGNATURE_MATCH)
+    {
+      if (legacy_match != INDEX_SIGNATURE_UNKNOWN_KEY)
+        g_clear_pointer (legacy_digest, g_free);
+      return TRUE;
+    }
+
+  return (sig == NULL || save_index_signature (repo, legacy_path, fallback, cancellable, error)) &&
+         save_index_signature (repo, path, fallback, cancellable, error);
+}
+
 static char *
 flatpak_repo_save_digested_summary (OstreeRepo   *repo,
                                     const char   *name,
@@ -773,9 +961,8 @@ flatpak_repo_save_digested_summary (OstreeRepo   *repo,
                                error))
     return NULL;
 
-  digest = g_compute_checksum_for_data (G_CHECKSUM_SHA256,
-                                        g_variant_get_data (summary),
-                                        g_variant_get_size (summary));
+  data = g_variant_get_data_as_bytes (summary);
+  digest = flatpak_summary_digest (data);
   filename = g_strconcat (digest, ".gz", NULL);
 
   path = g_build_filename ("summaries", filename, NULL);
@@ -788,7 +975,6 @@ flatpak_repo_save_digested_summary (OstreeRepo   *repo,
       return g_steal_pointer (&digest);
     }
 
-  data = g_variant_get_data_as_bytes (summary);
   compressed_data = flatpak_zlib_compress_bytes (data, -1, error);
   if (compressed_data == NULL)
     return NULL;
@@ -876,6 +1062,18 @@ commit_data_cache_new (void)
   return g_hash_table_new_full (g_str_hash, g_str_equal, g_free, commit_data_free);
 }
 
+static char *
+subsummary_dup_digest (VarSubsummaryRef subsummary)
+{
+  size_t len;
+  const unsigned char *checksum = var_subsummary_peek_checksum (subsummary, &len);
+
+  if (len != OSTREE_SHA256_DIGEST_LEN)
+    return NULL;
+
+  return ostree_checksum_from_bytes (checksum);
+}
+
 static GHashTable *
 populate_commit_data_cache (OstreeRepo *repo,
                             GVariant *index_v)
@@ -903,21 +1101,17 @@ populate_commit_data_cache (OstreeRepo *repo,
       const char *s;
       g_autofree char *subset = NULL;
       VarSubsummaryRef subsummary = var_summary_index_subsummaries_entry_get_value (entry);
-      gsize checksum_bytes_len;
-      const guchar *checksum_bytes;
-      g_autofree char *digest = NULL;
+      g_autofree char *digest = subsummary_dup_digest (subsummary);
       g_autoptr(GVariant) summary_v = NULL;
       VarSummaryRef summary;
       VarRefMapRef ref_map;
       gsize n_refs;
 
-      checksum_bytes = var_subsummary_peek_checksum (subsummary, &checksum_bytes_len);
-      if (G_UNLIKELY (checksum_bytes_len != OSTREE_SHA256_DIGEST_LEN))
+      if (digest == NULL)
         {
           g_info ("Invalid checksum for digested summary, not using cache");
           return NULL;
         }
-      digest = ostree_checksum_from_bytes (checksum_bytes);
 
       s = strrchr (name, '-');
       if (s != NULL)
@@ -1243,23 +1437,13 @@ _ostree_repo_static_delta_superblock_digest (OstreeRepo    *repo,
                                   FALSE, g_free, data);
 }
 
-typedef enum {
-  DIFF_OP_KIND_RESUSE_OLD,
-  DIFF_OP_KIND_SKIP_OLD,
-  DIFF_OP_KIND_DATA,
-} DiffOpKind;
-
 typedef struct {
-  DiffOpKind kind;
-  gsize size;
-} DiffOp;
-
-typedef struct {
-  const guchar *old_data;
-  const guchar *new_data;
+  const unsigned char *old_data;
+  const unsigned char *new_data;
 
   GArray *ops;
-  GArray *data;
+  GByteArray *data;
+  gboolean ops_full;
 
   gsize last_old_offset;
   gsize last_new_offset;
@@ -1299,68 +1483,94 @@ match_bytes_at_end (const unsigned char *data1,
   return len;
 }
 
-static DiffOp *
+static FlatpakSummaryDiffOp *
 diff_ensure_op (DiffData *data,
-                DiffOpKind kind)
+                FlatpakSummaryDiffOpKind kind)
 {
   if (data->ops->len == 0 ||
-      g_array_index (data->ops, DiffOp, data->ops->len-1).kind != kind)
+      g_array_index (data->ops, FlatpakSummaryDiffOp, data->ops->len-1).kind != kind)
     {
-      DiffOp op = {kind, 0};
+      FlatpakSummaryDiffOp op = {kind, 0};
+      if (data->ops->len == G_MAXINT32 / sizeof op)
+        {
+          data->ops_full = TRUE;
+          return NULL;
+        }
       g_array_append_val (data->ops, op);
     }
 
-  return &g_array_index (data->ops, DiffOp, data->ops->len-1);
+  return &g_array_index (data->ops, FlatpakSummaryDiffOp, data->ops->len-1);
 }
 
 static void
 diff_emit_reuse (DiffData *data,
                  gsize size)
 {
-  DiffOp *op;
+  FlatpakSummaryDiffOp *op;
 
   if (size == 0)
     return;
 
-  op = diff_ensure_op (data, DIFF_OP_KIND_RESUSE_OLD);
-  op->size += size;
+  op = diff_ensure_op (data, FLATPAK_SUMMARY_DIFF_OP_REUSE_OLD);
+  if (op != NULL)
+    op->size += size;
 }
 
 static void
 diff_emit_skip (DiffData *data,
                 gsize size)
 {
-  DiffOp *op;
+  FlatpakSummaryDiffOp *op;
 
   if (size == 0)
     return;
 
-  op = diff_ensure_op (data, DIFF_OP_KIND_SKIP_OLD);
-  op->size += size;
+  op = diff_ensure_op (data, FLATPAK_SUMMARY_DIFF_OP_SKIP_OLD);
+  if (op != NULL)
+    op->size += size;
 }
 
 static void
 diff_emit_data (DiffData *data,
                 gsize size,
-                const guchar *new_data)
+                const unsigned char *new_data)
 {
-  DiffOp *op;
+  FlatpakSummaryDiffOp *op;
 
   if (size == 0)
     return;
 
-  op = diff_ensure_op (data, DIFF_OP_KIND_DATA);
+  op = diff_ensure_op (data, FLATPAK_SUMMARY_DIFF_OP_DATA);
+  if (op == NULL)
+    return;
   op->size += size;
 
-  g_array_append_vals (data->data, new_data, size);
+  g_byte_array_append (data->data, new_data, size);
 }
 
-static GBytes *
-diff_encode (DiffData *data, GError **error)
+G_DEFINE_QUARK (flatpak-summary-diff-error, flatpak_summary_diff_error)
+
+GBytes *
+flatpak_summary_diff_encode (GArray *ops, GByteArray *payload, GError **error)
 {
   g_autoptr(GOutputStream) mem = g_memory_output_stream_new_resizable ();
   g_autoptr(GDataOutputStream) out = g_data_output_stream_new (mem);
-  gsize ops_count = 0;
+  uint32_t ops_count = 0;
+
+  for (size_t i = 0; i < ops->len; i++)
+    {
+      size_t size = g_array_index (ops, FlatpakSummaryDiffOp, i).size;
+      size_t chunks = size / FLATPAK_SUMMARY_DIFF_LENGTH_MASK +
+                      (size % FLATPAK_SUMMARY_DIFF_LENGTH_MASK != 0);
+
+      if (chunks > FLATPAK_SUMMARY_DIFF_MAX_OPS - ops_count)
+        {
+          g_set_error_literal (error, FLATPAK_SUMMARY_DIFF_ERROR, FLATPAK_SUMMARY_DIFF_ERROR_TOO_LARGE,
+                               "Summary delta has too many operations");
+          return NULL;
+        }
+      ops_count += chunks;
+    }
 
   g_data_output_stream_set_byte_order (out, G_DATA_STREAM_BYTE_ORDER_LITTLE_ENDIAN);
 
@@ -1370,41 +1580,30 @@ diff_encode (DiffData *data, GError **error)
                                   NULL, NULL, error))
     return NULL;
 
-  /* Write the ops count placeholder */
-  if (!g_data_output_stream_put_uint32 (out, 0, NULL, error))
+  if (!g_data_output_stream_put_uint32 (out, ops_count, NULL, error))
     return NULL;
 
-  for (gsize i = 0; i < data->ops->len; i++)
+  for (gsize i = 0; i < ops->len; i++)
     {
-      DiffOp *op = &g_array_index (data->ops, DiffOp, i);
+      FlatpakSummaryDiffOp *op = &g_array_index (ops, FlatpakSummaryDiffOp, i);
       gsize size = op->size;
 
       while (size > 0)
         {
-          /* We leave a nibble at the top for the op */
-          guint32 opdata = (guint64)size & 0x0fffffff;
-          size -= opdata;
-
-          opdata = opdata | ((0xf & op->kind) << 28);
+          uint32_t chunk = MIN (size, FLATPAK_SUMMARY_DIFF_LENGTH_MASK);
+          uint32_t opdata = chunk | ((uint32_t) op->kind << FLATPAK_SUMMARY_DIFF_KIND_SHIFT);
 
           if (!g_data_output_stream_put_uint32 (out, opdata, NULL, error))
             return NULL;
-          ops_count++;
+          size -= chunk;
         }
     }
 
   /* Then add the data */
-  if (data->data->len > 0 &&
+  if (payload->len > 0 &&
       !g_output_stream_write_all (G_OUTPUT_STREAM (out),
-                                  data->data->data, data->data->len,
+                                  payload->data, payload->len,
                                   NULL, NULL, error))
-    return NULL;
-
-  /* Back-patch in the ops count */
-  if (!g_seekable_seek (G_SEEKABLE(out), 4, G_SEEK_SET, NULL, error))
-    return NULL;
-
-  if (!g_data_output_stream_put_uint32 (out, ops_count, NULL, error))
     return NULL;
 
   if (!g_output_stream_close (G_OUTPUT_STREAM (out), NULL, error))
@@ -1479,66 +1678,68 @@ diff_consume_block (DiffData *data,
   data->last_new_offset = produce_new_offset + produce_new_size;
 }
 
+static gboolean
+read_diff_bytes (GInputStream *stream, void *buffer, size_t size, GError **error)
+{
+  size_t n;
+
+  if (!g_input_stream_read_all (stream, buffer, size, &n, NULL, error))
+    return FALSE;
+  if (n != size)
+    return flatpak_fail (error, "Invalid summary diff");
+  return TRUE;
+}
+
 GBytes *
 flatpak_summary_apply_diff (GBytes *old,
                             GBytes *diff,
                             GError **error)
 {
-  g_autoptr(GBytes) uncompressed = NULL;
-  const guchar *diffdata;
-  gsize diff_size;
-  guint32 *ops;
-  guint32 n_ops;
-  gsize data_offset;
-  gsize data_size;
-  const guchar *data;
-  const guchar *old_data = g_bytes_get_data (old, NULL);
+  g_autoptr(GInputStream) source = g_memory_input_stream_new_from_bytes (diff);
+  g_autoptr(GZlibDecompressor) gzip = g_zlib_decompressor_new (G_ZLIB_COMPRESSOR_FORMAT_GZIP);
+  g_autoptr(GInputStream) stream = g_converter_input_stream_new (source, G_CONVERTER (gzip));
+  g_autoptr(GArray) ops = g_array_new (FALSE, FALSE, sizeof (uint32_t));
+  unsigned char buffer[65536];
+  uint32_t n_ops;
+  const unsigned char *old_data = g_bytes_get_data (old, NULL);
   gsize old_size = g_bytes_get_size (old);
   g_autoptr(GByteArray) res = g_byte_array_new ();
 
-  uncompressed = flatpak_zlib_decompress_bytes (diff, error);
-  if (uncompressed == NULL)
-    {
-      g_prefix_error (error, "Invalid summary diff: ");
-      return NULL;
-    }
-
-  diffdata = g_bytes_get_data (uncompressed, NULL);
-  diff_size = g_bytes_get_size (uncompressed);
-
-  if (diff_size < 8 ||
-      memcmp (diffdata, FLATPAK_SUMMARY_DIFF_HEADER, 4) != 0)
+  if (!read_diff_bytes (stream, buffer, 4, error))
+    return NULL;
+  if (memcmp (buffer, FLATPAK_SUMMARY_DIFF_HEADER, 4) != 0)
     {
       flatpak_fail (error, "Invalid summary diff");
       return NULL;
     }
 
-  n_ops = GUINT32_FROM_LE (*(guint32 *)(diffdata+4));
-  ops = (guint32 *)(diffdata+8);
-
-  data_offset = 4 + 4 + 4 * n_ops;
-
-  /* All ops must fit in diff, and avoid wrapping the multiply */
-  if (data_offset > diff_size ||
-      (data_offset - 4 - 4) / 4 != n_ops)
+  if (!read_diff_bytes (stream, &n_ops, sizeof n_ops, error))
+    return NULL;
+  n_ops = GUINT32_FROM_LE (n_ops);
+  if (n_ops > FLATPAK_SUMMARY_DIFF_MAX_OPS)
     {
       flatpak_fail (error, "Invalid summary diff");
       return NULL;
     }
 
-  data = diffdata + data_offset;
-  data_size = diff_size - data_offset;
+  while (ops->len < n_ops)
+    {
+      size_t count = MIN (n_ops - ops->len, sizeof buffer / sizeof (uint32_t));
+      if (!read_diff_bytes (stream, buffer, count * sizeof (uint32_t), error))
+        return NULL;
+      g_array_append_vals (ops, buffer, count);
+    }
 
   for (gsize i = 0; i < n_ops; i++)
     {
-      guint32 opdata = GUINT32_FROM_LE (ops[i]);
-      guint32 kind = (opdata & 0xf0000000) >> 28;
-      guint32 size = opdata & 0x0fffffff;
+      uint32_t opdata = GUINT32_FROM_LE (g_array_index (ops, uint32_t, i));
+      uint32_t kind = opdata >> FLATPAK_SUMMARY_DIFF_KIND_SHIFT;
+      uint32_t size = opdata & FLATPAK_SUMMARY_DIFF_LENGTH_MASK;
 
       switch (kind)
         {
-        case DIFF_OP_KIND_RESUSE_OLD:
-          if (size > old_size)
+        case FLATPAK_SUMMARY_DIFF_OP_REUSE_OLD:
+          if (size > old_size || !flatpak_summary_diff_output_fits (res->len, size))
             {
               flatpak_fail (error, "Invalid summary diff");
               return NULL;
@@ -1547,7 +1748,7 @@ flatpak_summary_apply_diff (GBytes *old,
           old_data += size;
           old_size -= size;
           break;
-        case DIFF_OP_KIND_SKIP_OLD:
+        case FLATPAK_SUMMARY_DIFF_OP_SKIP_OLD:
           if (size > old_size)
             {
               flatpak_fail (error, "Invalid summary diff");
@@ -1556,20 +1757,34 @@ flatpak_summary_apply_diff (GBytes *old,
           old_data += size;
           old_size -= size;
           break;
-        case DIFF_OP_KIND_DATA:
-          if (size > data_size)
+        case FLATPAK_SUMMARY_DIFF_OP_DATA:
+          if (!flatpak_summary_diff_output_fits (res->len, size))
             {
               flatpak_fail (error, "Invalid summary diff");
               return NULL;
             }
-          g_byte_array_append (res, data, size);
-          data += size;
-          data_size -= size;
+          while (size > 0)
+            {
+              size_t chunk = MIN (size, sizeof buffer);
+              if (!read_diff_bytes (stream, buffer, chunk, error))
+                return NULL;
+              g_byte_array_append (res, buffer, chunk);
+              size -= chunk;
+            }
           break;
         default:
           flatpak_fail (error, "Invalid summary diff");
           return NULL;
         }
+    }
+
+  gssize trailing = g_input_stream_read (stream, buffer, 1, NULL, error);
+  if (trailing < 0)
+    return NULL;
+  if (trailing != 0)
+    {
+      flatpak_fail (error, "Unexpected data after summary diff");
+      return NULL;
     }
 
   return g_byte_array_free_to_bytes (g_steal_pointer (&res));
@@ -1584,11 +1799,12 @@ flatpak_summary_generate_diff (GVariant *old_v,
   VarSummaryRef new, old;
   VarRefMapRef new_refs, old_refs;
   gsize new_len, old_len;
-  int new_i, old_i;
-  g_autoptr(GArray) ops = g_array_new (FALSE, TRUE, sizeof (DiffOp));
-  g_autoptr(GArray) data_bytes = g_array_new (FALSE, TRUE, 1);
+  size_t new_i, old_i;
+  g_autoptr(GArray) ops = g_array_new (FALSE, TRUE, sizeof (FlatpakSummaryDiffOp));
+  g_autoptr(GByteArray) data_bytes = g_byte_array_new ();
   g_autoptr(GBytes) diff_uncompressed = NULL;
   g_autoptr(GBytes) diff_compressed = NULL;
+
   DiffData data = {
     g_variant_get_data (old_v),
     g_variant_get_data (new_v),
@@ -1606,7 +1822,7 @@ flatpak_summary_generate_diff (GVariant *old_v,
   old_len = var_ref_map_get_length (old_refs);
 
   new_i = old_i = 0;
-  while (new_i < new_len && old_i < old_len)
+  while (new_i < new_len && old_i < old_len && !data.ops_full)
     {
       VarRefMapEntryRef new_entry = var_ref_map_get_at (new_refs, new_i);
       const char *new_ref = var_ref_map_entry_get_ref (new_entry);
@@ -1619,8 +1835,8 @@ flatpak_summary_generate_diff (GVariant *old_v,
         {
           /* same ref */
           diff_consume_block (&data,
-                              (const guchar *)old_entry.base - (const guchar *)old.base, old_entry.size,
-                              (const guchar *)new_entry.base - (const guchar *)new.base, new_entry.size);
+                              (const unsigned char *) old_entry.base - (const unsigned char *) old.base, old_entry.size,
+                              (const unsigned char *) new_entry.base - (const unsigned char *) new.base, new_entry.size);
           old_i++;
           new_i++;
         }
@@ -1629,25 +1845,33 @@ flatpak_summary_generate_diff (GVariant *old_v,
           /* new added */
           diff_consume_block (&data,
                               -1, 0,
-                              (const guchar *)new_entry.base - (const guchar *)new.base, new_entry.size);
+                              (const unsigned char *) new_entry.base - (const unsigned char *) new.base, new_entry.size);
           new_i++;
         }
       else
         {
           /* old removed */
           diff_consume_block (&data,
-                              (const guchar *)old_entry.base - (const guchar *)old.base, old_entry.size,
+                              (const unsigned char *) old_entry.base - (const unsigned char *) old.base, old_entry.size,
                               -1, 0);
           old_i++;
         }
     }
 
   /* Flush till the end */
-  diff_consume_block2 (&data,
-                       data.last_old_offset, old.size - data.last_old_offset,
-                       data.last_new_offset, new.size - data.last_new_offset);
+  if (!data.ops_full)
+    diff_consume_block2 (&data,
+                         data.last_old_offset, old.size - data.last_old_offset,
+                         data.last_new_offset, new.size - data.last_new_offset);
 
-  diff_uncompressed = diff_encode (&data, error);
+  if (data.ops_full)
+    {
+      g_set_error_literal (error, FLATPAK_SUMMARY_DIFF_ERROR, FLATPAK_SUMMARY_DIFF_ERROR_TOO_LARGE,
+                           "Summary delta has too many operations");
+      return NULL;
+    }
+
+  diff_uncompressed = flatpak_summary_diff_encode (ops, data_bytes, error);
   if (diff_uncompressed == NULL)
     return NULL;
 
@@ -2102,6 +2326,7 @@ add_to_history (OstreeRepo      *repo,
   g_autoptr(GVariant) old_content = NULL;
   g_autofree char *current_digest = NULL;
   g_autoptr(GBytes) subsummary_diff = NULL;
+  g_autoptr(GError) diff_error = NULL;
 
   /* Limit history length */
   if (*history_len >= max_history_length)
@@ -2116,9 +2341,15 @@ add_to_history (OstreeRepo      *repo,
   if  (old_content == NULL)
     return TRUE; /* Only add parents that still exist */
 
-  subsummary_diff = flatpak_summary_generate_diff (old_content, current_content, error);
-  if  (subsummary_diff == NULL)
-    return FALSE;
+  subsummary_diff = flatpak_summary_generate_diff (old_content, current_content, &diff_error);
+  if (subsummary_diff == NULL)
+    {
+      if (g_error_matches (diff_error, FLATPAK_SUMMARY_DIFF_ERROR, FLATPAK_SUMMARY_DIFF_ERROR_TOO_LARGE))
+        return TRUE;
+
+      g_propagate_error (error, g_steal_pointer (&diff_error));
+      return FALSE;
+    }
 
   current_digest = ostree_checksum_from_bytes_v (current_digest_v);
 
@@ -2153,6 +2384,8 @@ generate_summary_index (OstreeRepo   *repo,
 
   add_summary_metadata (repo, metadata_builder);
 
+  g_variant_builder_add (metadata_builder, "{sv}", "xa.full-index-digest", g_variant_new_boolean (TRUE));
+
   ordered_summaries = g_hash_table_get_keys (summaries);
   ordered_summaries = g_list_sort (ordered_summaries, (GCompareFunc) strcmp);
   for (l = ordered_summaries; l; l = l->next)
@@ -2168,7 +2401,7 @@ generate_summary_index (OstreeRepo   *repo,
       if  (subsummary_content == NULL)
         return NULL;  /* This really should always be there as we're supposed to index it */
 
-      if (old_index_v)
+      if (old_index_v && flatpak_summary_diff_output_fits (0, g_variant_get_size (subsummary_content)))
         {
           VarSummaryIndexRef old_index = var_summary_index_from_gvariant (old_index_v);
           VarSummaryIndexSubsummariesRef old_subsummaries = var_summary_index_get_subsummaries (old_index);
@@ -2217,8 +2450,10 @@ static gboolean
 flatpak_repo_gc_digested_summaries (OstreeRepo *repo,
                                     const char *index_digest,           /* The digest of the current (new) index (if any) */
                                     const char *old_index_digest,       /* The digest of the previous index (if any) */
+                                    const char *legacy_index_digest,
                                     GHashTable *digested_summaries,     /* generated */
                                     GHashTable *digested_summary_cache, /* generated + referenced */
+                                    GHashTable *previous_subsummaries,
                                     GCancellable *cancellable,
                                     GError **error)
 {
@@ -2259,7 +2494,8 @@ flatpak_repo_gc_digested_summaries (OstreeRepo *repo,
               g_autofree char *sha256 = g_strndup (dent->d_name, 64);
 
               /* Keep all the referenced summaries */
-              if (g_hash_table_contains (digested_summary_cache, sha256))
+              if (g_hash_table_contains (digested_summary_cache, sha256) ||
+                  g_hash_table_contains (previous_subsummaries, sha256))
                 {
                   g_info ("Keeping referenced summary %s", dent->d_name);
                   continue;
@@ -2293,6 +2529,9 @@ flatpak_repo_gc_digested_summaries (OstreeRepo *repo,
 
               if (g_strcmp0 (digest, old_index_digest) == 0)
                 continue; /* Always keep previous one, to avoid some races */
+
+              if (g_strcmp0 (digest, legacy_index_digest) == 0)
+                continue;
 
               /* Remove the rest */
               remove = TRUE;
@@ -2337,6 +2576,7 @@ flatpak_repo_update (OstreeRepo   *repo,
                      GError      **error)
 {
   g_autoptr(GHashTable) commit_data_cache = NULL;
+  g_autoptr(GHashTable) previous_subsummaries = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
   g_autoptr(GVariant) compat_summary = NULL;
   g_autoptr(GVariant) summary_index = NULL;
   g_autoptr(GVariant) old_index = NULL;
@@ -2349,6 +2589,7 @@ flatpak_repo_update (OstreeRepo   *repo,
   g_autoptr(GHashTable) digested_summaries = NULL;
   g_autoptr(GHashTable) digested_summary_cache = NULL;
   g_autoptr(GBytes) index_sig = NULL;
+  g_autofree char *legacy_index_digest = NULL;
   time_t old_compat_sig_mtime;
   GKeyFile *config;
   gboolean disable_index = (flags & FLATPAK_REPO_UPDATE_FLAG_DISABLE_INDEX) != 0;
@@ -2477,14 +2718,32 @@ flatpak_repo_update (OstreeRepo   *repo,
         return FALSE;
     }
 
-  if (summary_index)
-    index_digest = g_compute_checksum_for_data (G_CHECKSUM_SHA256,
-                                                g_variant_get_data (summary_index),
-                                                g_variant_get_size (summary_index));
-  if (old_index)
-    old_index_digest = g_compute_checksum_for_data (G_CHECKSUM_SHA256,
-                                                    g_variant_get_data (old_index),
-                                                    g_variant_get_size (old_index));
+  index_digest = summary_index_digest (summary_index);
+  old_index_digest = summary_index_digest (old_index);
+
+  if (!disable_index && old_index)
+    {
+      VarSummaryIndexRef index = var_summary_index_from_gvariant (old_index);
+      VarSummaryIndexSubsummariesRef entries = var_summary_index_get_subsummaries (index);
+      size_t n_entries = var_summary_index_subsummaries_get_length (entries);
+
+      for (size_t i = 0; i < n_entries; i++)
+        {
+          VarSummaryIndexSubsummariesEntryRef entry = var_summary_index_subsummaries_get_at (entries, i);
+          VarSubsummaryRef subsummary = var_summary_index_subsummaries_entry_get_value (entry);
+          g_autofree char *digest = subsummary_dup_digest (subsummary);
+          if (digest != NULL)
+            g_hash_table_add (previous_subsummaries, g_steal_pointer (&digest));
+        }
+
+      if (!var_metadata_lookup_boolean (var_summary_index_get_metadata (index), "xa.full-index-digest", FALSE))
+        {
+          legacy_index_digest = flatpak_legacy_summary_index_digest (old_index);
+          if (!flatpak_repo_recover_index_signature (repo, old_index, old_index_digest, gpg_homedir,
+                                                     &legacy_index_digest, cancellable, error))
+            return FALSE;
+        }
+    }
 
   /* Release the memory-mapped summary index file before replacing it,
      to avoid failure on filesystems like cifs */
@@ -2522,7 +2781,9 @@ flatpak_repo_update (OstreeRepo   *repo,
     }
 
   if (!disable_index &&
-      !flatpak_repo_gc_digested_summaries (repo, index_digest, old_index_digest, digested_summaries, digested_summary_cache, cancellable, error))
+      !flatpak_repo_gc_digested_summaries (repo, index_digest, old_index_digest, legacy_index_digest,
+                                           digested_summaries, digested_summary_cache,
+                                           previous_subsummaries, cancellable, error))
     return FALSE;
 
   return TRUE;
