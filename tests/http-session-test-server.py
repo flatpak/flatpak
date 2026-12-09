@@ -42,6 +42,7 @@ def run(cert, key, client_ca, directory):
         handler = functools.partial(http_server.SimpleHTTPRequestHandler, directory=directory)
     httpd = http_server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(cert, key)
     context.load_verify_locations(client_ca)
     context.verify_mode = ssl.CERT_OPTIONAL
