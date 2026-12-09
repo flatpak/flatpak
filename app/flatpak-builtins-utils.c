@@ -224,40 +224,32 @@ flatpak_find_installed_pref (const char *pref, FlatpakKinds kinds, const char *d
 }
 
 
-static gboolean
-open_source_stream (char         **gpg_import,
-                    GInputStream **out_source_stream,
-                    GCancellable  *cancellable,
-                    GError       **error)
+static GInputStream *
+open_gpg_stream (char        **files,
+                 const char   *option,
+                 GCancellable *cancellable,
+                 GError      **error)
 {
-  g_autoptr(GInputStream) source_stream = NULL;
-  guint n_keyrings = 0;
-  g_autoptr(GPtrArray) streams = NULL;
+  g_autoptr(GPtrArray) streams = g_ptr_array_new_with_free_func (g_object_unref);
 
-  if (gpg_import != NULL)
-    n_keyrings = g_strv_length (gpg_import);
-
-  guint ii;
-
-  streams = g_ptr_array_new_with_free_func (g_object_unref);
-
-  for (ii = 0; ii < n_keyrings; ii++)
+  for (size_t i = 0; files != NULL && files[i] != NULL; i++)
     {
       GInputStream *input_stream = NULL;
 
-      if (strcmp (gpg_import[ii], "-") == 0)
+      if (strcmp (files[i], "-") == 0)
         {
           input_stream = g_unix_input_stream_new (STDIN_FILENO, FALSE);
         }
       else
         {
-          g_autoptr(GFile) file = g_file_new_for_commandline_arg (gpg_import[ii]);
+          g_autoptr(GFile) file = g_file_new_for_commandline_arg (files[i]);
           input_stream = G_INPUT_STREAM (g_file_read (file, cancellable, error));
 
           if (input_stream == NULL)
             {
-              g_prefix_error (error, "The file %s specified for --gpg-import was not found: ", gpg_import[ii]);
-              return FALSE;
+              if (option != NULL)
+                g_prefix_error (error, "The file %s specified for %s was not found: ", files[i], option);
+              return NULL;
             }
         }
 
@@ -265,12 +257,19 @@ open_source_stream (char         **gpg_import,
       g_ptr_array_add (streams, input_stream);
     }
 
-  /* Chain together all the --keyring options as one long stream. */
-  source_stream = (GInputStream *) flatpak_chain_input_stream_new (streams);
+  return G_INPUT_STREAM (flatpak_chain_input_stream_new (streams));
+}
 
-  *out_source_stream = g_steal_pointer (&source_stream);
+GBytes *
+flatpak_read_gpg_data (char        **files,
+                       GCancellable *cancellable,
+                       GError      **error)
+{
+  g_autoptr(GInputStream) stream = open_gpg_stream (files, NULL, cancellable, error);
+  if (stream == NULL)
+    return NULL;
 
-  return TRUE;
+  return flatpak_read_stream (stream, FALSE, error);
 }
 
 GBytes *
@@ -282,7 +281,8 @@ flatpak_load_gpg_keys (char        **gpg_import,
   g_autoptr(GOutputStream) output_stream = NULL;
   gssize n_bytes_written;
 
-  if (!open_source_stream (gpg_import, &input_stream, cancellable, error))
+  input_stream = open_gpg_stream (gpg_import, "--gpg-import", cancellable, error);
+  if (input_stream == NULL)
     return NULL;
 
   output_stream = g_memory_output_stream_new_resizable ();

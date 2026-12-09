@@ -29,15 +29,12 @@
 
 #include <glib/gi18n.h>
 
-#include <gio/gunixinputstream.h>
-
 #include "libglnx.h"
 
 #include "flatpak-builtins.h"
 #include "flatpak-repo-utils-private.h"
 #include "flatpak-utils-private.h"
 #include "flatpak-oci-registry-private.h"
-#include "flatpak-chain-input-stream-private.h"
 #include "flatpak-builtins-utils.h"
 
 #include <archive.h>
@@ -70,48 +67,6 @@ static GOptionEntry options[] = {
   { "oci-layer-compress", 0, 0, G_OPTION_ARG_STRING, &opt_oci_layer_compress, N_("How to compress OCI image layers (default: gzip)"), "gzip|zstd" },
   { NULL }
 };
-
-static GBytes *
-read_gpg_data (GCancellable *cancellable,
-               GError      **error)
-{
-  g_autoptr(GInputStream) source_stream = NULL;
-  guint n_keyrings = 0;
-  g_autoptr(GPtrArray) streams = NULL;
-
-  if (opt_gpg_file != NULL)
-    n_keyrings = g_strv_length (opt_gpg_file);
-
-  guint ii;
-
-  streams = g_ptr_array_new_with_free_func (g_object_unref);
-
-  for (ii = 0; ii < n_keyrings; ii++)
-    {
-      GInputStream *input_stream = NULL;
-
-      if (strcmp (opt_gpg_file[ii], "-") == 0)
-        {
-          input_stream = g_unix_input_stream_new (STDIN_FILENO, FALSE);
-        }
-      else
-        {
-          g_autoptr(GFile) file = g_file_new_for_commandline_arg (opt_gpg_file[ii]);
-          input_stream = G_INPUT_STREAM (g_file_read (file, cancellable, error));
-
-          if (input_stream == NULL)
-            return NULL;
-        }
-
-      /* Takes ownership. */
-      g_ptr_array_add (streams, input_stream);
-    }
-
-  /* Chain together all the --keyring options as one long stream. */
-  source_stream = (GInputStream *) flatpak_chain_input_stream_new (streams);
-
-  return flatpak_read_stream (source_stream, FALSE, error);
-}
 
 static gboolean
 get_bundle_appstream_data (GFile        *root,
@@ -302,7 +257,7 @@ build_bundle (OstreeRepo *repo, const char *commit_checksum, GFile *file,
 
   if (opt_gpg_file != NULL)
     {
-      gpg_data = read_gpg_data (cancellable, error);
+      gpg_data = flatpak_read_gpg_data (opt_gpg_file, cancellable, error);
       if (gpg_data == NULL)
         return FALSE;
     }
