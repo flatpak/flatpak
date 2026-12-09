@@ -780,3 +780,49 @@ assert_not_semicolon_list_contains () {
             ;;
     esac
 }
+
+make_test_tls_certificates () {
+    cat > openssl.config <<EOF
+[req]
+distinguished_name=default_dn
+
+[v3_ca]
+basicConstraints=critical,CA:TRUE,pathlen:0
+
+[server_cert]
+basicConstraints=CA:FALSE
+subjectAltName=DNS:registry.example.com,IP:127.0.0.1
+
+[usr_cert]
+subjectAltName=email:copy
+basicConstraints=CA:FALSE
+keyUsage=digitalSignature
+extendedKeyUsage=clientAuth
+
+[default_dn]
+CN=Unused
+EOF
+
+    openssl req -x509 -newkey rsa:4096 -sha256 -days 3650 \
+        -nodes -keyout example.com.ca.key -out example.com.ca.crt \
+        -subj="/CN=Example CA/O=example.com/emailAddress=nomail@example.com" \
+        -config openssl.config -extensions v3_ca
+
+    openssl req -newkey rsa:4096 -sha256 \
+        -nodes -keyout example.com.key -out example.com.csr \
+	-subj "/CN=registry.example.com"
+
+    openssl x509 -req -in example.com.csr -days 3650 \
+        -CA example.com.ca.crt -CAkey example.com.ca.key -CAcreateserial \
+	-extfile openssl.config -extensions server_cert \
+	-out example.com.crt
+
+    openssl req -newkey rsa:4096 -sha256 \
+        -nodes -keyout client.key -out client.csr \
+        -subj="/CN=User/O=example.com/emailAddress=user@example.com"
+
+    openssl x509 -req -in client.csr -days 3650 \
+	-CA example.com.ca.crt -CAkey example.com.ca.key -CAcreateserial \
+	-extfile openssl.config -extensions usr_cert \
+	-out client.cert
+}
