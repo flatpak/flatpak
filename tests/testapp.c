@@ -139,7 +139,7 @@ assert_numbers (int *num, ...)
 {
   va_list args;
   int n;
-  int i;
+  size_t i;
 
   g_assert_nonnull (num);
 

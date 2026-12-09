@@ -116,7 +116,7 @@ flatpak_builtin_document_info (int argc, char **argv,
     g_print ("permissions:\n");
   while (g_variant_iter_next (iter, "{&s^a&s}", &app_id, &perms))
     {
-      int i;
+      size_t i;
       g_print ("\t%s\t", app_id);
       for (i = 0; perms[i]; i++)
         {

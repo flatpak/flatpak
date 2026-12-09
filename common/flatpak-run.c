@@ -202,7 +202,7 @@ flatpak_run_add_extension_args (FlatpakBwrap      *bwrap,
       g_autofree char *directory = g_build_filename (target_path, ext->directory, NULL);
       g_autofree char *full_directory = g_build_filename (directory, ext->subdir_suffix, NULL);
       glnx_autofd int files_dfd = -1;
-      int i;
+      size_t i;
 
       if (!glnx_opendirat (AT_FDCWD, ext->files_path, FALSE, &files_dfd, NULL))
         {
@@ -514,7 +514,6 @@ flatpak_run_add_environment_args (FlatpakBwrap           *bwrap,
       if (devices & FLATPAK_CONTEXT_DEVICE_DRI)
         {
           g_info ("Allowing dri access");
-          int i;
           static const char * const dri_devices[] = {
             "/dev/dri",
             "/dev/udmabuf",
@@ -532,7 +531,7 @@ flatpak_run_add_environment_args (FlatpakBwrap           *bwrap,
             "/dev/kfd",
           };
 
-          for (i = 0; i < G_N_ELEMENTS (dri_devices); i++)
+          for (size_t i = 0; i < G_N_ELEMENTS (dri_devices); i++)
             {
               if (g_file_test (dri_devices[i], G_FILE_TEST_EXISTS))
                 flatpak_bwrap_add_args (bwrap, "--dev-bind", dri_devices[i], dri_devices[i], NULL);
@@ -541,7 +540,7 @@ flatpak_run_add_environment_args (FlatpakBwrap           *bwrap,
           /* Each Nvidia card gets its own device.
              This is a fairly arbitrary limit but ASUS sells mining boards supporting 20 in theory. */
           char nvidia_dev[14]; /* /dev/nvidia plus up to 2 digits */
-          for (i = 0; i < 20; i++)
+          for (int i = 0; i < 20; i++)
             {
               g_snprintf (nvidia_dev, sizeof (nvidia_dev), "/dev/nvidia%d", i);
               if (g_file_test (nvidia_dev, G_FILE_TEST_EXISTS))
@@ -741,7 +740,7 @@ add_exports (GPtrArray        *env_array,
              const ExportData *exports,
              gsize             n_exports)
 {
-  int i;
+  size_t i;
 
   for (i = 0; i < n_exports; i++)
     {
@@ -786,7 +785,7 @@ flatpak_run_get_minimal_env (gboolean devel, gboolean use_ld_so_cache)
     "LC_TELEPHONE",
     "LC_TIME",
   };
-  int i;
+  size_t i;
 
   env_array = g_ptr_array_new_with_free_func (g_free);
 
@@ -824,7 +823,7 @@ apply_exports (char            **envp,
                const ExportData *exports,
                gsize             n_exports)
 {
-  int i;
+  size_t i;
 
   for (i = 0; i < n_exports; i++)
     {
@@ -1058,13 +1057,13 @@ static void
 add_font_path_args (FlatpakBwrap *bwrap)
 {
   g_autoptr(GString) xml_snippet = g_string_new ("");
-  gchar *path_build_tmp = NULL;
+  char *path_build_tmp = NULL;
   g_autoptr(GFile) user_font1 = NULL;
   g_autoptr(GFile) user_font2 = NULL;
   g_autoptr(GFile) user_font_cache = NULL;
   g_auto(GStrv) system_cache_dirs = NULL;
   gboolean found_cache = FALSE;
-  int i;
+  size_t i;
 
 
   g_string_append (xml_snippet,
@@ -1183,7 +1182,7 @@ add_font_path_args (FlatpakBwrap *bwrap)
 static void
 add_icon_path_args (FlatpakBwrap *bwrap)
 {
-  g_autofree gchar *user_icons_path = NULL;
+  g_autofree char *user_icons_path = NULL;
   g_autoptr(GFile) user_icons = NULL;
 
   if (g_file_test ("/usr/share/icons", G_FILE_TEST_IS_DIR))
@@ -1257,7 +1256,7 @@ add_dconf_dir_to_keyfile (GKeyFile      *keyfile,
                           DConfReadFlags flags)
 {
   g_auto(GStrv) keys = NULL;
-  int i;
+  size_t i;
 
   keys = dconf_client_list (client, dir, NULL);
   for (i = 0; keys[i]; i++)
@@ -1276,7 +1275,7 @@ add_dconf_locks_to_list (GString     *s,
                          const char  *dir)
 {
   g_auto(GStrv) locks = NULL;
-  int i;
+  size_t i;
 
   locks = dconf_client_list_locks (client, dir, NULL);
   for (i = 0; locks[i]; i++)
@@ -1335,7 +1334,7 @@ get_dconf_data (const char  *app_id,
   /* We allow extra paths for defaults and locks, but not for user values */
   if (paths)
     {
-      int i;
+      size_t i;
       for (i = 0; paths[i]; i++)
         {
           if (dconf_is_dir (paths[i], NULL))
@@ -1462,7 +1461,7 @@ flatpak_run_save_environ (const char * const  *run_environ,
                           GError             **error)
 {
   g_autoptr(GByteArray) buffer = g_byte_array_new ();
-  int i;
+  size_t i;
   glnx_autofd int dir_fd = -1;
 
   g_assert (run_environ != NULL);
@@ -2117,7 +2116,8 @@ setup_seccomp (FlatpakBwrap   *bwrap,
     { AF_BLUETOOTH, FLATPAK_RUN_FLAG_BLUETOOTH },
   };
   int last_allowed_family;
-  int i, r;
+  size_t i;
+  int r;
   g_auto(GLnxTmpfile) seccomp_tmpf  = { 0, };
 
   seccomp = seccomp_init (SCMP_ACT_ALLOW);
@@ -2293,7 +2293,7 @@ flatpak_run_setup_usr_links (FlatpakBwrap *bwrap,
                              int          runtime_fd,
                              const char   *sysroot)
 {
-  int i;
+  size_t i;
 
   g_return_if_fail (runtime_fd >= -1);
 
@@ -2627,7 +2627,7 @@ forward_file (XdpDbusDocuments *documents,
   glnx_autofd int fd = -1;
   int fd_id;
   struct stat stbuf;
-  guint portal_version;
+  unsigned int portal_version;
   gboolean is_dir = FALSE;
   g_autofree char *doc_id = NULL;
   g_autoptr(GUnixFDList) fd_list = NULL;
@@ -2651,7 +2651,7 @@ forward_file (XdpDbusDocuments *documents,
 
   if (portal_version >= 2)
     {
-      guint flags = DOCUMENT_ADD_FLAGS_REUSE_EXISTING;
+      unsigned int flags = DOCUMENT_ADD_FLAGS_REUSE_EXISTING;
       g_auto(GStrv) doc_ids = NULL;
 
       if (is_dir)

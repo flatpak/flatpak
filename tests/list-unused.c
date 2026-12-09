@@ -24,7 +24,7 @@ main (int argc, char *argv[])
   g_auto(GStrv) refs = NULL;
   g_autoptr(GOptionContext) context = NULL;
   FlatpakDirFilterFlags filter_flags = FLATPAK_DIR_FILTER_NONE;
-  int i;
+  size_t i;
 
   context = g_option_context_new ("");
 

@@ -136,7 +136,7 @@ test_gc (void)
   hold_lock_argv[2] = alive_instance_lock;
   hold_lock_argv[4] = alive_app_lock;
   g_spawn_async_with_pipes (NULL,
-                            (gchar **) hold_lock_argv,
+                            (char **) hold_lock_argv,
                             NULL,
                             G_SPAWN_DO_NOT_REAP_CHILD,
                             NULL,

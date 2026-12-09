@@ -79,7 +79,7 @@ flatpak_builtin_update (int           argc,
   g_autoptr(GOptionContext) context = NULL;
   g_autoptr(GPtrArray) dirs = NULL;
   char **prefs = NULL;
-  int i, j, k, n_prefs;
+  size_t i, j, k, n_prefs;
   const char *default_branch = NULL;
   FlatpakKinds kinds;
   g_autoptr(GPtrArray) transactions = NULL;
@@ -287,7 +287,7 @@ flatpak_complete_update (FlatpakCompletion *completion)
   g_autoptr(GOptionContext) context = NULL;
   g_autoptr(GPtrArray) dirs = NULL;
   FlatpakKinds kinds;
-  int i;
+  size_t i;
 
   context = g_option_context_new ("");
   if (!flatpak_option_context_parse (context, options, &completion->argc, &completion->argv,

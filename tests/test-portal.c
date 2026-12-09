@@ -15,6 +15,7 @@
  * License along with this library. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <stdint.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <string.h>
@@ -106,7 +107,7 @@ name_appeared_cb (GDBusConnection *conn,
                   const char *owner,
                   gpointer user_data)
 {
-  gchar **name_owner_p = user_data;
+  char **name_owner_p = user_data;
 
   g_clear_pointer (name_owner_p, g_free);
   *name_owner_p = g_strdup (owner);
@@ -117,7 +118,7 @@ name_vanished_cb (GDBusConnection *conn,
                   const char *name,
                   gpointer user_data)
 {
-  gchar **name_owner_p = user_data;
+  char **name_owner_p = user_data;
 
   g_clear_pointer (name_owner_p, g_free);
   *name_owner_p = g_strdup ("");
@@ -126,7 +127,7 @@ name_vanished_cb (GDBusConnection *conn,
 static void
 name_owner_watch_removed_cb (gpointer user_data)
 {
-  gchar **name_owner_p = user_data;
+  char **name_owner_p = user_data;
 
   g_clear_pointer (name_owner_p, g_free);
 }
@@ -135,7 +136,7 @@ static void
 fixture_wait_for_name_to_be_owned (Fixture *f,
                                    const char *name)
 {
-  g_autofree gchar *name_owner = NULL;
+  g_autofree char *name_owner = NULL;
   guint watch;
 
   watch = g_bus_watch_name_on_connection (f->conn,
@@ -187,8 +188,8 @@ test_help (Fixture *f,
            gconstpointer context G_GNUC_UNUSED)
 {
   g_autoptr(GSubprocessLauncher) launcher = NULL;
-  g_autofree gchar *stdout_buf;
-  g_autofree gchar *stderr_buf;
+  g_autofree char *stdout_buf;
+  g_autofree char *stderr_buf;
   g_autoptr(GError) error = NULL;
 
   /* Don't use fixture_make_launcher() here because we want to
@@ -292,7 +293,7 @@ test_fd_passing (Fixture *f,
   g_autoptr(GError) error = NULL;
   char *tempfile_paths[SOME_FDS];
   int tempfile_fds[SOME_FDS];
-  guint gap_size;
+  unsigned int gap_size;
   gsize times_exited = 0;
   gulong handler_id;
   gsize i;
@@ -332,7 +333,7 @@ test_fd_passing (Fixture *f,
       for (i = 0; i < SOME_FDS; i++)
         {
           int handle = g_unix_fd_list_append (fds_in, tempfile_fds[i], &error);
-          guint32 desired_fd;
+          uint32_t desired_fd;
 
           g_assert_no_error (error);
           g_assert_cmpint (handle, >=, 0);

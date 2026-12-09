@@ -337,7 +337,7 @@ static char *
 choose_alt_uri (GUri        *base_uri,
                 const char **alt_uris)
 {
-  int i;
+  size_t i;
 
   if (alt_uris == NULL)
     return NULL;
@@ -1271,7 +1271,7 @@ get_token_for_www_auth (FlatpakOciRegistry *self,
               if (errors && JSON_NODE_HOLDS_ARRAY (errors))
                 {
                   JsonArray *array = json_node_get_array (errors);
-                  for (int i = 0; i < json_array_get_length (array); i++)
+                  for (size_t i = 0; i < json_array_get_length (array); i++)
                     {
                       error_detail = object_find_error_string (json_array_get_element (array, i));
                       if (error_detail != 0)
@@ -1575,10 +1575,10 @@ flatpak_oci_layer_writer_compress (FlatpakOciLayerWriter *self,
                                    size_t                 length,
                                    gboolean               at_end)
 {
-  guchar compressed_buffer[8192];
+  unsigned char compressed_buffer[8192];
   GConverterResult res;
   gsize total_bytes_read, bytes_read, bytes_written, to_write_len;
-  guchar *to_write;
+  unsigned char *to_write;
   g_autoptr(GError) local_error = NULL;
   GConverterFlags flags = 0;
   bytes_read = 0;
@@ -1939,14 +1939,14 @@ delta_read_varuint (GInputStream   *in,
                     GCancellable   *cancellable,
                     GError        **error)
 {
-  guint64 res = 0;
-  guint32 index = 0;
+  uint64_t res = 0;
+  uint32_t index = 0;
   gboolean more_data;
 
   do
     {
-      guchar byte;
-      guint64 data;
+      unsigned char byte;
+      uint64_t data;
 
       if (!delta_read_byte (in, &byte, NULL, cancellable, error))
         return FALSE;
@@ -1970,7 +1970,7 @@ static gboolean
 delta_copy_data (GInputStream   *in,
                  GOutputStream  *out,
                  gsize           size,
-                 guchar         *buffer,
+                 unsigned char  *buffer,
                  GCancellable   *cancellable,
                  GError        **error)
 {
@@ -1998,14 +1998,13 @@ delta_add_data (GInputStream   *in1,
                 GInputStream   *in2,
                 GOutputStream  *out,
                 gsize           size,
-                guchar         *buffer1,
-                guchar         *buffer2,
+                unsigned char  *buffer1,
+                unsigned char  *buffer2,
                 GCancellable   *cancellable,
                 GError        **error)
 {
   while (size > 0)
     {
-      gssize i;
       gssize n_read = g_input_stream_read (in1, buffer1, MIN(size, DELTA_BUFFER_SIZE), cancellable, error);
 
       if (n_read == -1)
@@ -2016,8 +2015,8 @@ delta_add_data (GInputStream   *in1,
       if (!g_input_stream_read_all (in2, buffer2, n_read, NULL, cancellable, error))
         return FALSE;
 
-      for (i = 0; i < n_read; i++)
-        buffer1[i] = ((guint32)buffer1[i] + (guint32)buffer2[i]) & 0xff;
+      for (size_t i = 0; i < (size_t) n_read; i++)
+        buffer1[i] = ((uint32_t)buffer1[i] + (uint32_t)buffer2[i]) & 0xff;
 
       if (!g_output_stream_write_all (out, buffer1, n_read, NULL, cancellable, error))
         return FALSE;
@@ -2028,13 +2027,13 @@ delta_add_data (GInputStream   *in1,
   return TRUE;
 }
 
-static guchar *
+static unsigned char *
 delta_read_data (GInputStream   *in,
                  gsize           size,
                  GCancellable   *cancellable,
                  GError        **error)
 {
-  g_autofree guchar *buf = NULL;
+  g_autofree unsigned char *buf = NULL;
 
   if (size > SIZE_MAX - 1)
     return glnx_null_throw (error, _("Invalid delta file format"));
@@ -2119,8 +2118,8 @@ flatpak_oci_registry_apply_delta_stream (FlatpakOciRegistry    *self,
   g_autoptr(GInputStream) in = NULL;
   FlatpakZstdDecompressor *zstd;
   char header[8];
-  g_autofree guchar *buffer1 = g_malloc (DELTA_BUFFER_SIZE);
-  g_autofree guchar *buffer2 = g_malloc (DELTA_BUFFER_SIZE);
+  g_autofree unsigned char *buffer1 = g_malloc (DELTA_BUFFER_SIZE);
+  g_autofree unsigned char *buffer2 = g_malloc (DELTA_BUFFER_SIZE);
   g_autoptr(GFileInputStream) content_file = NULL;
 
   if (!g_input_stream_read_all (in_raw, header, sizeof(header), NULL, cancellable, error))
@@ -2369,7 +2368,7 @@ remote_load_signatures (FlatpakOciRegistry *self,
   g_autoptr(FlatpakOciSignatures) signatures = flatpak_oci_signatures_new ();
   g_autofree char *digest_algorithm = NULL;
   g_autofree char *digest_value = NULL;
-  guint i;
+  unsigned int i;
   const char *colon;
 
   if (self->signature_lookaside == NULL)
@@ -2659,7 +2658,7 @@ load_oci_index (GFile        *index,
 static GVariant *
 maybe_variant_from_base64 (const char *base64)
 {
-  guchar *bin;
+  unsigned char *bin;
   gsize bin_len;
 
   if (base64 == NULL)
@@ -2679,7 +2678,7 @@ flatpak_oci_index_make_summary (GFile        *index,
 {
   g_autoptr(FlatpakOciIndexResponse) response = NULL;
   g_autofree char *registry_uri_s = NULL;
-  int i;
+  size_t i;
   g_autoptr(GArray) images = g_array_new (FALSE, TRUE, sizeof (ImageInfo));
   g_autoptr(GVariantBuilder) refs_builder = NULL;
   g_autoptr(GVariantBuilder) additional_metadata_builder = NULL;
@@ -2701,7 +2700,7 @@ flatpak_oci_index_make_summary (GFile        *index,
   for (i = 0; response->results != NULL && response->results[i] != NULL; i++)
     {
       FlatpakOciIndexRepository *r = response->results[i];
-      int j;
+      size_t j;
       ImageInfo info = { r->name };
 
       for (j = 0; r->images != NULL && r->images[j] != NULL; j++)
@@ -2713,7 +2712,7 @@ flatpak_oci_index_make_summary (GFile        *index,
       for (j = 0; r->lists != NULL && r->lists[j] != NULL; j++)
         {
           FlatpakOciIndexImageList *list =  r->lists[j];
-          int k;
+          size_t k;
 
           for (k = 0; list->images != NULL && list->images[k] != NULL; k++)
             {
@@ -2737,8 +2736,8 @@ flatpak_oci_index_make_summary (GFile        *index,
       FlatpakOciIndexImage *image = info->image;
       const char *ref = get_image_ref (image);
       const char *fake_commit;
-      guint64 installed_size = 0;
-      guint64 download_size = 0;
+      uint64_t installed_size = 0;
+      uint64_t download_size = 0;
       const char *delta_url;
       const char *installed_size_str;
       const char *download_size_str;
@@ -2863,7 +2862,7 @@ add_icon_image (FlatpakHttpSession  *http_session,
         {
           const char *base64_data = icon_data + strlen ("data:image/png;base64,");
           gsize decoded_size;
-          g_autofree guint8 *decoded = g_base64_decode (base64_data, &decoded_size);
+          g_autofree uint8_t *decoded = g_base64_decode (base64_data, &decoded_size);
 
           if (!glnx_file_replace_contents_at (icons_dfd, icon_path,
                                               decoded, decoded_size,
@@ -2930,7 +2929,7 @@ add_image_to_appstream (FlatpakHttpSession        *http_session,
   FlatpakXml *component;
   FlatpakXml *prev_component;
   const char *appdata;
-  int i;
+  size_t i;
 
   static struct
   {
@@ -3101,7 +3100,7 @@ flatpak_oci_index_make_appstream (FlatpakHttpSession *http_session,
   g_autoptr(GHashTable) used_icons = NULL;
   g_autoptr(FlatpakCertificates) certificates = NULL;
   g_autoptr(GError) local_error = NULL;
-  int i;
+  size_t i;
 
   const char *oci_arch = flatpak_arch_to_oci_arch (arch);
 
@@ -3125,7 +3124,7 @@ flatpak_oci_index_make_appstream (FlatpakHttpSession *http_session,
   for (i = 0; response->results != NULL && response->results[i] != NULL; i++)
     {
       FlatpakOciIndexRepository *r = response->results[i];
-      int j;
+      size_t j;
 
       for (j = 0; r->images != NULL && r->images[j] != NULL; j++)
         {
@@ -3141,7 +3140,7 @@ flatpak_oci_index_make_appstream (FlatpakHttpSession *http_session,
       for (j = 0; r->lists != NULL && r->lists[j] != NULL; j++)
         {
           FlatpakOciIndexImageList *list =  r->lists[j];
-          int k;
+          size_t k;
 
           for (k = 0; list->images != NULL && list->images[k] != NULL; k++)
             {
@@ -3603,4 +3602,3 @@ error:
   ostree_repo_abort_transaction (repo, cancellable, NULL);
   return NULL;
 }
-

@@ -1,5 +1,6 @@
 #include "config.h"
 
+#include <stdint.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -202,9 +203,9 @@ test_multiple_system_installations (void)
   FlatpakInstallation *installation = NULL;
   const char *current_id = NULL;
   const char *current_display_name = NULL;
-  gint current_priority = 0;
+  int current_priority = 0;
   FlatpakStorageType current_storage_type = FLATPAK_STORAGE_TYPE_DEFAULT;
-  int i;
+  size_t i;
 
   system_dirs = flatpak_get_system_installations (NULL, &error);
   g_assert_no_error (error);
@@ -584,7 +585,7 @@ test_list_remotes (void)
   g_assert_no_error (error);
   g_assert_cmpuint (remotes2->len, ==, remotes->len);
 
-  for (guint i = 0; i < remotes->len; ++i)
+  for (size_t i = 0; i < remotes->len; ++i)
     {
       FlatpakRemote *remote1 = g_ptr_array_index (remotes, i);
       FlatpakRemote *remote2 = g_ptr_array_index (remotes2, i);
@@ -610,7 +611,7 @@ test_timestamp (void)
   g_autoptr(FlatpakInstallation) inst = NULL;
   g_autoptr(GError) error = NULL;
   g_autoptr(FlatpakRemote) remote = NULL;
-  guint64 mtime1, mtime2, mtime3;
+  uint64_t mtime1, mtime2, mtime3;
 
   inst = flatpak_installation_new_user (NULL, &error);
   g_assert_no_error (error);
@@ -1094,7 +1095,7 @@ test_list_refs_in_remotes (void)
   g_assert_true (refs1->len > 1);
 
   /* Listing from the remote only gets refs for the main collection id of the remote, and no collection ids */
-  for (guint i = 0; i < refs1->len; ++i)
+  for (size_t i = 0; i < refs1->len; ++i)
     {
       FlatpakRef *ref = g_ptr_array_index (refs1, i);
       const char *ref_spec = flatpak_ref_format_ref_cached (ref);
@@ -1114,7 +1115,7 @@ test_list_refs_in_remotes (void)
   g_assert_nonnull (refs2);
   g_assert_cmpuint (refs2->len, ==, 3 * refs1->len);
 
-  for (guint i = 0; i < refs2->len; ++i)
+  for (size_t i = 0; i < refs2->len; ++i)
     {
       FlatpakRef *ref = g_ptr_array_index (refs2, i);
       const char *ref_spec = flatpak_ref_format_ref_cached (ref);
@@ -1139,7 +1140,7 @@ test_list_remote_refs (void)
   g_autoptr(FlatpakInstallation) inst = NULL;
   g_autoptr(GError) error = NULL;
   g_autoptr(GPtrArray) refs = NULL;
-  int i;
+  size_t i;
 
   inst = flatpak_installation_new_user (NULL, &error);
   g_assert_no_error (error);
@@ -2108,7 +2109,7 @@ test_list_updates (void)
   g_autoptr(GPtrArray) refs = NULL;
   FlatpakInstalledRef *update_ref = NULL;
   g_autoptr(FlatpakInstalledRef) updated_ref = NULL;
-  g_autofree gchar *app = NULL;
+  g_autofree char *app = NULL;
   gboolean res;
 
   app = g_strdup_printf ("app/org.test.Hello/%s/master",
@@ -2207,7 +2208,7 @@ test_list_undeployed_updates (void)
   g_autoptr(GPtrArray) refs = NULL;
   FlatpakInstalledRef *update_ref = NULL;
   g_autoptr(FlatpakInstalledRef) updated_ref = NULL;
-  g_autofree gchar *app = NULL;
+  g_autofree char *app = NULL;
   gboolean res;
 
   app = g_strdup_printf ("app/org.test.Hello/%s/master",
@@ -2282,7 +2283,7 @@ test_list_rename_updates (void)
   g_autoptr(GError) error = NULL;
   g_autoptr(GPtrArray) refs = NULL;
   FlatpakInstalledRef *update_ref = NULL;
-  g_autofree gchar *app = NULL;
+  g_autofree char *app = NULL;
   gboolean res;
 
   app = g_strdup_printf ("app/org.test.Hello/%s/master",
@@ -2783,7 +2784,7 @@ setup_repo (void)
 static void
 copy_file (const char *src, const char *dest)
 {
-  gchar *buffer = NULL;
+  char *buffer = NULL;
   gsize length;
   g_autoptr(GError) error = NULL;
 
@@ -2948,7 +2949,7 @@ test_misc_transaction (void)
     { FLATPAK_TRANSACTION_OPERATION_UNINSTALL, "uninstall" },
     { FLATPAK_TRANSACTION_OPERATION_LAST_TYPE, NULL }
   };
-  int i;
+  size_t i;
   g_autoptr(GError) error = NULL;
   g_autoptr(FlatpakInstallation) inst = NULL;
   g_autoptr(FlatpakInstallation) inst2 = NULL;
@@ -2999,7 +3000,7 @@ empty_installation (FlatpakInstallation *inst)
 {
   g_autoptr(GPtrArray) refs = NULL;
   g_autoptr(GError) error = NULL;
-  int i;
+  size_t i;
 
   refs = flatpak_installation_list_installed_refs (inst, NULL, &error);
   g_assert_no_error (error);
@@ -3098,29 +3099,31 @@ ready (FlatpakTransaction *transaction)
 }
 
 static void
+assert_expected_install_op (FlatpakTransactionOperation *op)
+{
+  const char *arch = flatpak_get_default_arch ();
+  g_auto(GStrv) refs = g_new0 (char *, 4);
+
+  refs[0] = g_strdup_printf ("runtime/org.test.Platform/%s/master", arch);
+  refs[1] = g_strdup_printf ("app/org.test.Hello/%s/master", arch);
+  refs[2] = g_strdup_printf ("runtime/org.test.Hello.Locale/%s/master", arch);
+  g_assert_cmpint (flatpak_transaction_operation_get_operation_type (op), ==, FLATPAK_TRANSACTION_OPERATION_INSTALL);
+  g_assert_true (g_strv_contains ((const char * const *) refs, flatpak_transaction_operation_get_ref (op)));
+}
+
+static void
 new_op (FlatpakTransaction          *transaction,
         FlatpakTransactionOperation *op,
         FlatpakTransactionProgress  *progress)
 {
   g_autoptr(FlatpakTransactionOperation) current = NULL;
-  g_auto(GStrv) refs = NULL;
-
-  refs = g_new0 (gchar *, 4);
-  refs[0] = g_strdup_printf ("runtime/org.test.Platform/%s/master",
-                             flatpak_get_default_arch ());
-  refs[1] = g_strdup_printf ("app/org.test.Hello/%s/master",
-                             flatpak_get_default_arch ());
-  refs[2] = g_strdup_printf ("runtime/org.test.Hello.Locale/%s/master",
-                             flatpak_get_default_arch ());
-  refs[3] = NULL;
 
   new_op_count++;
 
   current = flatpak_transaction_get_current_operation (transaction);
   g_assert_true (op == current);
 
-  g_assert_cmpint (flatpak_transaction_operation_get_operation_type (op), ==, FLATPAK_TRANSACTION_OPERATION_INSTALL);
-  g_assert_true (g_strv_contains ((const gchar * const *) refs, flatpak_transaction_operation_get_ref (op)));
+  assert_expected_install_op (op);
 
   assert_cmpstr_free_lhs (flatpak_transaction_progress_get_status (progress),
                           ==, "Initializing");
@@ -3134,21 +3137,9 @@ op_done (FlatpakTransaction          *transaction,
          const char                  *commit,
          int                          result)
 {
-  g_auto(GStrv) refs = NULL;
-
-  refs = g_new0 (gchar *, 4);
-  refs[0] = g_strdup_printf ("runtime/org.test.Platform/%s/master",
-                             flatpak_get_default_arch ());
-  refs[1] = g_strdup_printf ("app/org.test.Hello/%s/master",
-                             flatpak_get_default_arch ());
-  refs[2] = g_strdup_printf ("runtime/org.test.Hello.Locale/%s/master",
-                             flatpak_get_default_arch ());
-  refs[3] = NULL;
-
   op_done_count++;
 
-  g_assert_cmpint (flatpak_transaction_operation_get_operation_type (op), ==, FLATPAK_TRANSACTION_OPERATION_INSTALL);
-  g_assert_true (g_strv_contains ((const gchar * const *) refs, flatpak_transaction_operation_get_ref (op)));
+  assert_expected_install_op (op);
 
   g_assert_cmpint (result, ==, 0);
 }
@@ -3642,7 +3633,7 @@ _is_remote_in_installation (FlatpakInstallation *installation,
   g_assert_no_error (error);
   g_assert_nonnull (remotes);
 
-  for (guint i = 0; i < remotes->len; ++i)
+  for (size_t i = 0; i < remotes->len; ++i)
     {
       FlatpakRemote *remote = g_ptr_array_index (remotes, i);
       if (g_strcmp0 (remote_name, flatpak_remote_get_name (remote)) == 0)
@@ -4334,7 +4325,7 @@ test_instance (void)
   g_autoptr(GPtrArray) instances = NULL;
   g_autoptr(FlatpakInstance) instance = NULL;
   GKeyFile *info;
-  int i;
+  size_t i;
   g_autofree char *app = NULL;
   g_autofree char *runtime = NULL;
   TestInstanceContext context = { NULL, 0, 0, FALSE };
@@ -4402,7 +4393,7 @@ test_instance (void)
       if (strcmp (flatpak_instance_get_id (instance), flatpak_instance_get_id (instance2)) == 0)
         break;
     }
-  g_assert_cmpint (i, <, instances->len);
+  g_assert_cmpuint (i, <, instances->len);
   g_clear_pointer (&instances, g_ptr_array_unref);
 
   g_assert_true (flatpak_instance_is_running (instance));
@@ -5002,7 +4993,7 @@ test_transaction_no_runtime (void)
   g_autoptr(GBytes) data = NULL;
   FlatpakRemote *remote = NULL;
   g_autoptr(GPtrArray) remotes = NULL;
-  int i;
+  size_t i;
 
   inst = flatpak_installation_new_user (NULL, &error);
   g_assert_no_error (error);

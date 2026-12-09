@@ -264,7 +264,7 @@ get_config_from_opts (FlatpakDir *dir, const char *remote_name, gboolean *change
 
   if (opt_authenticator_options)
     {
-      for (int i = 0; opt_authenticator_options[i] != NULL; i++)
+      for (size_t i = 0; opt_authenticator_options[i] != NULL; i++)
         {
           g_auto(GStrv) split = g_strsplit (opt_authenticator_options[i], "=", 2);
           g_autofree char *key = g_strdup_printf ("xa.authenticator-options.%s", split[0]);
@@ -360,7 +360,7 @@ flatpak_complete_remote_modify (FlatpakCompletion *completion)
 {
   g_autoptr(GOptionContext) context = NULL;
   g_autoptr(GPtrArray) dirs = NULL;
-  int i;
+  size_t i;
 
   context = g_option_context_new ("");
   g_option_context_add_main_entries (context, common_options, NULL);
@@ -380,7 +380,7 @@ flatpak_complete_remote_modify (FlatpakCompletion *completion)
       for (i = 0; i < dirs->len; i++)
         {
           FlatpakDir *dir = g_ptr_array_index (dirs, i);
-          int j;
+          size_t j;
           g_auto(GStrv) remotes = flatpak_dir_list_remotes (dir, NULL, NULL);
           if (remotes == NULL)
             return FALSE;

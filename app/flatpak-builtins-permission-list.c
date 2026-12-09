@@ -66,7 +66,7 @@ list_table (XdpDbusPermissionStore *store,
   const char *one_id[2];
   g_auto(GStrv) store_ids = NULL;
   char **ids;
-  int i;
+  size_t i;
 
   if (id)
     {
@@ -174,7 +174,7 @@ flatpak_builtin_permission_list (int argc, char **argv,
     return FALSE;
 
   printer = flatpak_table_printer_new ();
-  int i;
+  size_t i;
 
   i = 0;
   flatpak_table_printer_set_column_title (printer, i++, _("Table"));
@@ -195,9 +195,9 @@ flatpak_builtin_permission_list (int argc, char **argv,
       if (tables == NULL)
         return FALSE;
 
-      for (i = 0; tables[i]; i++)
+      for (size_t t = 0; tables[t]; t++)
         {
-          if (!list_table (store, tables[i], NULL, printer, error))
+          if (!list_table (store, tables[t], NULL, printer, error))
             return FALSE;
         }
     }
@@ -213,7 +213,7 @@ flatpak_complete_permission_list (FlatpakCompletion *completion)
   g_autoptr(GOptionContext) context = NULL;
   g_autoptr(GDBusConnection) session_bus = NULL;
   XdpDbusPermissionStore *store = NULL;
-  int i;
+  size_t i;
 
   context = g_option_context_new ("");
 

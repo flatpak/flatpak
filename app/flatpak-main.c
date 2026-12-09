@@ -247,7 +247,7 @@ check_environment (void)
   gboolean has_user = FALSE;
   g_autofree char *system_exports = NULL;
   g_autofree char *user_exports = NULL;
-  int i;
+  size_t i;
   int rows, cols;
 
   /* Only print warnings on ttys */
@@ -385,7 +385,7 @@ flatpak_option_context_parse (GOptionContext     *context,
   if (!(flags & FLATPAK_BUILTIN_FLAG_NO_DIR))
     {
       dirs = g_ptr_array_new_with_free_func ((GDestroyNotify) g_object_unref);
-      int i;
+      size_t i;
 
       if (!(flags & FLATPAK_BUILTIN_FLAG_ONE_DIR))
         {
@@ -557,7 +557,8 @@ static const char *
 find_similar_command (const char *word,
                       gboolean   *option)
 {
-  int i, d, k;
+  size_t i, k;
+  int d;
   const char *suggestion;
   GOptionEntry *entries[3] = { global_entries, empty_entries, user_entries };
 
@@ -732,7 +733,7 @@ flatpak_run (int      argc,
               if (opt_supported_arches)
                 {
                   const char **arches = flatpak_get_arches ();
-                  int i;
+                  size_t i;
                   for (i = 0; arches[i] != NULL; i++)
                     g_print ("%s\n", arches[i]);
                   return EXIT_SUCCESS;
@@ -741,7 +742,7 @@ flatpak_run (int      argc,
               if (opt_gl_drivers)
                 {
                   const char **drivers = flatpak_get_gl_drivers ();
-                  int i;
+                  size_t i;
                   for (i = 0; drivers[i] != NULL; i++)
                     g_print ("%s\n", drivers[i]);
                   return EXIT_SUCCESS;
@@ -754,7 +755,7 @@ flatpak_run (int      argc,
                   paths = flatpak_get_system_base_dir_locations (NULL, &local_error);
                   if (paths)
                     {
-                      guint i;
+                      size_t i;
                       for (i = 0; i < paths->len; i++)
                         {
                           GFile *file = paths->pdata[i];
@@ -771,9 +772,9 @@ flatpak_run (int      argc,
                 {
                   g_autoptr(GPtrArray) installations = g_ptr_array_new_with_free_func (g_free);  /* (element-type GFile) */
                   GPtrArray *system_installation_locations;  /* (element-type GFile) */
-                  const gchar * const *xdg_data_dirs = g_get_system_data_dirs ();
+                  const char * const *xdg_data_dirs = g_get_system_data_dirs ();
                   g_autoptr(GPtrArray) new_dirs = g_ptr_array_new_with_free_func (g_free);  /* (element-type filename) */
-                  g_autofree gchar *new_dirs_joined = NULL;
+                  g_autofree char *new_dirs_joined = NULL;
 
                   /* Work out the set of installations we want in the environment. */
                   if (!opt_print_system_only)
@@ -796,8 +797,8 @@ flatpak_run (int      argc,
                    * ones which are already listed in @xdg_data_dirs. */
                   for (gsize i = 0; i < installations->len; i++)
                     {
-                      g_autofree gchar *share_path = g_build_filename (installations->pdata[i], "exports", "share", NULL);
-                      g_autofree gchar *share_path_with_slash = g_strconcat (share_path, "/", NULL);
+                      g_autofree char *share_path = g_build_filename (installations->pdata[i], "exports", "share", NULL);
+                      g_autofree char *share_path_with_slash = g_strconcat (share_path, "/", NULL);
 
                       if (g_strv_contains (xdg_data_dirs, share_path) || g_strv_contains (xdg_data_dirs, share_path_with_slash))
                         continue;
@@ -811,7 +812,7 @@ flatpak_run (int      argc,
                   g_ptr_array_add (new_dirs, NULL);
 
                   /* Print in a format suitable for a system environment generator. */
-                  new_dirs_joined = g_strjoinv (":", (gchar **) new_dirs->pdata);
+                  new_dirs_joined = g_strjoinv (":", (char **) new_dirs->pdata);
                   g_print ("XDG_DATA_DIRS=%s\n", new_dirs_joined);
 
                   return EXIT_SUCCESS;
