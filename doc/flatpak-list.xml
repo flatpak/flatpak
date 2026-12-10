@@ -155,6 +155,15 @@
             </varlistentry>
 
             <varlistentry>
+                <term><option>--unused</option></term>
+
+                <listitem><para>
+                    List the unused runtimes and extensions that
+                    <command>flatpak uninstall --unused</command> would remove.
+                </para></listitem>
+            </varlistentry>
+
+            <varlistentry>
                 <term><option>--app-runtime=RUNTIME</option></term>
 
                 <listitem><para>

@@ -38,6 +38,7 @@ static gboolean opt_show_details;
 static gboolean opt_runtime;
 static gboolean opt_app;
 static gboolean opt_all;
+static gboolean opt_unused;
 static gboolean opt_json;
 static gboolean opt_bytes;
 static char *opt_arch;
@@ -50,6 +51,7 @@ static GOptionEntry options[] = {
   { "app", 0, 0, G_OPTION_ARG_NONE, &opt_app, N_("List installed applications"), NULL },
   { "arch", 0, 0, G_OPTION_ARG_STRING, &opt_arch, N_("Arch to show"), N_("ARCH") },
   { "all", 'a', 0, G_OPTION_ARG_NONE, &opt_all, N_("List all refs (including locale/debug)"), NULL },
+  { "unused", 0, 0, G_OPTION_ARG_NONE, &opt_unused, N_("List unused runtimes and extensions"), NULL },
   { "json", 'j', 0, G_OPTION_ARG_NONE, &opt_json, N_("Show output in JSON format"), NULL },
   { "bytes", 'b', 0, G_OPTION_ARG_NONE, &opt_bytes, N_("Show sizes in bytes"), NULL },
   { "app-runtime", 0, 0, G_OPTION_ARG_STRING, &opt_app_runtime, N_("List all applications using RUNTIME"), N_("RUNTIME") },
@@ -213,7 +215,7 @@ print_table_for_refs (gboolean      print_apps,
           g_autofree char *ref_arch = flatpak_decomposed_dup_arch (ref);
           g_autofree char *ref_branch = flatpak_decomposed_dup_branch (ref);
 
-          if (!opt_all &&
+          if (!opt_all && !opt_unused &&
               flatpak_decomposed_is_runtime (ref) &&
               flatpak_decomposed_id_is_subref (ref))
             {
@@ -388,10 +390,34 @@ print_installed_refs (gboolean      app,
       FlatpakDir *dir = g_ptr_array_index (dirs, i);
       g_autoptr(GPtrArray) refs = NULL;
 
-      refs = flatpak_dir_list_refs (dir, flatpak_kinds_from_bools (app, runtime),
-                                    cancellable, error);
-      if (refs == NULL)
-        return FALSE;
+      if (opt_unused)
+        {
+          g_auto(GStrv) unused = NULL;
+
+          if (!runtime || flatpak_dir_get_repo (dir) == NULL)
+            continue;
+
+          unused = flatpak_dir_list_unused_refs (dir, arch, NULL, NULL, NULL,
+                                                 FLATPAK_DIR_FILTER_NONE, cancellable, error);
+          if (unused == NULL)
+            return FALSE;
+
+          refs = g_ptr_array_new_with_free_func ((GDestroyNotify) flatpak_decomposed_unref);
+          for (size_t j = 0; unused[j] != NULL; j++)
+            {
+              FlatpakDecomposed *ref = flatpak_decomposed_new_from_ref (unused[j], error);
+              if (ref == NULL)
+                return FALSE;
+              g_ptr_array_add (refs, ref);
+            }
+        }
+      else
+        {
+          refs = flatpak_dir_list_refs (dir, flatpak_kinds_from_bools (app, runtime),
+                                        cancellable, error);
+          if (refs == NULL)
+            return FALSE;
+        }
 
       g_ptr_array_add (refs_array, refs_data_new (dir, refs));
     }
