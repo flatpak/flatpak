@@ -32,7 +32,13 @@ jobs:
 
       - name: Build release tarballs
         run: |
-          meson setup _build -Dsystem_dbus_proxy=xdg-dbus-proxy
+          # Test with the pinned bwrap without bundling its sources in the tarball.
+          meson subprojects download bubblewrap
+          meson setup _build-bwrap subprojects/bubblewrap -Dtests=false
+          meson compile -C _build-bwrap bwrap
+          meson setup _build \
+            -Dsystem_bubblewrap="$PWD/_build-bwrap/bwrap" \
+            -Dsystem_dbus_proxy=xdg-dbus-proxy
           meson dist -C _build --include-subprojects
 
       - name: Extract release information
