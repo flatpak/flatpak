@@ -546,6 +546,38 @@ test_context_bus_policy_args (void)
   g_assert_cmpint (GPOINTER_TO_INT (value), ==, FLATPAK_POLICY_NONE);
 }
 
+static void
+test_context_a11y_bus_policy_metadata (void)
+{
+  g_autoptr(FlatpakContext) context = flatpak_context_new ();
+  g_autoptr(FlatpakContext) loaded = flatpak_context_new ();
+  g_autoptr(GKeyFile) metadata = g_key_file_new ();
+  g_autoptr(FlatpakBwrap) proxy = flatpak_bwrap_new (flatpak_bwrap_empty_env);
+  g_autoptr(GError) error = NULL;
+  const char *group = FLATPAK_METADATA_GROUP_A11Y_BUS_POLICY;
+
+  context_parse_args (context, &error, "--a11y-own-name=org.example.App.Sandboxed.*", NULL);
+  g_assert_no_error (error);
+  flatpak_context_save_metadata (context, FALSE, metadata);
+  g_key_file_set_string (metadata, group, "org.example.Other", "talk");
+
+  g_assert_true (flatpak_context_load_metadata (loaded, metadata, &error));
+  g_assert_no_error (error);
+  flatpak_context_add_bus_filters (loaded, "org.example.App", FLATPAK_A11Y_BUS, FALSE, proxy);
+  g_assert_true (g_ptr_array_find_with_equal_func (proxy->argv, "--own=org.example.App.Sandboxed.*", g_str_equal, NULL));
+  g_assert_false (g_hash_table_contains (loaded->a11y_bus_policy, "org.example.Other"));
+
+  g_key_file_set_string (metadata, group, "org.example.App.Sandboxed.*", "none");
+  g_assert_true (flatpak_context_load_metadata (loaded, metadata, &error));
+  g_assert_no_error (error);
+  flatpak_context_save_metadata (loaded, TRUE, metadata);
+  g_assert_false (g_key_file_has_group (metadata, group));
+
+  g_key_file_set_string (metadata, group, "invalid", "own");
+  g_assert_false (flatpak_context_load_metadata (loaded, metadata, &error));
+  g_assert_error (error, G_OPTION_ERROR, G_OPTION_ERROR_FAILED);
+}
+
 const char *invalid_path_args[] = {
   "--filesystem=/\033[J:ro",
   "--filesystem=/\033[J",
@@ -1137,6 +1169,7 @@ main (int argc, char *argv[])
   g_test_add_func ("/context/merge-fs", test_context_merge_fs);
   g_test_add_func ("/context/persist-trailing-slash", test_persist_trailing_slash);
   g_test_add_func ("/context/bus-policy-args", test_context_bus_policy_args);
+  g_test_add_func ("/context/a11y-bus-policy-metadata", test_context_a11y_bus_policy_metadata);
   g_test_add_func ("/context/validate-path-args", test_validate_path_args);
   g_test_add_func ("/context/validate-path-meta", test_validate_path_meta);
   g_test_add_func ("/context/devices", test_devices);

@@ -1079,7 +1079,7 @@ append_bus (GPtrArray  *talk,
 
       if (g_strcmp0 (value, "own") == 0)
         g_ptr_array_add (own, g_strdup (key));
-      else
+      else if (talk != NULL)
         g_ptr_array_add (talk, g_strdup (key));
     }
 }
@@ -1203,6 +1203,7 @@ print_permissions (FlatpakCliTransaction *self,
   g_autoptr(GPtrArray) session_bus_own = g_ptr_array_new_with_free_func (g_free);
   g_autoptr(GPtrArray) system_bus_talk = g_ptr_array_new_with_free_func (g_free);
   g_autoptr(GPtrArray) system_bus_own = g_ptr_array_new_with_free_func (g_free);
+  g_autoptr(GPtrArray) a11y_bus_own = g_ptr_array_new_with_free_func (g_free);
   g_autoptr(GPtrArray) tags = g_ptr_array_new_with_free_func (g_free);
   g_autoptr(FlatpakTablePrinter) printer = NULL;
   int max_permission_width;
@@ -1236,6 +1237,8 @@ print_permissions (FlatpakCliTransaction *self,
               metadata, old_metadata, FLATPAK_METADATA_GROUP_SESSION_BUS_POLICY);
   append_bus (system_bus_talk, system_bus_own,
               metadata, old_metadata, FLATPAK_METADATA_GROUP_SYSTEM_BUS_POLICY);
+  append_bus (NULL, a11y_bus_own,
+              metadata, old_metadata, FLATPAK_METADATA_GROUP_A11Y_BUS_POLICY);
   append_tags (tags, metadata, old_metadata);
 
   j = 1;
@@ -1249,6 +1252,8 @@ print_permissions (FlatpakCliTransaction *self,
     g_ptr_array_add (permissions, g_strdup_printf ("system dbus access [%d]", j++));
   if (system_bus_own->len > 0)
     g_ptr_array_add (permissions, g_strdup_printf ("system bus ownership [%d]", j++));
+  if (a11y_bus_own->len > 0)
+    g_ptr_array_add (permissions, g_strdup_printf ("accessibility bus ownership [%d]", j++));
   if (usb->len > 0)
     g_ptr_array_add (permissions, g_strdup_printf ("USB portal access [%d]", j++));
   if (tags->len > 0)
@@ -1312,6 +1317,8 @@ print_permissions (FlatpakCliTransaction *self,
     print_perm_line (j++, system_bus_talk, cols);
   if (system_bus_own->len > 0)
     print_perm_line (j++, system_bus_own, cols);
+  if (a11y_bus_own->len > 0)
+    print_perm_line (j++, a11y_bus_own, cols);
   if (usb->len > 0)
     print_perm_line (j++, usb, cols);
   if (tags->len > 0)
