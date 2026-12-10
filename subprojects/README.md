@@ -12,7 +12,9 @@ bubblewrap
 Upstream: <https://github.com/containers/bubblewrap>
 
 To use a system copy instead, configure with `-Dsystem_bubblewrap=bwrap`
-or similar.
+or similar. On Linux 5.12 and newer, bubblewrap 0.13.0 and newer can use
+`mount_setattr()` to avoid a race when setting up trigger sandboxes while
+other processes are unmounting filesystems.
 
 To update the suggested version, edit bubblewrap.wrap.
 
