@@ -45,6 +45,8 @@
         </para>
         <para>
             By default, the output is formatted in a friendly format.
+            Masked applications and runtimes are marked as such,
+            including extensions whose parent is masked.
             If you specify any of the <option>--show-…</option> or
             <option>--file-access</option> options, the output is instead
             formatted in a machine-readable format.
