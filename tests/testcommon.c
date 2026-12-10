@@ -10,8 +10,36 @@
 #include "flatpak-utils-private.h"
 #include "flatpak-appdata-private.h"
 #include "flatpak-progress-private.h"
+#include "flatpak-repo-utils-private.h"
 #include "flatpak-run-private.h"
 #include "flatpak-run-x11-private.h"
+
+static void
+test_summary_match_subrefs (void)
+{
+  const char *refs[] = {
+    "app/org.test.Ext.A/x86_64/stable",
+    "runtime/org.test.Ext.A.Debug/x86_64/stable",
+    "runtime/org.test.Ext.A/aarch64/stable",
+    "runtime/org.test.Ext.A/x86_64/beta",
+    "runtime/org.test.Ext.A/x86_64/stable",
+    "runtime/org.test.Ext.B/x86_64/stable",
+    "runtime/org.test.Extra.C/x86_64/stable",
+  };
+  GVariantBuilder entries;
+  g_autoptr(FlatpakDecomposed) parent = flatpak_decomposed_new_from_ref ("runtime/org.test.Ext/x86_64/stable", NULL);
+  g_autoptr(GVariant) summary = NULL;
+  g_autoptr(GPtrArray) matches = NULL;
+
+  g_variant_builder_init (&entries, G_VARIANT_TYPE ("a(s(taya{sv}))"));
+  for (size_t i = 0; i < G_N_ELEMENTS (refs); i++)
+    g_variant_builder_add (&entries, "(s(taya{sv}))", refs[i], (guint64) 0, NULL, NULL);
+  summary = g_variant_ref_sink (g_variant_new ("(a(s(taya{sv}))a{sv})", &entries, NULL));
+  matches = flatpak_summary_match_subrefs (summary, NULL, parent);
+  g_assert_cmpuint (matches->len, ==, 2);
+  g_assert_cmpstr (flatpak_decomposed_get_ref (matches->pdata[0]), ==, refs[4]);
+  g_assert_cmpstr (flatpak_decomposed_get_ref (matches->pdata[1]), ==, refs[5]);
+}
 
 static void
 test_has_path_prefix (void)
@@ -1522,6 +1550,7 @@ main (int argc, char *argv[])
   g_test_add_func ("/common/dconf-paths", test_dconf_paths);
   g_test_add_func ("/common/strv-sort-by-length", test_strv_sort_by_length);
   g_test_add_func ("/common/decompose-ref", test_decompose);
+  g_test_add_func ("/common/summary-match-subrefs", test_summary_match_subrefs);
   g_test_add_func ("/common/describe-invalid-char", test_describe_invalid_char);
   g_test_add_func ("/common/envp-cmp", test_envp_cmp);
   g_test_add_func ("/common/needs-quoting", test_needs_quoting);
