@@ -100,6 +100,9 @@ void          flatpak_bwrap_child_setup (GArray *fd_array,
                                          gboolean close_fd_workaround);
 
 int           flatpak_bwrap_add_sync_fd (FlatpakBwrap *bwrap);
+gboolean      flatpak_bwrap_add_sync_args (FlatpakBwrap *bwrap,
+                                           int           lock_fd,
+                                           GError      **error);
 
 G_DEFINE_AUTOPTR_CLEANUP_FUNC (FlatpakBwrap, flatpak_bwrap_free)
 

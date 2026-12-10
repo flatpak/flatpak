@@ -21,6 +21,7 @@
 #include "config.h"
 
 #include <fcntl.h>
+#include <sys/file.h>
 #include <unistd.h>
 
 #include "flatpak-json-backports-private.h"
@@ -508,6 +509,28 @@ flatpak_instance_get_apps_directory (void)
   return flatpak_instance_get_instances_directory ();
 }
 
+/* Keep the shared lock across both fork and exec until bubblewrap exits. */
+static int
+lock_per_app_dir (int fd)
+{
+  struct flock lock = { .l_type = F_RDLCK, .l_whence = SEEK_SET };
+
+#ifdef F_OFD_SETLKW
+  if (TEMP_FAILURE_RETRY (fcntl (fd, F_OFD_SETLKW, &lock)) == 0)
+    return 0;
+
+  if (errno != EINVAL)
+    return -1;
+#endif
+
+  /* Older kernels need flock for inheritance and a POSIX record lock
+   * for compatibility with older Flatpak garbage collectors. */
+  if (TEMP_FAILURE_RETRY (flock (fd, LOCK_SH)) < 0)
+    return -1;
+
+  return TEMP_FAILURE_RETRY (fcntl (fd, F_SETLKW, &lock));
+}
+
 /*
  * @app_id: $FLATPAK_ID
  * @lock_fd_out: (out) (not optional): Used to return a lock on the
@@ -527,13 +550,6 @@ flatpak_instance_ensure_per_app_dir (const char *app_id,
   g_autofree char *lock_path = NULL;
   g_autofree char *per_app_parent = NULL;
   g_autofree char *per_app_dir = NULL;
-  struct flock non_exclusive_lock =
-  {
-    .l_type = F_RDLCK,
-    .l_whence = SEEK_SET,
-    .l_start = 0,
-    .l_len = 0
-  };
 
   g_return_val_if_fail (app_id != NULL, FALSE);
   g_return_val_if_fail (lock_fd_out != NULL, FALSE);
@@ -556,21 +572,10 @@ flatpak_instance_ensure_per_app_dir (const char *app_id,
    * lock file that it contains (that would defeat the locking scheme).
    * Anyone cleaning up other members of per_app_dir must first verify
    * that it contains the lock file .ref, and take out an exclusive lock
-   * on it. */
-  lock_fd = open (lock_path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
-
-  /* As with the per-instance directories, there's a race here, because
-   * we can't atomically open and lock the lockfile. We work around
-   * that by only doing GC if the lockfile is "old".
-   *
-   * If we can't get the lock immediately, that'll be because some other
-   * process is trying to carry out garbage-collection, so we wait
-   * for it to finish. */
-  if (lock_fd < 0 ||
-      fcntl (lock_fd, F_SETLKW, &non_exclusive_lock) != 0)
-    return glnx_throw_errno_prefix (error,
-                                    _("Unable to lock %s"),
-                                    lock_path);
+   * on it. Bubblewrap needs only read access to the lock file. */
+  lock_fd = open (lock_path, O_RDONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+  if (lock_fd < 0 || lock_per_app_dir (lock_fd) < 0)
+    return glnx_throw_errno_prefix (error, _("Unable to lock %s"), lock_path);
 
   *lock_fd_out = g_steal_fd (&lock_fd);
   *lock_path_out = g_steal_pointer (&lock_path);
@@ -1038,8 +1043,11 @@ flatpak_instance_gc_per_app_dirs (const char *instance_id,
 
   /* We don't wait for the lock: we're just doing GC opportunistically.
    * If at least one instance is running, then we'll fail to get the
-   * exclusive lock. */
-  if (fcntl (per_app_dir_lock_fd, F_SETLK, &exclusive_lock) < 0)
+   * exclusive lock. Check the flock fallback first so we never block bubblewrap's
+   * --lock-file while a launcher still holds its inherited read lock.
+   * The POSIX lock conflicts with both OFD locks and older instances. */
+  if (flock (per_app_dir_lock_fd, LOCK_EX | LOCK_NB) < 0 ||
+      fcntl (per_app_dir_lock_fd, F_SETLK, &exclusive_lock) < 0)
     return glnx_throw_errno_prefix (error, "lock %s/.ref", per_app_dir);
 
   if (fstat (per_app_dir_lock_fd, &statbuf) < 0)

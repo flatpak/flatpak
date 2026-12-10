@@ -30,6 +30,7 @@
 #include <sys/personality.h>
 #include <grp.h>
 #include <unistd.h>
+#include <gio/gunixconnection.h>
 #include <gio/gunixfdlist.h>
 
 #include <glib/gi18n-lib.h>
@@ -70,6 +71,7 @@ void
 flatpak_bwrap_free (FlatpakBwrap *bwrap)
 {
   g_ptr_array_unref (bwrap->argv);
+  glnx_close_fd (&bwrap->sync_fds[0]);
   g_array_unref (bwrap->noinherit_fds);
   g_array_unref (bwrap->fds);
   g_strfreev (bwrap->envp);
@@ -571,8 +573,8 @@ flatpak_bwrap_child_setup_inherit_fds_cb (gpointer user_data)
   flatpak_bwrap_child_setup (fd_array, FALSE);
 }
 
-/* Add a --sync-fd argument for bwrap(1). Returns the write end of the pipe on
- * success, or -1 on error. */
+/* Return the write end of the lifetime pipe, or -1 on error. Its read
+ * end is passed to bubblewrap by flatpak_bwrap_add_sync_args(). */
 int
 flatpak_bwrap_add_sync_fd (FlatpakBwrap *bwrap)
 {
@@ -583,6 +585,51 @@ flatpak_bwrap_add_sync_fd (FlatpakBwrap *bwrap)
   if (pipe2 (bwrap->sync_fds, O_CLOEXEC) < 0)
     return -1;
 
-  flatpak_bwrap_add_args_data_fd (bwrap, "--sync-fd", bwrap->sync_fds[0], NULL);
   return bwrap->sync_fds[1];
+}
+
+/* Older bubblewrap versions can hold only one --sync-fd. If both the
+ * proxy pipe and a per-app lock need to stay open, queue their file
+ * descriptions on a Unix socket. Closing the receiving socket drops both
+ * references. Only bubblewrap's init process keeps the sync fd after setup. */
+gboolean
+flatpak_bwrap_add_sync_args (FlatpakBwrap *bwrap,
+                             int           lock_fd,
+                             GError      **error)
+{
+  glnx_autofd int pipe_fd = g_steal_fd (&bwrap->sync_fds[0]);
+  glnx_autofd int sender_fd = -1;
+  glnx_autofd int receiver_fd = -1;
+  g_autoptr(GSocket) socket = NULL;
+  g_autoptr(GSocketConnection) connection = NULL;
+  int pair[2];
+
+  if (lock_fd < 0)
+    {
+      if (pipe_fd >= 0)
+        flatpak_bwrap_add_args_data_fd (bwrap, "--sync-fd", g_steal_fd (&pipe_fd), NULL);
+
+      return TRUE;
+    }
+
+  if (pipe_fd < 0)
+    return flatpak_bwrap_add_args_data_fd_dup (bwrap, "--sync-fd", lock_fd, NULL, error);
+
+  if (socketpair (AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, pair) < 0)
+    return glnx_throw_errno_prefix (error, "socketpair");
+
+  sender_fd = pair[0];
+  receiver_fd = pair[1];
+  socket = g_socket_new_from_fd (sender_fd, error);
+  if (socket == NULL)
+    return FALSE;
+
+  g_steal_fd (&sender_fd);
+  connection = g_socket_connection_factory_create_connection (socket);
+  if (!g_unix_connection_send_fd (G_UNIX_CONNECTION (connection), pipe_fd, NULL, error) ||
+      !g_unix_connection_send_fd (G_UNIX_CONNECTION (connection), lock_fd, NULL, error))
+    return FALSE;
+
+  flatpak_bwrap_add_args_data_fd (bwrap, "--sync-fd", g_steal_fd (&receiver_fd), NULL);
+  return TRUE;
 }
