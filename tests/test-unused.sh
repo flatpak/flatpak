@@ -329,6 +329,7 @@ make_app_full APP_A USED_A USED_A_SDK2
 
 # Plain unused runtime
 make_runtime_full UNUSED_B
+finish_args[org.extension.UNUSED_B.Locale]="--metadata=ExtensionOf=ref=runtime/org.runtime.UNUSED_B/$ARCH/stable"
 
 # unused runtime with sdk
 make_runtime_full UNUSED_C UNUSED_B_SDK
@@ -401,6 +402,15 @@ ${test_builddir}/list-unused | sed s@^app/@@g | sed s@^runtime/@@g | sort > unus
 verify_unused
 
 ok "list unused regular"
+
+$FLATPAK list --system --unused --columns=ref | sort > cli-unused.txt
+diff -u unused.txt cli-unused.txt
+$FLATPAK list --system --unused --app --columns=ref > cli-unused-apps.txt
+assert_file_empty cli-unused-apps.txt
+$FLATPAK list --user --unused --columns=ref > cli-unused-user.txt
+assert_file_empty cli-unused-user.txt
+
+ok "flatpak list --unused"
 
 ${test_builddir}/list-unused --filter-autoprune | sed s@^app/@@g | sed s@^runtime/@@g | sort > autopruned.txt
 
