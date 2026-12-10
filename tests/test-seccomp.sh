@@ -99,4 +99,18 @@ for extra_argv in "" "--allow=multiarch"; do
   ok "prctl not blocked"
 done
 
+if [ -z "${FLATPAK_BWRAP:-}" ]; then
+  ok "# SKIP Bubblewrap path is required for the read-only /tmp test"
+elif ! python3 -c 'from os import memfd_create' 2>/dev/null; then
+  ok "# SKIP Python with os.memfd_create is required"
+elif ! python3 -c 'import os; os.close(os.memfd_create("flatpak-test"))' 2>/dev/null; then
+  ok "# SKIP memfd_create is unavailable"
+else
+  # Keep the test installation and app data writable inside a read-only /tmp.
+  "$FLATPAK_BWRAP" --bind / / --dev-bind /dev /dev --bind /tmp /tmp \
+    --bind "$TEST_DATA_DIR" "$TEST_DATA_DIR" --remount-ro /tmp \
+    -- "$FLATPAK" run --command=bash org.test.Hello -c :
+  ok "seccomp filter can be exported with a read-only /tmp"
+fi
+
 done_testing
