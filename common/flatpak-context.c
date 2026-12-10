@@ -2804,7 +2804,8 @@ parse_negated (const char *option, gboolean *negated)
 /*
  * Merge the FLATPAK_METADATA_GROUP_CONTEXT,
  * FLATPAK_METADATA_GROUP_SESSION_BUS_POLICY,
- * FLATPAK_METADATA_GROUP_SYSTEM_BUS_POLICY and
+ * FLATPAK_METADATA_GROUP_SYSTEM_BUS_POLICY,
+ * FLATPAK_METADATA_GROUP_A11Y_BUS_POLICY and
  * FLATPAK_METADATA_GROUP_ENVIRONMENT groups, and all groups starting
  * with FLATPAK_METADATA_GROUP_PREFIX_POLICY, from metakey into context.
  *
@@ -2954,6 +2955,25 @@ flatpak_context_load_metadata (FlatpakContext *context,
         }
     }
 
+  if (g_key_file_has_group (metakey, FLATPAK_METADATA_GROUP_A11Y_BUS_POLICY))
+    {
+      g_auto(GStrv) keys = g_key_file_get_keys (metakey, FLATPAK_METADATA_GROUP_A11Y_BUS_POLICY, NULL, NULL);
+
+      for (i = 0; keys[i] != NULL; i++)
+        {
+          const char *key = keys[i];
+          g_autofree char *value = g_key_file_get_string (metakey, FLATPAK_METADATA_GROUP_A11Y_BUS_POLICY, key, NULL);
+
+          if (!flatpak_verify_dbus_name (key, error))
+            return FALSE;
+
+          if (g_strcmp0 (value, "own") == 0)
+            flatpak_context_set_a11y_bus_policy (context, key, FLATPAK_POLICY_OWN);
+          else if (g_strcmp0 (value, "none") == 0)
+            flatpak_context_set_a11y_bus_policy (context, key, FLATPAK_POLICY_NONE);
+        }
+    }
+
   if (g_key_file_has_group (metakey, FLATPAK_METADATA_GROUP_ENVIRONMENT))
     {
       g_auto(GStrv) keys = NULL;
@@ -3097,7 +3117,8 @@ flatpak_context_save_usb_devices (GHashTable *devices, GKeyFile *keyfile, const 
 /*
  * Save the FLATPAK_METADATA_GROUP_CONTEXT,
  * FLATPAK_METADATA_GROUP_SESSION_BUS_POLICY,
- * FLATPAK_METADATA_GROUP_SYSTEM_BUS_POLICY and
+ * FLATPAK_METADATA_GROUP_SYSTEM_BUS_POLICY,
+ * FLATPAK_METADATA_GROUP_A11Y_BUS_POLICY and
  * FLATPAK_METADATA_GROUP_ENVIRONMENT groups, and all groups starting
  * with FLATPAK_METADATA_GROUP_PREFIX_POLICY, into metakey
  */

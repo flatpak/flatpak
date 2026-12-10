@@ -994,6 +994,16 @@ sockets=!x11;x11;if:x11:!has-wayland;
                 However, the app has no permissions by default.
             </para>
         </refsect2>
+        <refsect2 id="accessibility-bus-policy-metadata">
+            <title>[Accessibility Bus Policy]</title>
+            <para>
+                Each key in this group is a well-known D-Bus name or a prefix
+                ending in <literal>.*</literal>. A value of <option>own</option>
+                allows the application to own the matching names on the
+                accessibility bus. An override can use <option>none</option>
+                to remove an ownership permission for the same key.
+            </para>
+        </refsect2>
         <refsect2 id="environment-metadata">
             <title>[Environment]</title>
             <para>
