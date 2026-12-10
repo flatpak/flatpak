@@ -68,4 +68,17 @@ assert_file_has_content info "^Hello world test app: org\.test\.Hello - Print a 
 
 ok "info (name header)"
 
+${FLATPAK} ${U} mask 'app/org.test.Hell*//master'
+${FLATPAK} ${U} info org.test.Hello > info
+assert_file_has_content info 'Masked: yes$'
+${FLATPAK} ${U} info org.test.Hello.Locale > info
+assert_file_has_content info 'Masked: yes$'
+${FLATPAK} ${U} info org.test.Platform > info
+assert_not_file_has_content info 'Masked:'
+${FLATPAK} ${U} mask --remove 'app/org.test.Hell*//master'
+${FLATPAK} ${U} info org.test.Hello > info
+assert_not_file_has_content info 'Masked:'
+
+ok "info shows effective masks"
+
 done_testing

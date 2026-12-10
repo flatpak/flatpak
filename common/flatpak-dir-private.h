@@ -511,6 +511,9 @@ GFile *               flatpak_dir_get_unmaintained_extension_dir_if_exists  (Fla
                                                                              GCancellable                  *cancellable);
 gboolean              flatpak_dir_ref_is_masked                             (FlatpakDir                    *self,
                                                                              const char                    *ref);
+gboolean              flatpak_dir_deploy_is_masked                          (FlatpakDir                    *self,
+                                                                             FlatpakDecomposed             *ref,
+                                                                             GBytes                        *deploy_data);
 gboolean              flatpak_dir_ref_is_pinned                             (FlatpakDir                    *self,
                                                                              const char                    *ref);
 FlatpakDecomposed *   flatpak_dir_find_remote_ref                           (FlatpakDir                    *self,

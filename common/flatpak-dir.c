@@ -11902,7 +11902,6 @@ flatpak_dir_needs_update_for_commit_and_subpaths (FlatpakDir        *self,
   g_autofree char *url = NULL;
   const char *installed_commit;
   const char *installed_alt_id;
-  const char *extension_of;
 
   g_assert (target_commit != NULL);
 
@@ -11930,12 +11929,7 @@ flatpak_dir_needs_update_for_commit_and_subpaths (FlatpakDir        *self,
     return TRUE;
 
   /* If masked, don't update */
-  if (flatpak_dir_ref_is_masked (self, flatpak_decomposed_get_ref (ref)))
-    return FALSE;
-
-  extension_of = flatpak_deploy_data_get_extension_of (deploy_data);
-  /* If the main ref is masked, don't update extensions of it (like .Locale or .Debug) */
-  if (extension_of && flatpak_dir_ref_is_masked (self, extension_of))
+  if (flatpak_dir_deploy_is_masked (self, ref, deploy_data))
     return FALSE;
 
   installed_commit = flatpak_deploy_data_get_commit (deploy_data);
@@ -17319,6 +17313,18 @@ flatpak_dir_ref_is_masked (FlatpakDir *self,
   g_autoptr(GRegex) masked = flatpak_dir_get_mask_regexp (self);
 
   return !flatpak_filters_allow_ref (NULL, masked, ref);
+}
+
+gboolean
+flatpak_dir_deploy_is_masked (FlatpakDir        *self,
+                              FlatpakDecomposed *ref,
+                              GBytes            *deploy_data)
+{
+  const char *extension_of = flatpak_deploy_data_get_extension_of (deploy_data);
+
+  /* Masking a ref also prevents updates to its extensions, such as .Locale. */
+  return flatpak_dir_ref_is_masked (self, flatpak_decomposed_get_ref (ref)) ||
+         (extension_of != NULL && flatpak_dir_ref_is_masked (self, extension_of));
 }
 
 static GRegex *

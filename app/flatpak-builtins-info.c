@@ -180,6 +180,7 @@ flatpak_builtin_info (int argc, char **argv, GCancellable *cancellable, GError *
       g_autofree char *latest = NULL;
       const char *xa_metadata = NULL;
       const char *collection_id = NULL;
+      gboolean masked = flatpak_dir_deploy_is_masked (dir, ref, deploy_data);
 
       flatpak_get_window_size (&rows, &cols);
 
@@ -225,6 +226,8 @@ flatpak_builtin_info (int argc, char **argv, GCancellable *cancellable, GError *
       if (collection_id != NULL)
         len = MAX (len, g_utf8_strlen (_("Collection:"), -1));
       len = MAX (len, g_utf8_strlen (_("Installation:"), -1));
+      if (masked)
+        len = MAX (len, g_utf8_strlen (_("Masked:"), -1));
       len = MAX (len, g_utf8_strlen (_("Installed Size:"), -1));
       if (flatpak_decomposed_is_app (ref))
         {
@@ -268,6 +271,8 @@ flatpak_builtin_info (int argc, char **argv, GCancellable *cancellable, GError *
       if (collection_id)
         print_aligned (len, _("Collection:"), collection_id);
       print_aligned (len, _("Installation:"), flatpak_dir_get_name_cached (dir));
+      if (masked)
+        print_aligned (len, _("Masked:"), _("yes"));
       print_aligned (len, _("Installed Size:"), formatted_size);
       if (flatpak_decomposed_is_app (ref))
         {
