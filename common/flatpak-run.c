@@ -648,6 +648,9 @@ flatpak_run_add_environment_args (FlatpakBwrap           *bwrap,
                                            app_info_path, error))
     return FALSE;
 
+  if (!flatpak_bwrap_add_sync_args (bwrap, per_app_dir_lock_fd, error))
+    return FALSE;
+
   if (exports_out)
     *exports_out = g_steal_pointer (&exports);
 

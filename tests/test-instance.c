@@ -18,6 +18,7 @@
 #include "config.h"
 
 #include <fcntl.h>
+#include <poll.h>
 #include <stdio.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -29,6 +30,7 @@
 #include <glib/gstdio.h>
 
 #include "flatpak.h"
+#include "flatpak-bwrap-private.h"
 #include "flatpak-instance-private.h"
 #include "flatpak-metadata-private.h"
 
@@ -223,6 +225,73 @@ test_gc (void)
   g_assert_true (WIFSIGNALED (wstatus));
   g_assert_cmpint (WTERMSIG (wstatus), ==, SIGTERM);
   g_spawn_close_pid (pid);
+}
+
+/* Arrange for GC of an old instance just after the launcher has executed
+ * bubblewrap, before bubblewrap has mounted /tmp or taken its --lock-file. */
+static void
+test_gc_during_launch (gconstpointer use_proxy)
+{
+  const char app_id[] = "com.example.Launching";
+  g_autoptr(GError) error = NULL;
+  g_autoptr(FlatpakBwrap) bwrap = flatpak_bwrap_new (NULL);
+  g_autofree char *app_lock = NULL;
+  g_autofree char *app_tmp = NULL;
+  g_autofree char *id = NULL;
+  g_autofree char *instance = NULL;
+  g_autofree char *private_dir = NULL;
+  g_autofree char *instance_lock = NULL;
+  g_autofree char *info = NULL;
+  glnx_autofd int app_fd = -1;
+  glnx_autofd int instance_fd = -1;
+  glnx_autofd int sync_fd = -1;
+  glnx_autofd int proxy_fd = -1;
+  struct utimbuf a_while_ago = {};
+
+  id = flatpak_instance_allocate_id (&instance, &private_dir, &instance_fd);
+  g_assert_nonnull (id);
+  info = g_build_filename (instance, "info", NULL);
+  g_file_set_contents (info, "[Application]\nname=com.example.Launching\n", -1, &error);
+  g_assert_no_error (error);
+  instance_lock = g_build_filename (instance, ".ref", NULL);
+  g_assert_no_errno (utime (instance_lock, &a_while_ago));
+  glnx_close_fd (&instance_fd);
+
+  flatpak_instance_ensure_per_app_dir (app_id, &app_fd, &app_lock, &error);
+  g_assert_no_error (error);
+  g_assert_cmpint (fcntl (app_fd, F_GETFL) & O_ACCMODE, ==, O_RDONLY);
+  flatpak_instance_ensure_per_app_tmp (app_id, app_fd, &app_tmp, &error);
+  g_assert_no_error (error);
+  g_assert_no_errno (utime (app_lock, &a_while_ago));
+
+  if (use_proxy)
+    {
+      proxy_fd = flatpak_bwrap_add_sync_fd (bwrap);
+      g_assert_cmpint (proxy_fd, >=, 0);
+    }
+
+  flatpak_bwrap_add_sync_args (bwrap, app_fd, &error);
+  g_assert_no_error (error);
+  g_assert_cmpuint (bwrap->argv->len, ==, 2);
+  g_assert_cmpstr (g_ptr_array_index (bwrap->argv, 0), ==, "--sync-fd");
+  sync_fd = dup (atoi (g_ptr_array_index (bwrap->argv, 1)));
+  g_assert_cmpint (sync_fd, >=, 0);
+  g_clear_pointer (&bwrap, flatpak_bwrap_free);
+  glnx_close_fd (&app_fd);
+
+  flatpak_instance_iterate_all_and_gc (NULL);
+  g_assert_false (g_file_test (instance, G_FILE_TEST_EXISTS));
+  g_assert_true (g_file_test (app_tmp, G_FILE_TEST_IS_DIR));
+
+  if (use_proxy)
+    {
+      struct pollfd poll_fd = { .fd = proxy_fd };
+
+      g_assert_cmpint (poll (&poll_fd, 1, 0), ==, 0);
+      glnx_close_fd (&sync_fd);
+      g_assert_cmpint (poll (&poll_fd, 1, 0), ==, 1);
+      g_assert_cmpint (poll_fd.revents, ==, POLLERR);
+    }
 }
 
 static void
@@ -506,6 +575,9 @@ main (int argc, char *argv[])
   isolated_test_dir_global_setup ();
 
   g_test_add_func ("/instance/gc", test_gc);
+  g_test_add_data_func ("/instance/gc-during-launch", NULL, test_gc_during_launch);
+  g_test_add_data_func ("/instance/gc-during-launch-with-proxy", GINT_TO_POINTER (TRUE),
+                        test_gc_during_launch);
   g_test_add_func ("/instance/claim-per-app-temp-directory",
                    test_claim_per_app_temp_directory);
 
