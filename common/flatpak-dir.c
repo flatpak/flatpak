@@ -12448,7 +12448,8 @@ flatpak_dir_collect_deployed_refs (FlatpakDir   *self,
   if (!g_file_query_exists (dir, cancellable))
     return TRUE;
 
-  dir_enum = g_file_enumerate_children (dir, OSTREE_GIO_FAST_QUERYINFO,
+  dir_enum = g_file_enumerate_children (dir,
+                                        G_FILE_ATTRIBUTE_STANDARD_NAME "," G_FILE_ATTRIBUTE_STANDARD_TYPE,
                                         G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
                                         cancellable,
                                         error);
