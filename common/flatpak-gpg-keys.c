@@ -554,6 +554,7 @@ flatpak_gpg_keys_validate_binding (OstreeRepo    *repo,
                    key != NULL && uid != NULL;
                    uid = uid->next)
                 {
+                  g_autoptr(GHashTable) certification_trust = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
                   gboolean trust_this_uid = FALSE;
 
                   /* We ignore key->tofu as we have a trust authority we can
@@ -602,6 +603,19 @@ flatpak_gpg_keys_validate_binding (OstreeRepo    *repo,
                                now_secs,
                                signature->status);
 
+                      const char *issuer;
+
+#ifdef HAVE_GPGME_KEY_SIG_T_FPR
+                      if (signature->fpr == NULL)
+                        {
+                          g_debug ("    Skipping signature as fingerprint unknown, and we can’t compare by key IDs only due to collisions");
+                          continue;
+                        }
+                      issuer = signature->fpr;
+#else
+                      issuer = signature->keyid;
+#endif
+
                       if (signature->revoked)
                         {
                           /* Revoked signatures don’t behave exactly how you’d
@@ -613,17 +627,10 @@ flatpak_gpg_keys_validate_binding (OstreeRepo    *repo,
                            * been revoked. If we see the packets in the opposite
                            * order it means there was a subsequent re-signing
                            * which supersedes the revocation. */
-                          g_debug ("    Removing key as signature has been revoked");
-                          trust_this_uid = FALSE;
+                          g_debug ("    Removing certification from this issuer as it has been revoked");
+                          g_hash_table_replace (certification_trust, g_strdup (issuer), GINT_TO_POINTER (FALSE));
                           continue;
                         }
-#ifdef HAVE_GPGME_KEY_SIG_T_FPR
-                      else if (signature->fpr == NULL)
-                        {
-                          g_debug ("    Skipping signature as fingerprint unknown, and we can’t compare by key IDs only due to collisions");
-                          continue;
-                        }
-#endif
                       else if (signature->expired ||
                                (signature->expires != 0 && signature->expires < now_secs) ||
                                signature->invalid || signature->status != GPG_ERR_NO_ERROR)
@@ -632,22 +639,27 @@ flatpak_gpg_keys_validate_binding (OstreeRepo    *repo,
                           continue;
                         }
 
-#ifdef HAVE_GPGME_KEY_SIG_T_FPR
-                      if (g_hash_table_contains (trust_root, signature->fpr))
-#else
-                      if (g_hash_table_contains (trust_root, signature->keyid))
-#endif
+                      if (g_hash_table_contains (trust_root, issuer))
                         {
                           g_debug ("    Signing key is in trusted root");
-                          trust_this_uid = TRUE;
-                          continue;
+                          g_hash_table_replace (certification_trust, g_strdup (issuer), GINT_TO_POINTER (TRUE));
                         }
                     }
 
-                  /* If we have a later valid signature (which leads back to the
-                   * trust root) than any invalid, untrusted or revoked
-                   * signatures, then we can trust this UID and hence the whole
-                   * key. */
+                  GHashTableIter certification_iter;
+                  void *issuer, *trusted;
+                  g_hash_table_iter_init (&certification_iter, certification_trust);
+                  while (g_hash_table_iter_next (&certification_iter, &issuer, &trusted))
+                    {
+                      if (GPOINTER_TO_INT (trusted))
+                        {
+                          trust_this_uid = TRUE;
+                          break;
+                        }
+                    }
+
+                  /* If any trusted certification remains after applying
+                   * revocations, trust this UID and hence the whole key. */
                   if (trust_this_uid)
                     {
                       g_ptr_array_add (successfully_imported_fingerprints, g_strdup (key->fpr));
