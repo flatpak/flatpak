@@ -12730,6 +12730,9 @@ flatpak_dir_undeploy (FlatpakDir        *self,
                                cancellable, &local_error))
         break;
 
+      if (errno == EXDEV && (force_remove || !deploy_dir_is_locked (checkoutdir)))
+        return flatpak_rm_rf (checkoutdir, cancellable, error);
+
       if (!g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_EXISTS) || retry >= 10)
         {
           g_propagate_error (error, g_steal_pointer (&local_error));
