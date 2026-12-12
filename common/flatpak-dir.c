@@ -7271,6 +7271,7 @@ flatpak_dir_pull (FlatpakDir                           *self,
   g_autoptr(GPtrArray) subdirs_arg = NULL;
   g_auto(GLnxLockFile) lock = { 0, };
   g_autofree char *current_checksum = NULL;
+  g_autoptr(GError) original_pull_error = NULL;
   gboolean tried_updating_gpg_keys = FALSE;
 
   if (!flatpak_dir_ensure_repo (self, cancellable, error))
@@ -7382,13 +7383,17 @@ flatpak_dir_pull (FlatpakDir                           *self,
       if (tried_updating_gpg_keys ||
           !error_indicates_should_update_gpg_keys (pull_error))
         {
-          g_propagate_error (error, g_steal_pointer (&pull_error));
+          if (original_pull_error != NULL)
+            g_propagate_error (error, g_steal_pointer (&original_pull_error));
+          else
+            g_propagate_error (error, g_steal_pointer (&pull_error));
           g_prefix_error (error, _("While pulling %s from remote %s: "), ref, state->remote_name);
           goto out;
         }
 
       g_info ("Failed to verify commit GPG signature, will try to update keyring: %s",
               pull_error->message);
+      original_pull_error = g_error_copy (pull_error);
       tried_updating_gpg_keys = TRUE;
       ostree_repo_abort_transaction (repo, cancellable, NULL);
 
