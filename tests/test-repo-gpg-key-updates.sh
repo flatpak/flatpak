@@ -945,13 +945,15 @@ GPG_KEYS_URL="https://127.0.0.1:${https_port}/${REPONAME}.published.gpg"
 ${FLATPAK} build-update-repo ${BUILD_UPDATE_REPO_FLAGS-} ${FL_GPGARGS} --gpg-keys-url="${GPG_KEYS_URL}" repos/${REPONAME} >&2
 
 # Installation of the updated app should now fail.
-if ${FLATPAK} ${U} update -y org.test.Hello >&2; then
+if ${FLATPAK} ${U} update -y org.test.Hello > update-output 2>&1; then
     assert_not_reached "Installing an app signed with a new primary key which is expired should not work"
 fi
+assert_log_has_gpg_signature_error update-output
 
 # Check that the expired primary key *has* been imported locally
 temp_homedir="$(mktemp -d "${test_tmpdir}/gnupgXXXXXX")"
 ${GPG} --homedir "${temp_homedir}" --import-options show-only --import "$FL_DIR/repo/${REPONAME}-repo.trustedkeys.gpg" > updated-local-keyring 2>&1
+assert_file_has_content updated-local-keyring "^pub:e:[^:]*:[^:]*:${NEW_KEY_FINGERPRINT: -16}:"
 assert_file_has_content updated-local-keyring "^fpr:::::::::${NEW_KEY_FINGERPRINT}:$"
 rm -rf "${temp_homedir}"
 
