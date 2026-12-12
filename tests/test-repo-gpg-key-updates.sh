@@ -948,7 +948,7 @@ ${FLATPAK} build-update-repo ${BUILD_UPDATE_REPO_FLAGS-} ${FL_GPGARGS} --gpg-key
 if ${FLATPAK} ${U} update -y org.test.Hello > update-output 2>&1; then
     assert_not_reached "Installing an app signed with a new primary key which is expired should not work"
 fi
-assert_log_has_gpg_signature_error update-output
+assert_file_has_content update-output "BAD signature"
 
 # Check that the expired primary key *has* been imported locally
 temp_homedir="$(mktemp -d "${test_tmpdir}/gnupgXXXXXX")"
