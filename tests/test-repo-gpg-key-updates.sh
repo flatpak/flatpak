@@ -1291,7 +1291,7 @@ ORIGINAL_SUBKEY_FINGERPRINT="$(${GPG} --homedir "${FL_GPG_HOMEDIR}" --list-keys 
 # Add a new signing subkey to the keyring and publish it on the web server
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --passphrase "" --quick-add-key "${FL_GPG_FINGERPRINT}" default sign
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --output repos/${REPONAME}.published.gpg --armor --export "${FL_GPG_FINGERPRINT}"
-GPG_KEYS_URL="http://127.0.0.1:${https_port}/${REPONAME}.published.gpg"
+GPG_KEYS_URL="http://127.0.0.1:${port}/${REPONAME}.published.gpg"
 
 # Grab the fingerprint of the new subkey; this assumes that subkeys are listed in creation order, so the new one will be listed last
 NEW_SUBKEY_FINGERPRINT="$(${GPG} --homedir "${FL_GPG_HOMEDIR}" --list-keys --fingerprint | grep fpr | tail -1 | cut -d : -f 10)"
