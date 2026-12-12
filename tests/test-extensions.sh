@@ -121,6 +121,10 @@ make_extension org.test.Dir.bar master
 make_extension org.test.Multiversion.master master
 make_extension org.test.Multiversion.notmaster not-master
 
+ln -s org.test.Dir.foo "$FL_DIR/runtime/org.test.Dir.alias"
+mkdir -p "$FL_DIR/runtime/org.test.Dir.inactive/$ARCH/master"
+ln -s missing "$FL_DIR/runtime/org.test.Dir.inactive/$ARCH/master/active"
+
 assert_has_extension_file () {
     local prefix=$1
     local file=$2 
@@ -146,6 +150,7 @@ assert_not_has_extension_file /usr ext4/exists
 assert_has_extension_file /usr dir/foo/exists
 assert_has_extension_file /usr dir/foo/extension-org.test.Dir.foo:master
 assert_has_extension_file /usr dir/bar/extension-org.test.Dir.bar:master
+run_sh org.test.Hello "test ! -e /usr/foo/dir/alias && test ! -e /usr/foo/dir/inactive"
 assert_not_has_extension_file /usr dir2/foo/exists
 run_sh org.test.Hello "ls -lR /usr/foo/multiversion" >&2
 assert_has_extension_file /usr multiversion/master/extension-org.test.Multiversion.master:master
