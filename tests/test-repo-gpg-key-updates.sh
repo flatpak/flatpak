@@ -1349,7 +1349,8 @@ push_gpg_homedir
 export REPONAME=test-existing-revoked-key
 export COLLECTION_ID=org.test.Collection.ExistingRevokedKey
 setup_repo_no_add $REPONAME $COLLECTION_ID
-${FLATPAK} ${U} remote-add --gpg-import=${FL_GPG_HOMEDIR}/pubring.gpg $REPONAME-repo "http://127.0.0.1:${port}/${REPONAME}" >&2
+GPG_KEYS_URL="https://127.0.0.1:${https_port}/${REPONAME}.published.gpg"
+${FLATPAK} ${U} remote-add --gpg-import=${FL_GPG_HOMEDIR}/pubring.gpg --gpg-keys-url="${GPG_KEYS_URL}" $REPONAME-repo "http://127.0.0.1:${port}/${REPONAME}" >&2
 ORIGINAL_KEY_FINGERPRINT="$(${GPG} --homedir "${FL_GPG_HOMEDIR}" --list-keys --fingerprint | grep fpr | head -1 | cut -d : -f 10)"
 
 # Generate two new keys, and sign them both with the original key.
