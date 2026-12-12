@@ -17378,7 +17378,7 @@ flatpak_dir_update_gpg_keys (FlatpakDir    *self,
                                                                  FLATPAK_HELPER_UPDATE_GPG_KEYS_FLAGS_NONE,
                                                                  remote_name,
                                                                  force_refresh,
-                                                                 installation,
+                                                                 installation ? installation : "",
                                                                  cancellable,
                                                                  error);
         }
