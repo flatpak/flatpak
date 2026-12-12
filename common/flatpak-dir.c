@@ -7271,6 +7271,7 @@ flatpak_dir_pull (FlatpakDir                           *self,
   g_autoptr(GPtrArray) subdirs_arg = NULL;
   g_auto(GLnxLockFile) lock = { 0, };
   g_autofree char *current_checksum = NULL;
+  gboolean tried_updating_gpg_keys = FALSE;
 
   if (!flatpak_dir_ensure_repo (self, cancellable, error))
     return FALSE;
@@ -7366,14 +7367,46 @@ flatpak_dir_pull (FlatpakDir                           *self,
   flatpak_repo_resolve_rev (repo, NULL, state->remote_name, ref, TRUE,
                             &current_checksum, NULL, NULL);
 
-  if (!repo_pull (repo, state,
-                  subdirs_arg ? (const char **) subdirs_arg->pdata : NULL,
-                  ref, rev, sideload_repo, token, flatpak_flags, flags,
-                  progress, self,
-                  cancellable, error))
+  while (TRUE)
     {
-      g_prefix_error (error, _("While pulling %s from remote %s: "), ref, state->remote_name);
-      goto out;
+      g_autoptr(GError) pull_error = NULL;
+      g_autoptr(GError) gpg_update_error = NULL;
+
+      if (repo_pull (repo, state,
+                     subdirs_arg ? (const char **) subdirs_arg->pdata : NULL,
+                     ref, rev, sideload_repo, token, flatpak_flags, flags,
+                     progress, self,
+                     cancellable, &pull_error))
+        break;
+
+      if (tried_updating_gpg_keys ||
+          !error_indicates_should_update_gpg_keys (pull_error))
+        {
+          g_propagate_error (error, g_steal_pointer (&pull_error));
+          g_prefix_error (error, _("While pulling %s from remote %s: "), ref, state->remote_name);
+          goto out;
+        }
+
+      g_info ("Failed to verify commit GPG signature, will try to update keyring: %s",
+              pull_error->message);
+      tried_updating_gpg_keys = TRUE;
+      ostree_repo_abort_transaction (repo, cancellable, NULL);
+
+      if (!flatpak_dir_update_gpg_keys (self, state->remote_name, TRUE, cancellable, &gpg_update_error))
+        {
+          g_info ("Failed to update GPG keyring: %s", gpg_update_error->message);
+          g_propagate_error (error, g_steal_pointer (&pull_error));
+          g_prefix_error (error, _("While pulling %s from remote %s: "), ref, state->remote_name);
+          goto out;
+        }
+
+      if (!ostree_repo_prepare_transaction (repo, NULL, cancellable, &gpg_update_error))
+        {
+          g_info ("Failed to restart pull after updating GPG keyring: %s", gpg_update_error->message);
+          g_propagate_error (error, g_steal_pointer (&pull_error));
+          g_prefix_error (error, _("While pulling %s from remote %s: "), ref, state->remote_name);
+          goto out;
+        }
     }
 
 
