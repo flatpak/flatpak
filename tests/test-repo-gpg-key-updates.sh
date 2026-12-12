@@ -1369,7 +1369,7 @@ sed -i 's/^:-----BEGIN PGP PUBLIC KEY BLOCK-----/-----BEGIN PGP PUBLIC KEY BLOCK
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --import "${rev_file}"
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --output repos/${REPONAME}.published.gpg --armor --export "${ORIGINAL_KEY_FINGERPRINT}" "${NEW_KEY_FINGERPRINT}"
 GPG_KEYS_URL="https://127.0.0.1:${https_port}/${REPONAME}.published.gpg"
-GPGARGS="--gpg-homedir=${FL_GPG_HOMEDIR} --gpg-sign=${NEW_KEY_FINGERPRINT}" ${FLATPAK} build-update-repo ${BUILD_UPDATE_REPO_FLAGS-} --gpg-keys-url="${GPG_KEYS_URL}" repos/${REPONAME} >&2
+${FLATPAK} build-update-repo ${BUILD_UPDATE_REPO_FLAGS-} --gpg-homedir="${FL_GPG_HOMEDIR}" --gpg-sign="${NEW_KEY_FINGERPRINT}" --gpg-keys-url="${GPG_KEYS_URL}" repos/${REPONAME} >&2
 ${FLATPAK} ${U} install -y "${REPONAME}-repo" org.test.Hello >&2
 
 # Make an app update and sign the commit with the second new key. Sign the summary with the first new key.
@@ -1377,7 +1377,7 @@ ${FLATPAK} ${U} install -y "${REPONAME}-repo" org.test.Hello >&2
 # first new key, which is now revoked in the local keyring.
 SUMMARY_GPGARGS="--gpg-homedir=${FL_GPG_HOMEDIR} --gpg-sign=${NEW_KEY_FINGERPRINT}" GPGARGS="--gpg-homedir=${FL_GPG_HOMEDIR} --gpg-sign=${UNTRUSTED_KEY_FINGERPRINT}" make_updated_app "${REPONAME}" "${COLLECTION_ID}"
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --output repos/${REPONAME}.published.gpg --armor --export "${ORIGINAL_KEY_FINGERPRINT}" "${UNTRUSTED_KEY_FINGERPRINT}"
-GPGARGS="--gpg-homedir=${FL_GPG_HOMEDIR} --gpg-sign=${NEW_KEY_FINGERPRINT}" ${FLATPAK} build-update-repo ${BUILD_UPDATE_REPO_FLAGS-} --gpg-keys-url="${GPG_KEYS_URL}" repos/${REPONAME} >&2
+${FLATPAK} build-update-repo ${BUILD_UPDATE_REPO_FLAGS-} --gpg-homedir="${FL_GPG_HOMEDIR}" --gpg-sign="${NEW_KEY_FINGERPRINT}" --gpg-keys-url="${GPG_KEYS_URL}" repos/${REPONAME} >&2
 
 if ${FLATPAK} ${U} update -y org.test.Hello >&2; then
     assert_not_reached "Installing an app signed by an already-revoked key should not work"
