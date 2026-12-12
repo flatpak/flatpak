@@ -66,9 +66,10 @@
 
         <para>
             The out-of-band update mechanism is only used on repositories which
-            have GPG signing (and GPG signed summary files) enabled. This gives
-            authenticity and integrity guarantees on the URI stored in the
-            <literal>xa.gpg-keys-url</literal> summary entry.
+            have GPG commit verification (<literal>gpg-verify</literal>) or GPG
+            signed summary verification (<literal>gpg-verify-summary</literal>)
+            enabled. This gives authenticity and integrity guarantees on the URI
+            stored in the <literal>xa.gpg-keys-url</literal> summary entry.
         </para>
 
         <para>
