@@ -2591,55 +2591,51 @@ flatpak_repo_resolve_rev (OstreeRepo    *repo,
   return TRUE;
 }
 
-/* This special cases the ref lookup which by doing a
-   bsearch since the array is sorted */
+G_GNUC_NO_INLINE
+static size_t
+ref_map_lower_bound (VarRefMapRef   ref_map,
+                     const char    *ref,
+                     VarRefInfoRef *exact_match)
+{
+  size_t lo = 0;
+  size_t hi = var_ref_map_get_length (ref_map);
+
+  while (lo < hi)
+    {
+      size_t mid = lo + (hi - lo) / 2;
+      VarRefMapEntryRef entry = var_ref_map_get_at (ref_map, mid);
+      int cmp = strcmp (var_ref_map_entry_get_ref (entry), ref);
+
+      if (cmp < 0)
+        lo = mid + 1;
+      else if (cmp > 0)
+        hi = mid;
+      else
+        {
+          if (exact_match != NULL)
+            *exact_match = var_ref_map_entry_get_info (entry);
+          return mid;
+        }
+    }
+
+  return lo;
+}
+
 gboolean
 flatpak_var_ref_map_lookup_ref (VarRefMapRef   ref_map,
                                 const char    *ref,
                                 VarRefInfoRef *out_info)
 {
-  gsize imax, imin;
-  gsize imid;
-  gsize n;
+  VarRefInfoRef exact_match = { 0 };
 
   g_return_val_if_fail (out_info != NULL, FALSE);
 
-  n = var_ref_map_get_length (ref_map);
-  if (n == 0)
+  ref_map_lower_bound (ref_map, ref, &exact_match);
+  if (exact_match.base == NULL)
     return FALSE;
 
-  imax = n - 1;
-  imin = 0;
-  while (imax >= imin)
-    {
-      VarRefMapEntryRef entry;
-      const char *cur;
-      int cmp;
-
-      imid = (imin + imax) / 2;
-
-      entry = var_ref_map_get_at (ref_map, imid);
-      cur = var_ref_map_entry_get_ref (entry);
-
-      cmp = strcmp (cur, ref);
-      if (cmp < 0)
-        {
-          imin = imid + 1;
-        }
-      else if (cmp > 0)
-        {
-          if (imid == 0)
-            break;
-          imax = imid - 1;
-        }
-      else
-        {
-          *out_info = var_ref_map_entry_get_info (entry);
-          return TRUE;
-        }
-    }
-
-  return FALSE;
+  *out_info = exact_match;
+  return TRUE;
 }
 
 /* Find the list of refs which belong to the given @collection_id in @summary.
@@ -2675,6 +2671,16 @@ flatpak_summary_find_ref_map (VarSummaryRef summary,
   return FALSE;
 }
 
+static gboolean
+matches_direct_subref_suffix (const char *suffix,
+                              const char *arch_and_branch)
+{
+  const char *separator = strpbrk (suffix, "./");
+
+  return separator != NULL && *separator == '/' &&
+         strcmp (separator + 1, arch_and_branch) == 0;
+}
+
 /* This matches all refs from @collection_id that have ref, followed by '.'  as prefix */
 GPtrArray *
 flatpak_summary_match_subrefs (GVariant          *summary_v,
@@ -2682,10 +2688,6 @@ flatpak_summary_match_subrefs (GVariant          *summary_v,
                                FlatpakDecomposed *ref)
 {
   GPtrArray *res = g_ptr_array_new_with_free_func ((GDestroyNotify)flatpak_decomposed_unref);
-  gsize n, i;
-  g_autofree char *parts_prefix = NULL;
-  g_autofree char *ref_prefix = NULL;
-  g_autofree char *ref_suffix = NULL;
   VarSummaryRef summary;
   VarRefMapRef ref_map;
 
@@ -2695,49 +2697,24 @@ flatpak_summary_match_subrefs (GVariant          *summary_v,
   if (flatpak_summary_find_ref_map (summary, collection_id, &ref_map))
     {
       /* Match against the refs. */
-      g_autofree char *id = flatpak_decomposed_dup_id (ref);
-      g_autofree char *arch = flatpak_decomposed_dup_arch (ref);
-      g_autofree char *branch = flatpak_decomposed_dup_branch (ref);
-      parts_prefix = g_strconcat (id, ".", NULL);
+      const char *full_ref = flatpak_decomposed_get_ref (ref);
+      const char *arch_and_branch = flatpak_decomposed_peek_arch (ref, NULL);
+      size_t prefix_len = arch_and_branch - full_ref;
+      g_autofree char *prefix = g_strndup (full_ref, prefix_len);
+      size_t n = var_ref_map_get_length (ref_map);
+      size_t start;
 
-      ref_prefix = g_strconcat (flatpak_decomposed_get_kind_str (ref), "/", NULL);
-      ref_suffix = g_strconcat ("/", arch, "/", branch, NULL);
-
-      n = var_ref_map_get_length (ref_map);
-      for (i = 0; i < n; i++)
+      prefix[prefix_len - 1] = '.';
+      start = ref_map_lower_bound (ref_map, prefix, NULL);
+      for (size_t i = start; i < n; i++)
         {
           VarRefMapEntryRef entry = var_ref_map_get_at (ref_map, i);
-          const char *cur;
-          const char *id_start;
-          const char *id_suffix;
-          const char *id_end;
+          const char *cur = var_ref_map_entry_get_ref (entry);
 
-          cur = var_ref_map_entry_get_ref (entry);
+          if (strncmp (cur, prefix, prefix_len) != 0)
+            break;
 
-          /* Must match type */
-          if (!g_str_has_prefix (cur, ref_prefix))
-            continue;
-
-          /* Must match arch & branch */
-          if (!g_str_has_suffix (cur, ref_suffix))
-            continue;
-
-          id_start = strchr (cur, '/');
-          if (id_start == NULL)
-            continue;
-          id_start += 1;
-
-          id_end = strchr (id_start, '/');
-          if (id_end == NULL)
-            continue;
-
-          /* But only prefix of id */
-          if (!g_str_has_prefix (id_start, parts_prefix))
-            continue;
-
-          /* And no dots (we want to install prefix.$ID, but not prefix.$ID.Sources) */
-          id_suffix = id_start + strlen (parts_prefix);
-          if (memchr (id_suffix, '.', id_end - id_suffix) != NULL)
+          if (!matches_direct_subref_suffix (cur + prefix_len, arch_and_branch))
             continue;
 
           FlatpakDecomposed *d = flatpak_decomposed_new_from_ref (cur, NULL);
