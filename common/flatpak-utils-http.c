@@ -696,6 +696,16 @@ flatpak_download_http_uri_once (FlatpakHttpSession    *session,
       data->store_compressed = FALSE;
     }
 
+#if CURL_AT_LEAST_VERSION(7, 85, 0)
+  res = curl_easy_setopt (curl, CURLOPT_REDIR_PROTOCOLS_STR,
+                          (data->flags & FLATPAK_HTTP_FLAGS_HTTPS_ONLY) ? "https" : "http,https");
+#else
+  res = curl_easy_setopt (curl, CURLOPT_REDIR_PROTOCOLS,
+                          (long) ((data->flags & FLATPAK_HTTP_FLAGS_HTTPS_ONLY) ?
+                                  CURLPROTO_HTTPS : (CURLPROTO_HTTP | CURLPROTO_HTTPS)));
+#endif
+  g_assert (res == CURLE_OK);
+
   res = curl_easy_perform (session->curl);
 
   curl_easy_setopt (session->curl, CURLOPT_HTTPHEADER, NULL); /* Don't point to freed list */
