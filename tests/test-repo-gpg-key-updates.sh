@@ -1343,6 +1343,57 @@ pop_gpg_homedir
 ok "HTTP gpg-keys-url= not allowed"
 
 
+# Test: An already-revoked key is repeated unchanged in an update. It must not
+# re-enter the trust root or certify another new key.
+push_gpg_homedir
+export REPONAME=test-existing-revoked-key
+export COLLECTION_ID=org.test.Collection.ExistingRevokedKey
+setup_repo_no_add $REPONAME $COLLECTION_ID
+${FLATPAK} ${U} remote-add --gpg-import=${FL_GPG_HOMEDIR}/pubring.gpg $REPONAME-repo "http://127.0.0.1:${port}/${REPONAME}" >&2
+ORIGINAL_KEY_FINGERPRINT="$(${GPG} --homedir "${FL_GPG_HOMEDIR}" --list-keys --fingerprint | grep fpr | head -1 | cut -d : -f 10)"
+
+${GPG} --homedir "${FL_GPG_HOMEDIR}" --passphrase "" --quick-gen-key "New primary" default sign >&2
+NEW_KEY_FINGERPRINT="$(${GPG} --homedir "${FL_GPG_HOMEDIR}" --list-keys --fingerprint | grep fpr | tail -1 | cut -d : -f 10)"
+${GPG} --homedir "${FL_GPG_HOMEDIR}" --passphrase "" --local-user "${ORIGINAL_KEY_FINGERPRINT}" --quick-sign-key "${NEW_KEY_FINGERPRINT}" >&2
+${GPG} --homedir "${FL_GPG_HOMEDIR}" --passphrase "" --quick-gen-key "Untrusted primary" default sign >&2
+UNTRUSTED_KEY_FINGERPRINT="$(${GPG} --homedir "${FL_GPG_HOMEDIR}" --list-keys --fingerprint | grep fpr | tail -1 | cut -d : -f 10)"
+${GPG} --homedir "${FL_GPG_HOMEDIR}" --passphrase "" --local-user "${ORIGINAL_KEY_FINGERPRINT}" --quick-sign-key "${UNTRUSTED_KEY_FINGERPRINT}" >&2
+
+GPGARGS="--gpg-homedir=${FL_GPG_HOMEDIR} --gpg-sign=${NEW_KEY_FINGERPRINT}" make_updated_app "${REPONAME}" "${COLLECTION_ID}"
+rev_file="${FL_GPG_HOMEDIR}/openpgp-revocs.d/${ORIGINAL_KEY_FINGERPRINT}.rev"
+sed -i 's/^:-----BEGIN PGP PUBLIC KEY BLOCK-----/-----BEGIN PGP PUBLIC KEY BLOCK-----/' "${rev_file}"
+${GPG} --homedir "${FL_GPG_HOMEDIR}" --import "${rev_file}"
+${GPG} --homedir "${FL_GPG_HOMEDIR}" --output repos/${REPONAME}.published.gpg --armor --export "${ORIGINAL_KEY_FINGERPRINT}" "${NEW_KEY_FINGERPRINT}"
+GPG_KEYS_URL="https://127.0.0.1:${https_port}/${REPONAME}.published.gpg"
+GPGARGS="--gpg-homedir=${FL_GPG_HOMEDIR} --gpg-sign=${NEW_KEY_FINGERPRINT}" ${FLATPAK} build-update-repo ${BUILD_UPDATE_REPO_FLAGS-} --gpg-keys-url="${GPG_KEYS_URL}" repos/${REPONAME} >&2
+${FLATPAK} ${U} install -y "${REPONAME}-repo" org.test.Hello >&2
+
+SUMMARY_GPGARGS="--gpg-homedir=${FL_GPG_HOMEDIR} --gpg-sign=${NEW_KEY_FINGERPRINT}" GPGARGS="--gpg-homedir=${FL_GPG_HOMEDIR} --gpg-sign=${UNTRUSTED_KEY_FINGERPRINT}" make_updated_app "${REPONAME}" "${COLLECTION_ID}"
+${GPG} --homedir "${FL_GPG_HOMEDIR}" --output repos/${REPONAME}.published.gpg --armor --export "${ORIGINAL_KEY_FINGERPRINT}" "${UNTRUSTED_KEY_FINGERPRINT}"
+GPGARGS="--gpg-homedir=${FL_GPG_HOMEDIR} --gpg-sign=${NEW_KEY_FINGERPRINT}" ${FLATPAK} build-update-repo ${BUILD_UPDATE_REPO_FLAGS-} --gpg-keys-url="${GPG_KEYS_URL}" repos/${REPONAME} >&2
+
+if ${FLATPAK} ${U} update -y org.test.Hello >&2; then
+    assert_not_reached "Installing an app signed by an already-revoked key should not work"
+fi
+
+temp_homedir="$(mktemp -d "${test_tmpdir}/gnupgXXXXXX")"
+${GPG} --homedir "${temp_homedir}" --import-options show-only --import "$FL_DIR/repo/${REPONAME}-repo.trustedkeys.gpg" > updated-local-keyring 2>&1
+assert_not_file_has_content updated-local-keyring "^fpr:::::::::${UNTRUSTED_KEY_FINGERPRINT}:$"
+rm -rf "${temp_homedir}"
+
+${FLATPAK} ${U} uninstall -y org.test.Hello org.test.Platform >&2
+${FLATPAK} ${U} remote-delete ${REPONAME}-repo >&2
+unset rev_file
+unset ORIGINAL_KEY_FINGERPRINT
+unset NEW_KEY_FINGERPRINT
+unset UNTRUSTED_KEY_FINGERPRINT
+unset GPG_KEYS_URL
+unset COLLECTION_ID
+unset REPONAME
+pop_gpg_homedir
+ok "already-revoked key stays outside trust root"
+
+
 # Test: A new primary key has certifications from two trusted keys. Revoking
 # one certification must not remove the other certification’s trust path.
 push_gpg_homedir
