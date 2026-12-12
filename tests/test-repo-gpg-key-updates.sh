@@ -1382,7 +1382,9 @@ fi
 # Check that the new primary keys have *not* been imported locally
 temp_homedir="$(mktemp -d "${test_tmpdir}/gnupgXXXXXX")"
 ${GPG} --homedir "${temp_homedir}" --import-options show-only --import "$FL_DIR/repo/${REPONAME}-repo.trustedkeys.gpg" > updated-local-keyring 2>&1
-assert_not_file_has_content updated-local-keyring "^fpr:::::::::${NEW_KEY_FINGERPRINT}:$"
+for NEW_KEY_FINGERPRINT in ${NEW_KEY_FINGERPRINTS}; do
+    assert_not_file_has_content updated-local-keyring "^fpr:::::::::${NEW_KEY_FINGERPRINT}:$"
+done
 rm -rf "${temp_homedir}"
 
 # Cleanup
