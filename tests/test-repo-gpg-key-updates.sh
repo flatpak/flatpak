@@ -306,10 +306,10 @@ export REPONAME=test-flatpakrepo
 export COLLECTION_ID=org.test.Collection.Flatpakrepo
 setup_repo_no_add $REPONAME $COLLECTION_ID
 
-# Configure the repo with a public keyring advertised via gpg-keys-url=
+# Configure the repo with a public keyring, but don’t advertise it via gpg-keys-url=
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --output repos/${REPONAME}.published.gpg --armor --export "${FL_GPG_FINGERPRINT}"
 GPG_KEYS_URL="https://127.0.0.1:${https_port}/${REPONAME}.published.gpg"
-${FLATPAK} build-update-repo ${BUILD_UPDATE_REPO_FLAGS-} ${FL_GPGARGS} --gpg-keys-url="${GPG_KEYS_URL}" repos/${REPONAME} >&2
+${FLATPAK} build-update-repo ${BUILD_UPDATE_REPO_FLAGS-} ${FL_GPGARGS} repos/${REPONAME} >&2
 
 # Build a flatpakrepo file
 GPG_KEY="$(${GPG} --homedir "${FL_GPG_HOMEDIR}" --export "${FL_GPG_FINGERPRINT}" | base64 --wrap 0)"
@@ -345,10 +345,10 @@ export REPONAME=test-flatpakref
 export COLLECTION_ID=org.test.Collection.Flatpakref
 setup_repo_no_add $REPONAME $COLLECTION_ID
 
-# Configure the repo with a public keyring advertised via gpg-keys-url=
+# Configure the repo with a public keyring, but don’t advertise it via gpg-keys-url=
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --output repos/${REPONAME}.published.gpg --armor --export "${FL_GPG_FINGERPRINT}"
 GPG_KEYS_URL="https://127.0.0.1:${https_port}/${REPONAME}.published.gpg"
-${FLATPAK} build-update-repo ${BUILD_UPDATE_REPO_FLAGS-} ${FL_GPGARGS} --gpg-keys-url="${GPG_KEYS_URL}" repos/${REPONAME} >&2
+${FLATPAK} build-update-repo ${BUILD_UPDATE_REPO_FLAGS-} ${FL_GPGARGS} repos/${REPONAME} >&2
 
 # Build a .flatpakref file; we also need to build a .flatpakrepo file as that’s
 # always required, but don’t set the GPGKeysUrl= in that one, since we want to
