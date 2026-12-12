@@ -91,7 +91,7 @@
                 </varlistentry>
                 <varlistentry>
                     <term><option>GPGKeysUrl</option> (string)</term>
-                    <listitem><para>A URL for GPG key updates and rotation for the remote.</para></listitem>
+                    <listitem><para>An HTTPS URL for GPG key updates and rotation for the remote.</para></listitem>
                 </varlistentry>
                 <varlistentry>
                     <term><option>DefaultBranch</option> (string)</term>
