@@ -1413,6 +1413,7 @@ ${GPG} --homedir "${FL_GPG_HOMEDIR}" --passphrase "" --local-user "${ORIGINAL_KE
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --output new-primary.gpg --export "${NEW_KEY_FINGERPRINT}"
 ${GPG} --homedir "${FL_GPG_HOMEDIR2}" --import new-primary.gpg >&2
 ${GPG} --homedir "${FL_GPG_HOMEDIR2}" --passphrase "" --local-user "${FL_GPG_FINGERPRINT2}" --quick-sign-key "${NEW_KEY_FINGERPRINT}" >&2
+rm new-primary.gpg
 ${GPG} --homedir "${FL_GPG_HOMEDIR2}" --output new-primary.gpg --export "${NEW_KEY_FINGERPRINT}"
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --import new-primary.gpg >&2
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --quick-revoke-sig "${NEW_KEY_FINGERPRINT}" "${ORIGINAL_KEY_FINGERPRINT}"
