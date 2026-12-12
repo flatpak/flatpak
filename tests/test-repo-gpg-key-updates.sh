@@ -1472,6 +1472,7 @@ rm -rf "${temp_homedir}"
 # Cleanup
 ${FLATPAK} ${U} uninstall -y org.test.Hello org.test.Platform >&2
 ${FLATPAK} ${U} remote-delete ${REPONAME}-repo >&2
+assert_not_has_file "${FL_DIR}/repo/tmp/cache/${REPONAME}-repo.trustedkeys.gpg"
 unset ORIGINAL_SUBKEY_FINGERPRINT
 unset NEW_SUBKEY_FINGERPRINT
 unset GPG_KEYS_URL

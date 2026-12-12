@@ -16264,6 +16264,20 @@ flatpak_dir_remove_remote (FlatpakDir   *self,
         }
     }
 
+  g_autofree char *gpg_keys_cache_name = g_strconcat (remote_name, ".trustedkeys.gpg", NULL);
+  g_autoptr(GFile) gpg_keys_cache_file = g_file_get_child (self->cache_dir, gpg_keys_cache_name);
+
+  if (!g_file_delete (gpg_keys_cache_file, cancellable, &local_error))
+    {
+      if (!g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_NOT_FOUND))
+        {
+          g_propagate_error (error, g_steal_pointer (&local_error));
+          return FALSE;
+        }
+
+      g_clear_error (&local_error);
+    }
+
   /* Remove all refs */
   g_hash_table_iter_init (&hash_iter, refs);
   while (g_hash_table_iter_next (&hash_iter, &key, NULL))
@@ -16980,6 +16994,13 @@ flatpak_dir_update_gpg_keys (FlatpakDir    *self,
           return FALSE;
         }
 
+      g_autoptr(GFile) lock_file = g_file_get_child (flatpak_dir_get_path (self), "gpg-lock");
+      g_autofree char *lock_path = g_file_get_path (lock_file);
+      g_auto(GLnxLockFile) lock = { 0, };
+
+      if (!glnx_make_lock_file (AT_FDCWD, lock_path, LOCK_EX, &lock, error))
+        return FALSE;
+
       /* This will only do a HTTP request if the cached copy doesn’t exist or is
        * out of date (wrt the max-age specified by the server when it was last
        * requested). */
@@ -16995,10 +17016,6 @@ flatpak_dir_update_gpg_keys (FlatpakDir    *self,
                                   cancellable,
                                   &local_error))
         {
-          g_autoptr(GFile) lock_file = g_file_get_child (flatpak_dir_get_path (self), "gpg-lock");
-          g_autofree char *lock_path = g_file_get_path (lock_file);
-          g_auto(GLnxLockFile) lock = { 0, };
-
           /* We now have an updated GPG keys file in the cache, so validate it
            * and then potentially import it into the OSTree repository configuration.
            * Do all this under an exclusive lock, so we’re not potentially racing
@@ -17012,10 +17029,8 @@ flatpak_dir_update_gpg_keys (FlatpakDir    *self,
            * keyring, then renaming the temporary file over the cached file if
            * validation succeeds. That fixes the races inherent here between
            * downloading and importing the cache vs crashing at some point
-           * between the two. */
-          if (!glnx_make_lock_file (AT_FDCWD, lock_path, LOCK_EX, &lock, error))
-            return FALSE;
-
+           * between the two, and would allow the gpg-lock critical section to
+           * be tighter. */
           g_autoptr(GFileInputStream) input_stream = NULL;
           unsigned int n_imported = 0;
           g_auto(GStrv) trusted_keys = NULL;
