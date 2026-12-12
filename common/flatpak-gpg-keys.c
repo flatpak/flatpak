@@ -254,6 +254,7 @@ flatpak_gpg_keys_validate_binding (OstreeRepo    *repo,
   gpgme_import_result_t import_result;
   g_autoptr(GHashTable) trust_root = NULL;  /* (element-type utf8) */
   g_autoptr(GHashTable) keys_to_check_trust = NULL;  /* (element-type utf8 gpgme_key_t) */
+  g_autoptr(GHashTable) processed_import_fingerprints = NULL;  /* (element-type utf8) */
   g_autoptr(GPtrArray) successfully_imported_fingerprints = NULL;
   int64_t now_secs = g_get_real_time () / G_USEC_PER_SEC;
 
@@ -371,6 +372,7 @@ flatpak_gpg_keys_validate_binding (OstreeRepo    *repo,
    * and its follow-up RFCs. https://www.rfc-editor.org/info/rfc4880/
    */
   keys_to_check_trust = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, (GDestroyNotify) gpgme_key_unref);  /* mapping from fingerprint to gpgme_key_t */
+  processed_import_fingerprints = g_hash_table_new_full (g_str_hash, g_str_equal, g_free, NULL);
   successfully_imported_fingerprints = g_ptr_array_new_with_free_func (g_free);
   import_result = gpgme_op_import_result (context);
 
@@ -397,6 +399,10 @@ flatpak_gpg_keys_validate_binding (OstreeRepo    *repo,
     {
       if (import_status->result == GPG_ERR_NO_ERROR)
         {
+          if (g_hash_table_contains (processed_import_fingerprints, import_status->fpr))
+            continue;
+          g_hash_table_add (processed_import_fingerprints, g_strdup (import_status->fpr));
+
           g_debug ("  Import of key %s succeeded with status %u",
                    import_status->fpr, import_status->status);
 
@@ -406,8 +412,6 @@ flatpak_gpg_keys_validate_binding (OstreeRepo    *repo,
             }
           else
             {
-              g_assert (!g_hash_table_contains (keys_to_check_trust, import_status->fpr));
-
               g_ptr_array_add (successfully_imported_fingerprints, g_strdup (import_status->fpr));
               g_hash_table_add (trust_root, g_strdup (import_status->fpr));
 #ifndef HAVE_GPGME_KEY_SIG_T_FPR
