@@ -109,8 +109,8 @@
             </para></listitem>
             <listitem><para>
                 That user ID is signed by a key already in the trust root, and
-                that signature is more recent than any revoked signatures, and
-                is not expired or invalid.
+                that signature is more recent than any revocation of a signature
+                by the same key, and is not expired or invalid.
             </para></listitem>
             <listitem><para>
                 <!-- The limit is defined as MAX_N_KEYS_TO_PROCESS -->
