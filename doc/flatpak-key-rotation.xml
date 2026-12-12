@@ -299,6 +299,17 @@ flatpak build-update-repo … --gpg-keys-url "…" --gpg-sign "${KS1_FINGERPRINT
             </para></listitem>
         </orderedlist>
 
+        <para>
+            Clients must retrieve and cache the <literal>xa.gpg-keys-url</literal>
+            before KS1 expires. A client which remains offline throughout this
+            transition cannot authenticate the summary which supplies that URL.
+            Recover such clients by importing the new public keyring from an
+            authenticated source and restoring the URL manually:
+        </para>
+<programlisting>
+flatpak remote-modify --gpg-import "…" --gpg-keys-url "https://example.com/repos/${REPO}.published.gpg" "…"
+</programlisting>
+
     </refsect1>
 
     <refsect1>
