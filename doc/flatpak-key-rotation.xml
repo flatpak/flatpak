@@ -49,7 +49,7 @@
 
         <para>
             This out-of-band key update mechanism has two parts: a standard GPG
-            keyring served over HTTP, which contains the latest copy of the
+            keyring served over HTTPS, which contains the latest copy of the
             public keys from the repository’s signing keyring; and a
             <literal>xa.gpg-keys-url</literal> entry in the repository’s summary
             file, which points to it. Clients download and cache a copy of the
@@ -72,7 +72,7 @@
         </para>
 
         <para>
-            It is recommended that the <literal>xa.gpg-keys-url</literal> is a
+            The <literal>xa.gpg-keys-url</literal> must be an
             HTTPS URI, which gives authenticity and integrity guarantees on its
             downloaded content (assuming its origin is under the control of the
             repository owner).
@@ -148,9 +148,9 @@
         <para>
             The downloaded keyring is assumed to be non-malicious to the extent
             that this is required by GPG’s code which handles loading an unknown
-            external keyring. Risks from injected malicious (malformed) keyrings
-            can be mitigated by providing a HTTPS
-            <literal>xa.gpg-keys-url</literal>, rather than a HTTP one.
+            external keyring. The mandatory use of HTTPS for the
+            <literal>xa.gpg-keys-url</literal> mitigates risks from injected
+            malicious (malformed) keyrings.
         </para>
 
         <para>
