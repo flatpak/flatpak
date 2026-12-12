@@ -1352,6 +1352,7 @@ setup_repo_no_add $REPONAME $COLLECTION_ID
 GPG_KEYS_URL="https://127.0.0.1:${https_port}/${REPONAME}.published.gpg"
 ${FLATPAK} ${U} remote-add --gpg-import=${FL_GPG_HOMEDIR}/pubring.gpg --gpg-keys-url="${GPG_KEYS_URL}" $REPONAME-repo "http://127.0.0.1:${port}/${REPONAME}" >&2
 ORIGINAL_KEY_FINGERPRINT="$(${GPG} --homedir "${FL_GPG_HOMEDIR}" --list-keys --fingerprint | grep fpr | head -1 | cut -d : -f 10)"
+${FLATPAK} ${U} install -y "${REPONAME}-repo" org.test.Platform >&2
 
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --passphrase "" --quick-gen-key "New primary" default sign >&2
 NEW_KEY_FINGERPRINT="$(${GPG} --homedir "${FL_GPG_HOMEDIR}" --list-keys --fingerprint | grep fpr | tail -1 | cut -d : -f 10)"
