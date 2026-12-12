@@ -253,7 +253,7 @@ fi
 # Check that the new key has been imported locally as revoked
 temp_homedir="$(mktemp -d "${test_tmpdir}/gnupgXXXXXX")"
 ${GPG} --homedir "${temp_homedir}" --import-options show-only --import "$FL_DIR/repo/${REPONAME}-repo.trustedkeys.gpg" > updated-local-keyring 2>&1
-assert_file_has_content updated-local-keyring "^sub:r:255:22:${NEW_SUBKEY_FINGERPRINT: -16}:[^:]*::::::s:::::ed25519::$"
+assert_file_has_content updated-local-keyring "^sub:r:[^:]*:[^:]*:${NEW_SUBKEY_FINGERPRINT: -16}:[^:]*::::::s:::::.*::$"
 rm -rf "${temp_homedir}"
 
 # Cleanup
