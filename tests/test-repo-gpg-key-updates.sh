@@ -1378,6 +1378,7 @@ ${FLATPAK} ${U} install -y "${REPONAME}-repo" org.test.Hello >&2
 # Updating the app shouldn’t work, as the second new key is only signed by the
 # first new key, which is now revoked in the local keyring.
 SUMMARY_GPGARGS="--gpg-homedir=${FL_GPG_HOMEDIR} --gpg-sign=${NEW_KEY_FINGERPRINT}" GPGARGS="--gpg-homedir=${FL_GPG_HOMEDIR} --gpg-sign=${UNTRUSTED_KEY_FINGERPRINT}" make_updated_app "${REPONAME}" "${COLLECTION_ID}"
+rm "repos/${REPONAME}.published.gpg"
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --output repos/${REPONAME}.published.gpg --armor --export "${ORIGINAL_KEY_FINGERPRINT}" "${UNTRUSTED_KEY_FINGERPRINT}"
 ${FLATPAK} build-update-repo ${BUILD_UPDATE_REPO_FLAGS-} --gpg-homedir="${FL_GPG_HOMEDIR}" --gpg-sign="${NEW_KEY_FINGERPRINT}" --gpg-keys-url="${GPG_KEYS_URL}" repos/${REPONAME} >&2
 
