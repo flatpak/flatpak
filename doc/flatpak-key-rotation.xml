@@ -234,7 +234,7 @@ gpg --homedir "${TEMP_HOMEDIR}" --edit-key "${KM_FINGERPRINT}"
 # server’s HSM, then
 # Copy the updated "${TEMP_HOMEDIR}" to its airgapped offline storage location
 # for future use, then
-shred --remove "${TEMP_HOMEDIR}"
+rm -rf "${TEMP_HOMEDIR}"
 </programlisting>
             </para></listitem>
 
