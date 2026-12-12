@@ -31,6 +31,7 @@
 #include <sys/utsname.h>
 #include <sys/socket.h>
 #include <sys/ioctl.h>
+#include <sys/mman.h>
 #include <sys/vfs.h>
 #include <sys/wait.h>
 #include <sys/personality.h>
@@ -2118,7 +2119,7 @@ setup_seccomp (FlatpakBwrap   *bwrap,
   };
   int last_allowed_family;
   int i, r;
-  g_auto(GLnxTmpfile) seccomp_tmpf  = { 0, };
+  glnx_autofd int seccomp_fd = -1;
 
   seccomp = seccomp_init (SCMP_ACT_ALLOW);
   if (!seccomp)
@@ -2267,18 +2268,26 @@ setup_seccomp (FlatpakBwrap   *bwrap,
   /* Blocklist the rest */
   seccomp_rule_add_exact (seccomp, SCMP_ACT_ERRNO (EAFNOSUPPORT), SCMP_SYS (socket), 1, SCMP_A0 (SCMP_CMP_GE, last_allowed_family + 1));
 
-  if (!glnx_open_anonymous_tmpfile_full (O_RDWR | O_CLOEXEC, "/tmp", &seccomp_tmpf, error))
-    return FALSE;
+  seccomp_fd = memfd_create ("flatpak-seccomp", MFD_CLOEXEC);
+  if (seccomp_fd < 0)
+    {
+      g_auto(GLnxTmpfile) tmpfile = { 0, };
 
-  r = seccomp_export_bpf (seccomp, seccomp_tmpf.fd);
+      if (!glnx_open_anonymous_tmpfile_full (O_RDWR | O_CLOEXEC, "/tmp", &tmpfile, error))
+        return FALSE;
+
+      seccomp_fd = g_steal_fd (&tmpfile.fd);
+    }
+
+  r = seccomp_export_bpf (seccomp, seccomp_fd);
 
   if (r != 0)
     return flatpak_fail_error (error, FLATPAK_ERROR_SETUP_FAILED, _("Failed to export bpf: %s"), flatpak_seccomp_strerror (r));
 
-  lseek (seccomp_tmpf.fd, 0, SEEK_SET);
+  lseek (seccomp_fd, 0, SEEK_SET);
 
   flatpak_bwrap_add_args_data_fd (bwrap,
-                                  "--seccomp", g_steal_fd (&seccomp_tmpf.fd), NULL);
+                                  "--seccomp", g_steal_fd (&seccomp_fd), NULL);
 
   return TRUE;
 }
