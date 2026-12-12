@@ -413,10 +413,13 @@ flatpak_gpg_keys_validate_binding (OstreeRepo    *repo,
           else
             {
               g_ptr_array_add (successfully_imported_fingerprints, g_strdup (import_status->fpr));
-              g_hash_table_add (trust_root, g_strdup (import_status->fpr));
+              if (g_hash_table_contains (trust_root, import_status->fpr))
+                {
+                  g_hash_table_add (trust_root, g_strdup (import_status->fpr));
 #ifndef HAVE_GPGME_KEY_SIG_T_FPR
-              g_hash_table_add (trust_root, fpr_to_keyid (import_status->fpr));
+                  g_hash_table_add (trust_root, fpr_to_keyid (import_status->fpr));
 #endif
+                }
             }
         }
       else
