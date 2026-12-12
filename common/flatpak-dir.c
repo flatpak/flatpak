@@ -8084,8 +8084,11 @@ flatpak_dir_get_extension_app_map (FlatpakDir    *self,
 
   g_assert (runtime_app_map != NULL);
 
-  all_refs = flatpak_dir_list_refs (self, FLATPAK_KINDS_RUNTIME | FLATPAK_KINDS_APP, NULL, NULL);
-  for (guint i = 0; all_refs != NULL && i < all_refs->len; i++)
+  all_refs = flatpak_dir_list_refs (self, FLATPAK_KINDS_RUNTIME | FLATPAK_KINDS_APP, cancellable, error);
+  if (all_refs == NULL)
+    return NULL;
+
+  for (guint i = 0; i < all_refs->len; i++)
     {
       FlatpakDecomposed *ref = g_ptr_array_index (all_refs, i);
       g_autoptr(GPtrArray) related = NULL;

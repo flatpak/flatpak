@@ -172,6 +172,8 @@ typedef struct _FlatpakTransactionPrivate
   FlatpakDir                  *dir;
   GHashTable                  *last_op_for_ref;
   GHashTable                  *remote_states; /* (element-type utf8 FlatpakRemoteState) */
+  GHashTable                  *runtime_app_map;
+  GHashTable                  *extension_app_map;
   GPtrArray                   *extra_dependency_dirs;
   GPtrArray                   *extra_sideload_repos;
   GPtrArray                   *sideload_image_collections;
@@ -1101,6 +1103,8 @@ flatpak_transaction_finalize (GObject *object)
   g_free (priv->default_arch);
   g_hash_table_unref (priv->last_op_for_ref);
   g_hash_table_unref (priv->remote_states);
+  g_clear_pointer (&priv->runtime_app_map, g_hash_table_unref);
+  g_clear_pointer (&priv->extension_app_map, g_hash_table_unref);
   g_list_free_full (priv->ops, (GDestroyNotify) g_object_unref);
   g_clear_object (&priv->dir);
 
@@ -2328,6 +2332,37 @@ op_get_related (FlatpakTransaction           *self,
 }
 
 static gboolean
+related_ref_is_used (FlatpakTransaction *self,
+                     FlatpakDecomposed  *ref)
+{
+  FlatpakTransactionPrivate *priv = flatpak_transaction_get_instance_private (self);
+  g_autoptr(GPtrArray) apps = NULL;
+  g_autoptr(GError) local_error = NULL;
+
+  apps = flatpak_dir_list_app_refs_with_runtime_extension (priv->dir,
+                                                           &priv->runtime_app_map,
+                                                           &priv->extension_app_map,
+                                                           ref, NULL, &local_error);
+  if (apps == NULL)
+    {
+      g_info ("Unable to list apps using extension %s: %s\n",
+              flatpak_decomposed_get_ref (ref), local_error->message);
+      return TRUE;
+    }
+
+  for (guint i = apps->len; i > 0; i--)
+    {
+      FlatpakDecomposed *app_ref = g_ptr_array_index (apps, i - 1);
+      FlatpakTransactionOperation *app_op = flatpak_transaction_get_last_op_for_ref (self, app_ref);
+
+      if (app_op != NULL && app_op->kind == FLATPAK_TRANSACTION_OPERATION_UNINSTALL)
+        g_ptr_array_remove_index_fast (apps, i - 1);
+    }
+
+  return apps->len > 0;
+}
+
+static gboolean
 add_related (FlatpakTransaction          *self,
              FlatpakTransactionOperation *op,
              GError                     **error)
@@ -2363,6 +2398,9 @@ add_related (FlatpakTransaction          *self,
                       flatpak_decomposed_get_ref (rel->ref));
               continue;
             }
+
+          if (related_ref_is_used (self, rel->ref))
+            continue;
 
           related_op = flatpak_transaction_add_op (self, rel->remote, rel->ref,
                                                    NULL, NULL, NULL, NULL,

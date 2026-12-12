@@ -44,7 +44,7 @@ EOF
     update_repo
     rm -rf ${DIR}
 
-    ${FLATPAK} --user install -y test-repo $ID $VERSION >&2
+    ${FLATPAK} --user install -y --no-auto-pin test-repo $ID $VERSION >&2
 }
 
 add_extensions () {
@@ -66,6 +66,7 @@ directory=foo/ext1
 [Extension org.test.Extension2]
 directory=foo/ext2
 version=master
+autodelete=true
 
 [Extension org.test.Extension3]
 directory=foo/ext3
@@ -98,6 +99,7 @@ mkdir -p repos
 ostree init --repo=repos/test --mode=archive-z2
 "$(dirname "$0")/make-test-runtime.sh" repos/test org.test.Platform master "" "" bash ls cat echo readlink > /dev/null
 "$(dirname "$0")/make-test-app.sh" repos/test "" master "" > /dev/null
+"$(dirname "$0")/make-test-app.sh" repos/test org.test.Hello2 master "" > /dev/null
 
 # Modify platform metadata
 ostree checkout -U --repo=repos/test runtime/org.test.Platform/${ARCH}/master platform >&2
@@ -108,6 +110,7 @@ update_repo
 ${FLATPAK} remote-add --user --no-gpg-verify test-repo repos/test >&2
 ${FLATPAK} --user install -y test-repo org.test.Platform master >&2
 ${FLATPAK} --user install -y test-repo org.test.Hello master >&2
+${FLATPAK} --user install -y test-repo org.test.Hello2 master >&2
 
 make_extension org.test.Extension1 master
 make_extension org.test.Extension1 not-master
@@ -157,9 +160,13 @@ ok "runtime extensions"
 ostree checkout -U --repo=repos/test app/org.test.Hello/${ARCH}/master hello >&2
 add_extensions hello
 ${FLATPAK} build-export --no-update-summary --disable-sandbox repos/test hello master >&2
+ostree checkout -U --repo=repos/test app/org.test.Hello2/${ARCH}/master hello2 >&2
+add_extensions hello2
+${FLATPAK} build-export --no-update-summary --disable-sandbox repos/test hello2 master >&2
 update_repo
 
 ${FLATPAK} --user update -y org.test.Hello master >&2
+${FLATPAK} --user update -y org.test.Hello2 master >&2
 
 assert_has_extension_file /app ext1/exists
 assert_has_extension_file /app ext1/extension-org.test.Extension1:master
@@ -194,5 +201,16 @@ assert_not_has_extension_file /usr ext1/exists
 assert_not_has_extension_file /app ext1/exists
 
 ok "extensions are locked while in use"
+
+${FLATPAK} --user uninstall -y org.test.Hello >&2
+${FLATPAK} --user list --columns=ref > list-log
+assert_file_has_content list-log "org\.test\.Extension2/.*/master"
+assert_file_has_content list-log "org\.test\.Hello2/"
+
+${FLATPAK} --user uninstall -y org.test.Hello2 >&2
+${FLATPAK} --user list --columns=ref > list-log
+assert_not_file_has_content list-log "org\.test\.Extension2/.*/master"
+
+ok "shared extensions are removed with their last app"
 
 done_testing
