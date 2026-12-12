@@ -63,6 +63,7 @@ typedef enum {
   FLATPAK_HTTP_FLAGS_NOCHECK_STATUS = 1 << 2,
   FLATPAK_HTTP_FLAGS_HEAD = 1 << 3,
   FLATPAK_HTTP_FLAGS_FORCE_EXPIRED = 1 << 4,
+  FLATPAK_HTTP_FLAGS_HTTPS_ONLY = 1 << 5,
 } FlatpakHTTPFlags;
 
 typedef void (*FlatpakLoadUriProgress) (guint64  downloaded_bytes,
