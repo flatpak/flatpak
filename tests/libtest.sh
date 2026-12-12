@@ -513,7 +513,7 @@ make_updated_app () {
     RUNTIME_BRANCH=${6:-$BRANCH}
 
     RUNTIME_BRANCH=$RUNTIME_BRANCH GPGARGS="${GPGARGS:-${FL_GPGARGS}}" "$(dirname "$0")/make-test-app.sh" "repos/${REPONAME}" "${APP_ID}" "${BRANCH}" "${COLLECTION_ID}" "${TEXT}" > /dev/null
-    update_repo "$REPONAME" "${COLLECTION_ID}"
+    GPGARGS="${SUMMARY_GPGARGS:-${GPGARGS:-${FL_GPGARGS}}}" update_repo "$REPONAME" "${COLLECTION_ID}"
 }
 
 make_updated_runtime () {

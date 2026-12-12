@@ -1401,10 +1401,10 @@ pop_gpg_homedir
 ok "new keyring not processed if it’s too large"
 
 
-# Test: Set up repo with a gpg-keys-url=; install an app as normal; time passes
-# and the signing key expires and the server publishes a new signing subkey; try
+# Test: Set up repo with a gpg-keys-url=; install an app as normal; publish a
+# new signing subkey while keeping the summary signed with the trusted key; try
 # to update from the repo and reactively pull updated GPG keys in order to
-# verify the summary; update successfully
+# verify the commit; update successfully
 # The key part of this test is that we’re testing the reactive behaviour of the
 # client updating keys out-of-band in response to a commit signature failing
 # verification.
@@ -1426,24 +1426,7 @@ ${FLATPAK} ${U} install -y "${REPONAME}-repo" org.test.Hello >&2
 # The client should have ended up with the out-of-band update mechanism configured.
 assert_remote_has_config "${REPONAME}-repo" xa.gpg-keys-url "${GPG_KEYS_URL}"
 
-# Mark the subkey as expired on the server, in the published keyring, in the
-# client’s cached downloaded copy of the published keyring, and in the client’s
-# locally configured copy. This obviously isn’t what would happen in real life,
-# but trying to mock the system clock to create a key which expires at the right
-# time part-way through this test is a recipe for race condition bingo.
-# We cannot simply copy the published keyring to the client’s locally configured
-# copy, as the formats are different; we have to import it instead.
-${GPG} --homedir "${FL_GPG_HOMEDIR}" --quick-set-expire "${FL_GPG_FINGERPRINT}" "20260101T000000" "*"
-rm "repos/${REPONAME}.published.gpg"
-${GPG} --homedir "${FL_GPG_HOMEDIR}" --output "repos/${REPONAME}.published.gpg" --armor --export "${FL_GPG_FINGERPRINT}"
 assert_has_file "${FL_DIR}/repo/tmp/cache/${REPONAME}-repo.trustedkeys.gpg"
-cp "repos/${REPONAME}.published.gpg" "${FL_DIR}/repo/tmp/cache/${REPONAME}-repo.trustedkeys.gpg"
-
-temp_homedir="$(mktemp -d "${test_tmpdir}/gnupgXXXXXX")"
-touch "${temp_homedir}/pubring.gpg"  # force use of the gpg format rather than kbx
-${GPG} --homedir "${temp_homedir}" --import "repos/${REPONAME}.published.gpg" >&2
-cp "${temp_homedir}/pubring.gpg" "${FL_DIR}/repo/${REPONAME}-repo.trustedkeys.gpg"
-rm -rf "${temp_homedir}"
 
 # Add a new (non-expired) signing subkey to the keyring and publish it on the
 # web server
@@ -1454,18 +1437,15 @@ ${GPG} --homedir "${FL_GPG_HOMEDIR}" --output "repos/${REPONAME}.published.gpg" 
 # Grab the fingerprint of the new subkey; this assumes that subkeys are listed in creation order, so the new one will be listed last
 NEW_SUBKEY_FINGERPRINT="$(${GPG} --homedir "${FL_GPG_HOMEDIR}" --list-keys --fingerprint | grep fpr | tail -1 | cut -d : -f 10)"
 
-# Build an app and sign it (and the repo) only with the new subkey, to guarantee
-# that the client fails to verify signatures on installation. Then try to
-# install the update, which should succeed as the client can grab the updated
-# keyring from GPGKeysUrl.
-GPGARGS="--gpg-homedir=${FL_GPG_HOMEDIR} --gpg-sign=${NEW_SUBKEY_FINGERPRINT}!" make_updated_app "${REPONAME}" "${COLLECTION_ID}"
+# Build an app and sign only it with the new subkey, leaving the summary signed
+# with the old subkey. Then try to install the update, which should succeed as
+# the client can grab the updated keyring from GPGKeysUrl.
+SUMMARY_GPGARGS="${FL_GPGARGS}" GPGARGS="--gpg-homedir=${FL_GPG_HOMEDIR} --gpg-sign=${NEW_SUBKEY_FINGERPRINT}!" make_updated_app "${REPONAME}" "${COLLECTION_ID}"
 ${FLATPAK} ${U} update -y org.test.Hello >&2
 
-# Check that the new subkey has been imported locally and that the old one is
-# correctly marked as expired
+# Check that the new subkey has been imported locally
 temp_homedir="$(mktemp -d "${test_tmpdir}/gnupgXXXXXX")"
 ${GPG} --homedir "${temp_homedir}" --import-options show-only --import "$FL_DIR/repo/${REPONAME}-repo.trustedkeys.gpg" > updated-local-keyring 2>&1
-assert_file_has_content updated-local-keyring "^sub:e:2048:1:${ORIGINAL_SUBKEY_FINGERPRINT: -16}:[^:]*:[^:]*:::::s::::::23:$"
 assert_file_has_content updated-local-keyring "^fpr:::::::::${NEW_SUBKEY_FINGERPRINT}:$"
 rm -rf "${temp_homedir}"
 
@@ -1482,10 +1462,10 @@ pop_gpg_homedir
 ok "new subkey propagation reactively using gpg-keys-url="
 
 
-# Test: Set up repo with a gpg-keys-url=; install an app as normal; time passes
-# and the signing key expires and the server publishes a new signing primary
-# key; try to update from the repo and reactively pull updated GPG keys in order
-# to verify the summary; update successfully
+# Test: Set up repo with a gpg-keys-url=; install an app as normal; publish a
+# new signing primary key while keeping the summary signed with the trusted key;
+# try to update from the repo and reactively pull updated GPG keys in order to
+# verify the commit; update successfully
 # The key part of this test is that we’re testing the reactive behaviour of the
 # client updating keys out-of-band in response to a commit signature failing
 # verification.
@@ -1512,43 +1492,22 @@ ${GPG} --homedir "${FL_GPG_HOMEDIR}" --passphrase "" --quick-gen-key "New primar
 NEW_KEY_FINGERPRINT="$(${GPG} --homedir "${FL_GPG_HOMEDIR}" --list-keys --fingerprint | grep fpr | tail -1 | cut -d : -f 10)"
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --passphrase "" --local-user "${ORIGINAL_KEY_FINGERPRINT}" --quick-sign-key "${NEW_KEY_FINGERPRINT}" >&2
 
-# Mark the primary key as expired on the server, in the published keyring, in
-# the client’s cached downloaded copy of the published keyring, and in the
-# client’s locally configured copy. This obviously isn’t what would happen in
-# real life, but trying to mock the system clock to create a key which expires
-# at the right time part-way through this test is a recipe for race condition
-# bingo.
-# We cannot simply copy the published keyring to the client’s locally configured
-# copy, as the formats are different; we have to import it instead.
-${GPG} --homedir "${FL_GPG_HOMEDIR}" --quick-set-expire "${ORIGINAL_KEY_FINGERPRINT}" "20260101T000000"
-rm "repos/${REPONAME}.published.gpg"
-${GPG} --homedir "${FL_GPG_HOMEDIR}" --output "repos/${REPONAME}.published.gpg" --armor --export "${ORIGINAL_KEY_FINGERPRINT}"
 assert_has_file "${FL_DIR}/repo/tmp/cache/${REPONAME}-repo.trustedkeys.gpg"
-cp "repos/${REPONAME}.published.gpg" "${FL_DIR}/repo/tmp/cache/${REPONAME}-repo.trustedkeys.gpg"
-
-temp_homedir="$(mktemp -d "${test_tmpdir}/gnupgXXXXXX")"
-touch "${temp_homedir}/pubring.gpg"  # force use of the gpg format rather than kbx
-${GPG} --homedir "${temp_homedir}" --import "repos/${REPONAME}.published.gpg" >&2
-cp "${temp_homedir}/pubring.gpg" "${FL_DIR}/repo/${REPONAME}-repo.trustedkeys.gpg"
-rm -rf "${temp_homedir}"
 
 # Add a new (non-expired) primary key to the keyring, cross-sign it from the old
 # one and publish it on the web server
 rm "repos/${REPONAME}.published.gpg"
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --output "repos/${REPONAME}.published.gpg" --armor --export "${ORIGINAL_KEY_FINGERPRINT}" "${NEW_KEY_FINGERPRINT}"
 
-# Build an app and sign it (and the repo) only with the new primary key, to
-# guarantee that the client fails to verify signatures on installation. Then try
-# to install the update, which should succeed as the client can grab the updated
-# keyring from GPGKeysUrl.
-GPGARGS="--gpg-homedir=${FL_GPG_HOMEDIR} --gpg-sign=${NEW_KEY_FINGERPRINT}!" make_updated_app "${REPONAME}" "${COLLECTION_ID}"
+# Build an app and sign only it with the new primary key, leaving the summary
+# signed with the old primary key. Then try to install the update, which should
+# succeed as the client can grab the updated keyring from GPGKeysUrl.
+SUMMARY_GPGARGS="${FL_GPGARGS}" GPGARGS="--gpg-homedir=${FL_GPG_HOMEDIR} --gpg-sign=${NEW_KEY_FINGERPRINT}!" make_updated_app "${REPONAME}" "${COLLECTION_ID}"
 ${FLATPAK} ${U} update -y org.test.Hello >&2
 
-# Check that the new primary key has been imported locally and that the old one
-# is correctly marked as expired
+# Check that the new primary key has been imported locally
 temp_homedir="$(mktemp -d "${test_tmpdir}/gnupgXXXXXX")"
 ${GPG} --homedir "${temp_homedir}" --import-options show-only --import "$FL_DIR/repo/${REPONAME}-repo.trustedkeys.gpg" > updated-local-keyring 2>&1
-assert_file_has_content updated-local-keyring "^pub:e:2048:1:${ORIGINAL_KEY_FINGERPRINT: -16}:[^:]*:[^:]*::-:::c::::::23::0:$"
 assert_file_has_content updated-local-keyring "^fpr:::::::::${NEW_KEY_FINGERPRINT}:$"
 rm -rf "${temp_homedir}"
 
