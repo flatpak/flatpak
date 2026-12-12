@@ -1343,6 +1343,52 @@ pop_gpg_homedir
 ok "HTTP gpg-keys-url= not allowed"
 
 
+# Test: A new primary key has certifications from two trusted keys. Revoking
+# one certification must not remove the other certification’s trust path.
+push_gpg_homedir
+export REPONAME=test-multiple-certifications
+export COLLECTION_ID=org.test.Collection.MultipleCertifications
+setup_repo_no_add $REPONAME $COLLECTION_ID
+cat "${FL_GPG_HOMEDIR}/pubring.gpg" "${FL_GPG_HOMEDIR2}/pubring.gpg" > combined-keyring.gpg
+${FLATPAK} ${U} remote-add --gpg-import=combined-keyring.gpg $REPONAME-repo "http://127.0.0.1:${port}/${REPONAME}" >&2
+ORIGINAL_KEY_FINGERPRINT="$(${GPG} --homedir "${FL_GPG_HOMEDIR}" --list-keys --fingerprint | grep fpr | head -1 | cut -d : -f 10)"
+
+${GPG} --homedir "${FL_GPG_HOMEDIR}" --passphrase "" --quick-gen-key "New primary" default sign >&2
+NEW_KEY_FINGERPRINT="$(${GPG} --homedir "${FL_GPG_HOMEDIR}" --list-keys --fingerprint | grep fpr | tail -1 | cut -d : -f 10)"
+${GPG} --homedir "${FL_GPG_HOMEDIR}" --passphrase "" --local-user "${ORIGINAL_KEY_FINGERPRINT}" --quick-sign-key "${NEW_KEY_FINGERPRINT}" >&2
+${GPG} --homedir "${FL_GPG_HOMEDIR}" --output new-primary.gpg --export "${NEW_KEY_FINGERPRINT}"
+${GPG} --homedir "${FL_GPG_HOMEDIR2}" --import new-primary.gpg >&2
+${GPG} --homedir "${FL_GPG_HOMEDIR2}" --passphrase "" --local-user "${FL_GPG_FINGERPRINT2}" --quick-sign-key "${NEW_KEY_FINGERPRINT}" >&2
+${GPG} --homedir "${FL_GPG_HOMEDIR2}" --output new-primary.gpg --export "${NEW_KEY_FINGERPRINT}"
+${GPG} --homedir "${FL_GPG_HOMEDIR}" --import new-primary.gpg >&2
+${GPG} --homedir "${FL_GPG_HOMEDIR}" --quick-revoke-sig "${NEW_KEY_FINGERPRINT}" "${ORIGINAL_KEY_FINGERPRINT}"
+
+GPGARGS="--gpg-homedir=${FL_GPG_HOMEDIR} --gpg-sign=${NEW_KEY_FINGERPRINT}" make_updated_app "${REPONAME}" "${COLLECTION_ID}"
+${GPG} --homedir "${FL_GPG_HOMEDIR}" --output repos/${REPONAME}.published.gpg --armor --export "${ORIGINAL_KEY_FINGERPRINT}" "${NEW_KEY_FINGERPRINT}"
+${GPG} --homedir "${FL_GPG_HOMEDIR2}" --output second-key.gpg --export "${FL_GPG_FINGERPRINT2}"
+cat second-key.gpg >> repos/${REPONAME}.published.gpg
+GPG_KEYS_URL="https://127.0.0.1:${https_port}/${REPONAME}.published.gpg"
+${FLATPAK} build-update-repo ${BUILD_UPDATE_REPO_FLAGS-} ${FL_GPGARGS} --gpg-keys-url="${GPG_KEYS_URL}" repos/${REPONAME} >&2
+
+${FLATPAK} ${U} install -y "${REPONAME}-repo" org.test.Hello >&2
+
+temp_homedir="$(mktemp -d "${test_tmpdir}/gnupgXXXXXX")"
+${GPG} --homedir "${temp_homedir}" --import-options show-only --import "$FL_DIR/repo/${REPONAME}-repo.trustedkeys.gpg" > updated-local-keyring 2>&1
+assert_file_has_content updated-local-keyring "^fpr:::::::::${NEW_KEY_FINGERPRINT}:$"
+rm -rf "${temp_homedir}"
+
+${FLATPAK} ${U} uninstall -y org.test.Hello org.test.Platform >&2
+${FLATPAK} ${U} remote-delete ${REPONAME}-repo >&2
+rm combined-keyring.gpg new-primary.gpg second-key.gpg
+unset ORIGINAL_KEY_FINGERPRINT
+unset NEW_KEY_FINGERPRINT
+unset GPG_KEYS_URL
+unset COLLECTION_ID
+unset REPONAME
+pop_gpg_homedir
+ok "new primary key trusts remaining certification issuer"
+
+
 # Test: Publish a new primary key twice in the same keyring; it should be
 # validated once and imported without aborting the client
 push_gpg_homedir
