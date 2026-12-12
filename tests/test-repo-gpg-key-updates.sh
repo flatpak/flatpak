@@ -1434,7 +1434,8 @@ assert_remote_has_config "${REPONAME}-repo" xa.gpg-keys-url "${GPG_KEYS_URL}"
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --quick-set-expire "${FL_GPG_FINGERPRINT}" "20260101T000000" "*"
 rm "repos/${REPONAME}.published.gpg"
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --output "repos/${REPONAME}.published.gpg" --armor --export "${FL_GPG_FINGERPRINT}"
-[[ ! -f "${FL_CACHE_DIR}/${REPONAME}.trustedkeys.gpg" ]] || cp "repos/${REPONAME}.published.gpg" "${FL_CACHE_DIR}/${REPONAME}.trustedkeys.gpg"
+assert_has_file "${FL_DIR}/repo/tmp/cache/${REPONAME}-repo.trustedkeys.gpg"
+cp "repos/${REPONAME}.published.gpg" "${FL_DIR}/repo/tmp/cache/${REPONAME}-repo.trustedkeys.gpg"
 
 temp_homedir="$(mktemp -d "${test_tmpdir}/gnupgXXXXXX")"
 touch "${temp_homedir}/pubring.gpg"  # force use of the gpg format rather than kbx
@@ -1520,7 +1521,8 @@ ${GPG} --homedir "${FL_GPG_HOMEDIR}" --passphrase "" --local-user "${ORIGINAL_KE
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --quick-set-expire "${ORIGINAL_KEY_FINGERPRINT}" "20260101T000000"
 rm "repos/${REPONAME}.published.gpg"
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --output "repos/${REPONAME}.published.gpg" --armor --export "${ORIGINAL_KEY_FINGERPRINT}"
-[[ ! -f "${FL_CACHE_DIR}/${REPONAME}.trustedkeys.gpg" ]] || cp "repos/${REPONAME}.published.gpg" "${FL_CACHE_DIR}/${REPONAME}.trustedkeys.gpg"
+assert_has_file "${FL_DIR}/repo/tmp/cache/${REPONAME}-repo.trustedkeys.gpg"
+cp "repos/${REPONAME}.published.gpg" "${FL_DIR}/repo/tmp/cache/${REPONAME}-repo.trustedkeys.gpg"
 
 temp_homedir="$(mktemp -d "${test_tmpdir}/gnupgXXXXXX")"
 touch "${temp_homedir}/pubring.gpg"  # force use of the gpg format rather than kbx
