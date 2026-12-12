@@ -858,6 +858,7 @@ gboolean              flatpak_dir_update_summary                            (Fla
 gboolean              flatpak_dir_update_gpg_keys                           (FlatpakDir                    *self,
                                                                              const char                    *remote_name,
                                                                              gboolean                       force_refresh,
+                                                                             gboolean                      *updated,
                                                                              GCancellable                  *cancellable,
                                                                              GError                       **error);
 gboolean              flatpak_dir_cleanup_removed                           (FlatpakDir                    *self,

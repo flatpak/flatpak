@@ -7372,6 +7372,7 @@ flatpak_dir_pull (FlatpakDir                           *self,
     {
       g_autoptr(GError) pull_error = NULL;
       g_autoptr(GError) gpg_update_error = NULL;
+      gboolean gpg_keys_updated = FALSE;
 
       if (repo_pull (repo, state,
                      subdirs_arg ? (const char **) subdirs_arg->pdata : NULL,
@@ -7391,19 +7392,22 @@ flatpak_dir_pull (FlatpakDir                           *self,
           goto out;
         }
 
-      g_info ("Failed to verify commit GPG signature, will try to update keyring: %s",
-              pull_error->message);
       original_pull_error = g_error_copy (pull_error);
       tried_updating_gpg_keys = TRUE;
       ostree_repo_abort_transaction (repo, cancellable, NULL);
 
-      if (!flatpak_dir_update_gpg_keys (self, state->remote_name, TRUE, cancellable, &gpg_update_error))
+      if (!flatpak_dir_update_gpg_keys (self, state->remote_name, TRUE, &gpg_keys_updated, cancellable, &gpg_update_error) ||
+          !gpg_keys_updated)
         {
-          g_info ("Failed to update GPG keyring: %s", gpg_update_error->message);
+          if (gpg_update_error != NULL)
+            g_info ("Failed to update GPG keyring: %s", gpg_update_error->message);
           g_propagate_error (error, g_steal_pointer (&pull_error));
           g_prefix_error (error, _("While pulling %s from remote %s: "), ref, state->remote_name);
           goto out;
         }
+
+      g_info ("Failed to verify commit GPG signature, will try to update keyring: %s",
+              pull_error->message);
 
       if (!ostree_repo_prepare_transaction (repo, NULL, cancellable, &gpg_update_error))
         {
@@ -7621,7 +7625,7 @@ flatpak_dir_pull_untrusted_local (FlatpakDir          *self,
                * if we haven’t already, then try the fetch again. */
               g_info ("Failed to verify commit GPG signature, will try to update keyring");
               tried_updating_gpg_keys = TRUE;
-              if (flatpak_dir_update_gpg_keys (self, remote_name, TRUE, cancellable, &gpg_update_error))
+              if (flatpak_dir_update_gpg_keys (self, remote_name, TRUE, NULL, cancellable, &gpg_update_error))
                 continue;
               else
                 g_info ("Failed to update GPG keyring: %s", gpg_update_error->message);
@@ -14508,7 +14512,7 @@ _flatpak_dir_get_remote_state (FlatpakDir   *self,
               g_info ("Failed to verify summary index GPG signature, will try to update keyring: %s",
                       local_error->message);
               tried_updating_gpg_keys = TRUE;
-              if (flatpak_dir_update_gpg_keys (self, state->remote_name, TRUE, cancellable, &gpg_update_error))
+              if (flatpak_dir_update_gpg_keys (self, state->remote_name, TRUE, NULL, cancellable, &gpg_update_error))
                 continue;
               else
                 g_info ("Failed to update GPG keyring: %s", gpg_update_error->message);
@@ -14560,7 +14564,7 @@ _flatpak_dir_get_remote_state (FlatpakDir   *self,
               g_info ("Failed to verify summary GPG signature, will try to update keyring: %s",
                       local_error->message);
               tried_updating_gpg_keys = TRUE;
-              if (flatpak_dir_update_gpg_keys (self, state->remote_name, TRUE, cancellable, &gpg_update_error))
+              if (flatpak_dir_update_gpg_keys (self, state->remote_name, TRUE, NULL, cancellable, &gpg_update_error))
                 continue;
               else
                 g_info ("Failed to update GPG keyring: %s", gpg_update_error->message);
@@ -14654,7 +14658,7 @@ _flatpak_dir_get_remote_state (FlatpakDir   *self,
   /* If we have a GPG keys URL configured, or if the summary just gave us one
    * which we didn’t know about before, check for (and apply) updates to that. */
   if (!only_cached &&
-      !flatpak_dir_update_gpg_keys (self, state->remote_name, FALSE, cancellable, &my_error))
+      !flatpak_dir_update_gpg_keys (self, state->remote_name, FALSE, NULL, cancellable, &my_error))
     {
       g_info ("Error when updating GPG keys from server, ignoring: %s", my_error->message);
       g_clear_error (&my_error);
@@ -17352,6 +17356,7 @@ gboolean
 flatpak_dir_update_gpg_keys (FlatpakDir    *self,
                              const char    *remote_name,
                              gboolean       force_refresh,
+                             gboolean      *updated,
                              GCancellable  *cancellable,
                              GError       **error)
 {
@@ -17359,6 +17364,9 @@ flatpak_dir_update_gpg_keys (FlatpakDir    *self,
   gboolean gpg_verify = TRUE, gpg_verify_summary = TRUE;
   g_autofree char *gpg_keys_url = NULL;
   g_autoptr(GError) local_error = NULL;
+
+  if (updated != NULL)
+    *updated = FALSE;
 
   if (!ostree_repo_get_remote_boolean_option (repo, remote_name, "gpg-verify",
                                               TRUE, &gpg_verify, error) ||
@@ -17393,13 +17401,18 @@ flatpak_dir_update_gpg_keys (FlatpakDir    *self,
         {
           const char *installation = flatpak_dir_get_id (self);
 
-          return flatpak_dir_system_helper_call_update_gpg_keys (self,
-                                                                 FLATPAK_HELPER_UPDATE_GPG_KEYS_FLAGS_NONE,
-                                                                 remote_name,
-                                                                 force_refresh,
-                                                                 installation ? installation : "",
-                                                                 cancellable,
-                                                                 error);
+          if (!flatpak_dir_system_helper_call_update_gpg_keys (self,
+                                                               FLATPAK_HELPER_UPDATE_GPG_KEYS_FLAGS_NONE,
+                                                               remote_name,
+                                                               force_refresh,
+                                                               installation ? installation : "",
+                                                               cancellable,
+                                                               error))
+            return FALSE;
+
+          if (updated != NULL)
+            *updated = TRUE;
+          return TRUE;
         }
 
       filename = g_strconcat (remote_name, ".trustedkeys.gpg", NULL);
@@ -17485,6 +17498,9 @@ flatpak_dir_update_gpg_keys (FlatpakDir    *self,
           return FALSE;
         }
     }
+
+  if (updated != NULL)
+    *updated = gpg_keys_url != NULL;
 
   return TRUE;
 }

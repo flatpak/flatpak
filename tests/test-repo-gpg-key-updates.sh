@@ -124,9 +124,10 @@ ${FLATPAK} ${U} install -y "${REPONAME}-repo" org.test.Hello >&2
 # now fail.
 GPGARGS="--gpg-homedir=${FL_GPG_HOMEDIR} --gpg-sign=${NEW_SUBKEY_FINGERPRINT}!" make_updated_app "${REPONAME}" "${COLLECTION_ID}"
 GPGARGS="--gpg-homedir=${FL_GPG_HOMEDIR} --gpg-sign=${ORIGINAL_SUBKEY_FINGERPRINT}! --gpg-sign=${NEW_SUBKEY_FINGERPRINT}!" update_repo "${REPONAME}" "${COLLECTION_ID}"
-if ${FLATPAK} ${U} update -y org.test.Hello >&2; then
+if G_MESSAGES_DEBUG=all ${FLATPAK} ${U} update -y org.test.Hello > update-output 2>&1; then
     assert_not_reached "Installing an app signed with a new subkey which the client doesn’t yet have should not work"
 fi
+assert_not_file_has_content update-output "will try to update keyring"
 
 # Now publish the updated keyring: add a gpg-keys-url= to the repo
 ${FLATPAK} build-update-repo ${BUILD_UPDATE_REPO_FLAGS-} ${FL_GPGARGS} --gpg-keys-url="${GPG_KEYS_URL}" repos/${REPONAME} >&2

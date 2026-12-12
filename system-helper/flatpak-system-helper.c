@@ -1871,7 +1871,7 @@ handle_update_gpg_keys (FlatpakSystemHelper   *object,
       return G_DBUS_METHOD_INVOCATION_HANDLED;
     }
 
-  if (!flatpak_dir_update_gpg_keys (system, arg_remote_name, arg_force_refresh, NULL, &error))
+  if (!flatpak_dir_update_gpg_keys (system, arg_remote_name, arg_force_refresh, NULL, NULL, &error))
     {
       flatpak_invocation_return_error (invocation, error, "Error updating GPG keys");
       return G_DBUS_METHOD_INVOCATION_HANDLED;
