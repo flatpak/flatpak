@@ -137,20 +137,20 @@ flatpak_gpgme_ctx_tmp_home_dir (gpgme_ctx_t   gpgme_ctx,
 }
 
 #ifndef HAVE_GPGME_KEY_SIG_T_FPR
-/* Convert a GPG key fingerprint (40-digit hex string) to a key ID (16-digit
- * hex string), which is its suffix. It would be nice if we could do all key
- * operations in terms of fingerprints, but the GPGME API doesn’t quite allow
- * that (yet?). */
+/* Convert a GPG key fingerprint to a key ID (16-digit hex string). It would
+ * be nice if we could do all key operations in terms of fingerprints, but the
+ * GPGME API doesn’t quite allow that (yet?). */
 static char *
 fpr_to_keyid (const char *fpr)
 {
-  g_autofree char *keyid = NULL;
+  size_t len = strlen (fpr);
 
-  g_assert (strlen (fpr) == 40);
-  keyid = g_strdup (fpr + (40 - 16));
-  g_assert (strlen (keyid) == 16);
+  if (len == 40)
+    return g_strdup (fpr + (40 - 16));
+  else if (len == 64)
+    return g_strndup (fpr, 16);
 
-  return g_steal_pointer (&keyid);
+  return NULL;
 }
 #endif  /* !HAVE_GPGME_KEY_SIG_T_FPR */
 
@@ -323,7 +323,9 @@ flatpak_gpg_keys_validate_binding (OstreeRepo    *repo,
 
       g_hash_table_add (trust_root, g_strdup (key->fpr));
 #ifndef HAVE_GPGME_KEY_SIG_T_FPR
-      g_hash_table_add (trust_root, fpr_to_keyid (key->fpr));
+      g_autofree char *keyid = fpr_to_keyid (key->fpr);
+      if (keyid != NULL)
+        g_hash_table_add (trust_root, g_steal_pointer (&keyid));
 #endif
       g_debug ("  %s%s", key->fpr, key->expired ? " (expired)" : "");
     }
@@ -417,7 +419,9 @@ flatpak_gpg_keys_validate_binding (OstreeRepo    *repo,
                 {
                   g_hash_table_add (trust_root, g_strdup (import_status->fpr));
 #ifndef HAVE_GPGME_KEY_SIG_T_FPR
-                  g_hash_table_add (trust_root, fpr_to_keyid (import_status->fpr));
+                  g_autofree char *keyid = fpr_to_keyid (import_status->fpr);
+                  if (keyid != NULL)
+                    g_hash_table_add (trust_root, g_steal_pointer (&keyid));
 #endif
                 }
             }
@@ -667,7 +671,9 @@ flatpak_gpg_keys_validate_binding (OstreeRepo    *repo,
                       g_ptr_array_add (successfully_imported_fingerprints, g_strdup (key->fpr));
                       g_hash_table_add (trust_root, g_strdup (key->fpr));
 #ifndef HAVE_GPGME_KEY_SIG_T_FPR
-                      g_hash_table_add (trust_root, fpr_to_keyid (key->fpr));
+                      g_autofree char *keyid = fpr_to_keyid (key->fpr);
+                      if (keyid != NULL)
+                        g_hash_table_add (trust_root, g_steal_pointer (&keyid));
 #endif
                       g_hash_table_iter_remove (&iter);
                       key = NULL;  /* @key is not valid after this point */
