@@ -532,14 +532,12 @@ flatpak_gpg_keys_validate_binding (OstreeRepo    *repo,
                 }
 
               g_debug ("Checking chain of trust for key %s. Key details: "
-                       "revoked: %u, expired: %u, disabled: %u, invalid: %u, "
-                       "last update: %lu",
+                       "revoked: %u, expired: %u, disabled: %u, invalid: %u",
                        key->fpr,
                        key->revoked,
                        key->expired,
                        key->disabled,
-                       key->invalid,
-                       key->last_update);
+                       key->invalid);
 
               if (key->revoked || key->disabled || key->invalid)
                 continue;
