@@ -4697,6 +4697,15 @@ handle_suggested_remote_name (FlatpakTransaction *self,
       if (config == NULL)
         return FALSE;
 
+      g_autofree char *group = g_strdup_printf ("remote \"%s\"", suggested_name);
+      g_autofree char *ref_gpg_keys_url =
+        g_key_file_get_string (keyfile, FLATPAK_REF_GROUP, FLATPAK_REPO_GPGKEYSURL_KEY, NULL);
+      g_autofree char *config_gpg_keys_url =
+        g_key_file_get_string (config, group, "xa.gpg-keys-url", NULL);
+
+      if (ref_gpg_keys_url != NULL && (config_gpg_keys_url == NULL || *config_gpg_keys_url == '\0'))
+        g_key_file_set_string (config, group, "xa.gpg-keys-url", ref_gpg_keys_url);
+
       if (!flatpak_dir_modify_remote (priv->dir, suggested_name, config, gpg_key, NULL, error))
         return FALSE;
 
