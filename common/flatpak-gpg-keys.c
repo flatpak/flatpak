@@ -535,7 +535,12 @@ flatpak_gpg_keys_validate_binding (OstreeRepo    *repo,
                        key->expired,
                        key->disabled,
                        key->invalid,
-                       key->last_update);
+#if GPGME_VERSION_NUMBER >= 0x019000
+                       key->last_update
+#else
+                       0ul
+#endif
+                       );
 
               if (key->revoked || key->disabled || key->invalid)
                 continue;
