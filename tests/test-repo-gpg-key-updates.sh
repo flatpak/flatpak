@@ -852,7 +852,10 @@ OLD_COMMIT1=$(cat repos/${REPONAME}/refs/heads/app/org.test.Hello/${ARCH}/master
 GPGARGS="--gpg-homedir=${FL_GPG_HOMEDIR} --gpg-sign=${ORIGINAL_KEY_FINGERPRINT} --gpg-sign=${NEW_KEY_FINGERPRINT}" make_updated_app "${REPONAME}" "${COLLECTION_ID}"
 OLD_COMMIT2=$(cat repos/${REPONAME}/refs/heads/app/org.test.Hello/${ARCH}/master)
 GPGARGS="--gpg-homedir=${FL_GPG_HOMEDIR} --gpg-sign=${NEW_KEY_FINGERPRINT}" make_updated_app "${REPONAME}" "${COLLECTION_ID}"
+GPG_KEYS_URL="https://127.0.0.1:${https_port}/${REPONAME}.published.gpg"
+UPDATE_REPO_ARGS="--gpg-keys-url=${GPG_KEYS_URL}"
 GPGARGS="--gpg-homedir=${FL_GPG_HOMEDIR} --gpg-sign=${ORIGINAL_KEY_FINGERPRINT} --gpg-sign=${NEW_KEY_FINGERPRINT}" update_repo "${REPONAME}" "${COLLECTION_ID}"
+unset UPDATE_REPO_ARGS
 
 # Install the platform first, as make_updated_app doesn’t re-sign that, so it’s
 # only signed with the original key and hence will cause problems if we try and
@@ -867,8 +870,7 @@ sed -i 's/^:-----BEGIN PGP PUBLIC KEY BLOCK-----/-----BEGIN PGP PUBLIC KEY BLOCK
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --import "${rev_file}"
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --output repos/${REPONAME}.published.gpg --armor --export "${NEW_KEY_FINGERPRINT}"
 cat "${rev_file}" >> repos/${REPONAME}.published.gpg
-GPG_KEYS_URL="https://127.0.0.1:${https_port}/${REPONAME}.published.gpg"
-${FLATPAK} build-update-repo ${BUILD_UPDATE_REPO_FLAGS-} ${FL_GPGARGS} --gpg-keys-url="${GPG_KEYS_URL}" repos/${REPONAME} >&2
+${FLATPAK} build-update-repo ${BUILD_UPDATE_REPO_FLAGS-} --gpg-homedir="${FL_GPG_HOMEDIR}" --gpg-sign="${NEW_KEY_FINGERPRINT}" --gpg-keys-url="${GPG_KEYS_URL}" repos/${REPONAME} >&2
 
 # Try to install the app; this should succeed.
 ${FLATPAK} ${U} install -y "${REPONAME}-repo" org.test.Hello >&2
