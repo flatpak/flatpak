@@ -299,6 +299,15 @@ flatpak build-update-repo … --gpg-keys-url "…" --gpg-sign "${KS1_FINGERPRINT
             </para></listitem>
 
             <listitem><para>
+                Update the published <literal>.flatpakrepo</literal> bootstrap
+                file with the updated public keyring in
+                <literal>GPGKey</literal>, and set
+                <literal>GPGKeysUrl</literal> to the published keyring URL. This
+                allows new clients to bootstrap after the rotation and to receive
+                future key updates.
+            </para></listitem>
+
+            <listitem><para>
                 After KS1 expires, it can be removed from the server’s hardware
                 security module and commits and the summary file no longer need
                 to be signed with it; only with KS2 from now on. Key rotation is
