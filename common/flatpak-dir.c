@@ -16265,7 +16265,23 @@ create_origin_remote_config (OstreeRepo *repo,
       version++;
 
       if (origin_remote_matches (repo, name, url, main_ref, gpg_verify))
-        return g_steal_pointer (&name);
+        {
+          if (gpg_keys_url != NULL)
+            {
+              g_autofree char *current_gpg_keys_url = NULL;
+
+              ostree_repo_get_remote_option (repo, name, "xa.gpg-keys-url",
+                                             NULL, &current_gpg_keys_url, NULL);
+              if (current_gpg_keys_url == NULL || *current_gpg_keys_url == '\0')
+                {
+                  group = g_strdup_printf ("remote \"%s\"", name);
+                  *new_config = ostree_repo_copy_config (repo);
+                  g_key_file_set_string (*new_config, group, "xa.gpg-keys-url", gpg_keys_url);
+                }
+            }
+
+          return g_steal_pointer (&name);
+        }
 
       if (remotes == NULL ||
           !g_strv_contains ((const char * const *) remotes, name))
@@ -16317,7 +16333,8 @@ flatpak_dir_create_origin_remote (FlatpakDir   *self,
 
   if (new_config &&
       !flatpak_dir_modify_remote (self, remote, new_config,
-                                  gpg_data, cancellable, error))
+                                  flatpak_dir_has_remote (self, remote, NULL) ? NULL : gpg_data,
+                                  cancellable, error))
     return NULL;
 
   if (new_config && !_flatpak_dir_reload_config (self, cancellable, error))
