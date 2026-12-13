@@ -17540,7 +17540,7 @@ flatpak_dir_update_gpg_keys (FlatpakDir    *self,
                                                   &local_error);
       if (!had_previous_keyring)
         {
-          if (!g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_NOT_FOUND))
+          if (!g_error_matches (local_error, G_FILE_ERROR, G_FILE_ERROR_NOENT))
             {
               g_propagate_error (error, g_steal_pointer (&local_error));
               return FALSE;
