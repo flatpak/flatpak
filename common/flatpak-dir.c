@@ -7620,12 +7620,14 @@ flatpak_dir_pull_untrusted_local (FlatpakDir          *self,
           if (!tried_updating_gpg_keys)
             {
               g_autoptr(GError) gpg_update_error = NULL;
+              gboolean gpg_keys_updated = FALSE;
 
               /* Signature verification error. Try grabbing the latest keyring
                * if we haven’t already, then try the fetch again. */
               g_info ("Failed to verify commit GPG signature, will try to update keyring");
               tried_updating_gpg_keys = TRUE;
-              if (flatpak_dir_update_gpg_keys (self, remote_name, TRUE, NULL, cancellable, &gpg_update_error))
+              if (flatpak_dir_update_gpg_keys (self, remote_name, TRUE, &gpg_keys_updated, cancellable, &gpg_update_error) &&
+                  gpg_keys_updated)
                 continue;
               else
                 g_info ("Failed to update GPG keyring: %s", gpg_update_error->message);
@@ -14507,6 +14509,7 @@ _flatpak_dir_get_remote_state (FlatpakDir   *self,
               error_indicates_should_update_gpg_keys (local_error))
             {
               g_autoptr(GError) gpg_update_error = NULL;
+              gboolean gpg_keys_updated = FALSE;
 
               /* Signature verification error. Try grabbing the latest keyring
                * if we haven’t already, then try the fetch again. */
@@ -14515,7 +14518,8 @@ _flatpak_dir_get_remote_state (FlatpakDir   *self,
               if (original_summary_error == NULL)
                 original_summary_error = g_error_copy (local_error);
               tried_updating_gpg_keys = TRUE;
-              if (flatpak_dir_update_gpg_keys (self, state->remote_name, TRUE, NULL, cancellable, &gpg_update_error))
+              if (flatpak_dir_update_gpg_keys (self, state->remote_name, TRUE, &gpg_keys_updated, cancellable, &gpg_update_error) &&
+                  gpg_keys_updated)
                 continue;
               else
                 g_info ("Failed to update GPG keyring: %s", gpg_update_error->message);
@@ -14566,6 +14570,7 @@ _flatpak_dir_get_remote_state (FlatpakDir   *self,
               error_indicates_should_update_gpg_keys (local_error))
             {
               g_autoptr(GError) gpg_update_error = NULL;
+              gboolean gpg_keys_updated = FALSE;
 
               /* Signature verification error. Try grabbing the latest keyring
                * if we haven’t already, then try the fetch again. */
@@ -14574,7 +14579,8 @@ _flatpak_dir_get_remote_state (FlatpakDir   *self,
               if (original_summary_error == NULL)
                 original_summary_error = g_error_copy (local_error);
               tried_updating_gpg_keys = TRUE;
-              if (flatpak_dir_update_gpg_keys (self, state->remote_name, TRUE, NULL, cancellable, &gpg_update_error))
+              if (flatpak_dir_update_gpg_keys (self, state->remote_name, TRUE, &gpg_keys_updated, cancellable, &gpg_update_error) &&
+                  gpg_keys_updated)
                 continue;
               else
                 g_info ("Failed to update GPG keyring: %s", gpg_update_error->message);
