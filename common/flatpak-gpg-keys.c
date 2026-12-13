@@ -614,6 +614,10 @@ flatpak_gpg_keys_validate_binding (OstreeRepo    *repo,
                       issuer = signature->keyid;
 #endif
 
+                      if (signature->revoked &&
+                          (signature->invalid || signature->status != GPG_ERR_NO_ERROR))
+                        continue;
+
                       if (signature->revoked)
                         {
                           /* Revoked signatures don’t behave exactly how you’d
