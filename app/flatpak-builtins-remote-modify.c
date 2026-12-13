@@ -56,6 +56,7 @@ static char *opt_subset;
 static char *opt_default_branch;
 static char *opt_url;
 static char *opt_gpg_keys_url;
+static gboolean opt_gpg_update_keys;
 static char *opt_collection_id = NULL;
 static char *opt_authenticator_name = NULL;
 static char **opt_authenticator_options = NULL;
@@ -70,6 +71,7 @@ static GOptionEntry modify_options[] = {
   { "use-for-deps", 0, 0, G_OPTION_ARG_NONE, &opt_do_deps, N_("Mark the remote as used for dependencies"), NULL },
   { "url", 0, 0, G_OPTION_ARG_STRING, &opt_url, N_("Set a new URL"), N_("URL") },
   { "gpg-keys-url", 0, 0, G_OPTION_ARG_STRING, &opt_gpg_keys_url, N_("Set a URL for GPG key updates/rotation"), N_("URL") },
+  { "gpg-update-keys", 0, 0, G_OPTION_ARG_NONE, &opt_gpg_update_keys, N_("Update GPG keys now"), NULL },
   { "subset", 0, 0, G_OPTION_ARG_STRING, &opt_subset, N_("Set a new subset to use"), N_("SUBSET") },
   { "enable", 0, 0, G_OPTION_ARG_NONE, &opt_enable, N_("Enable the remote"), NULL },
   { "update-metadata", 0, 0, G_OPTION_ARG_NONE, &opt_update_metadata, N_("Update extra metadata from the summary file"), NULL },
@@ -357,10 +359,15 @@ flatpak_builtin_remote_modify (int argc, char **argv, GCancellable *cancellable,
       changed = TRUE;
     }
 
-  if (!changed)
-    return TRUE;
+  if (changed &&
+      !flatpak_dir_modify_remote (preferred_dir, remote_name, config, gpg_data, cancellable, error))
+    return FALSE;
 
-  return flatpak_dir_modify_remote (preferred_dir, remote_name, config, gpg_data, cancellable, error);
+  if (opt_gpg_update_keys &&
+      !flatpak_dir_update_gpg_keys (preferred_dir, remote_name, TRUE, NULL, cancellable, error))
+    return FALSE;
+
+  return TRUE;
 }
 
 gboolean

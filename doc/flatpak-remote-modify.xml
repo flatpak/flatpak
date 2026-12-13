@@ -288,6 +288,15 @@
             </varlistentry>
 
             <varlistentry>
+                <term><option>--gpg-update-keys</option></term>
+
+                <listitem><para>
+                    Download and apply GPG key updates now, even if the cached
+                    keyring is still fresh.
+                </para></listitem>
+            </varlistentry>
+
+            <varlistentry>
                 <term><option>--signature-lookaside=URL</option></term>
 
                 <listitem><para>
