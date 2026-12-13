@@ -225,13 +225,16 @@
                 Months in advance of the key expiry date, generate the new
                 signing subkey KS2 on the server’s hardware security module,
                 alongside the existing KS1. Sign it with KM, ensuring that KM
-                stays offline and airgapped. For example (on an airgapped
-                machine):
+                stays offline and airgapped. After adding KS2, select it with
+                <command>key N</command>, where <replaceable>N</replaceable> is
+                the new subkey’s index in the displayed key listing. For example
+                (on an airgapped machine):
             </para><para>
 <programlisting>
 # Copy the master key (including private key) into $TEMP_HOMEDIR, then
 gpg --homedir "${TEMP_HOMEDIR}" --edit-key "${KM_FINGERPRINT}"
   addkey
+  key N
   change-usage
   expire
   cross-certify
