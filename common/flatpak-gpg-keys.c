@@ -540,7 +540,7 @@ flatpak_gpg_keys_validate_binding (OstreeRepo    *repo,
                        key->expired,
                        key->disabled,
                        key->invalid,
-#if GPGME_VERSION_NUMBER >= 0x019000
+#if GPGME_VERSION_NUMBER >= 0x010900  /* 1.9.0 */
                        key->last_update
 #else
                        0ul
@@ -600,8 +600,13 @@ flatpak_gpg_keys_validate_binding (OstreeRepo    *repo,
                                signature->expired,
                                signature->invalid,
                                signature->exportable,
+#if GPGME_VERSION_NUMBER >= 0x011000  /* 1.16.0 */
                                signature->trust_depth,
                                signature->trust_value,
+#else
+                               0,
+                               0,
+#endif
                                signature->pubkey_algo,
                                signature->timestamp,
                                signature->expires,
