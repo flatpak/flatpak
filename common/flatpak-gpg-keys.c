@@ -770,7 +770,7 @@ flatpak_gpg_keys_validate_binding (OstreeRepo    *repo,
         g_auto(gpgme_key_t) key = NULL;
         const char *fingerprint = successfully_imported_fingerprints->pdata[i];
 
-        gpg_error = gpgme_op_getkey (context, fingerprint, &key, 0);
+        gpg_error = gpgme_get_key (context, fingerprint, &key, 0);
         if (gpg_error != GPG_ERR_NO_ERROR)
           {
             flatpak_gpgme_error_to_gio_error (gpg_error, error);
