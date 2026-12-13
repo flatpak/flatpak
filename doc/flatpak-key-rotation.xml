@@ -112,11 +112,15 @@
                 that signature is more recent than any revocation of a signature
                 by the same key, and is not expired or invalid.
             </para></listitem>
-            <listitem><para>
-                <!-- The limit is defined as MAX_N_KEYS_TO_PROCESS -->
-                The import limit (of 20 new keys) has not been reached.
-            </para></listitem>
         </itemizedlist>
+
+        <para>
+            <!-- The limit is defined as MAX_N_KEYS_TO_PROCESS -->
+            If the keyring contains more than 20 newly encountered primary keys,
+            the whole keyring update is rejected. This includes keys without
+            trusted certifications. Existing-key updates from that keyring are
+            not imported either.
+        </para>
 
         <para>
             New revocation certificates and revocation signatures are always
