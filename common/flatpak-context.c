@@ -1521,6 +1521,7 @@ flatpak_context_add_usb_list_from_file (FlatpakContext *context,
 static gboolean
 flatpak_context_set_persistent (FlatpakContext *context,
                                 const char     *path,
+                                gboolean        enabled,
                                 GError        **error)
 {
   g_autofree char *normalized = NULL;
@@ -1532,7 +1533,8 @@ flatpak_context_set_persistent (FlatpakContext *context,
   if (!flatpak_validate_path_characters (normalized, error))
     return FALSE;
 
-  g_hash_table_insert (context->persistent, g_steal_pointer (&normalized), GINT_TO_POINTER (1));
+  g_hash_table_insert (context->persistent, g_steal_pointer (&normalized),
+                       GINT_TO_POINTER (enabled));
   return TRUE;
 }
 
@@ -2716,12 +2718,19 @@ option_usb_list_cb (const char  *option_name,
 static gboolean
 option_persist_cb (const char *option_name,
                    const char *value,
-                   gpointer     data,
-                   GError     **error)
+                   gpointer    data,
+                   GError    **error)
 {
-  FlatpakContext *context = data;
+  return flatpak_context_set_persistent (data, value, TRUE, error);
+}
 
-  return flatpak_context_set_persistent (context, value, error);
+static gboolean
+option_nopersist_cb (const char *option_name,
+                     const char *value,
+                     gpointer    data,
+                     GError    **error)
+{
+  return flatpak_context_set_persistent (data, value, FALSE, error);
 }
 
 static gboolean option_no_desktop_deprecated;
@@ -2758,6 +2767,7 @@ static GOptionEntry context_options[] = {
   { "usb-list", 0, G_OPTION_FLAG_IN_MAIN, G_OPTION_ARG_CALLBACK, &option_usb_list_cb, N_("A list of USB devices that are enumerable"), N_("LIST") },
   { "usb-list-file", 0, G_OPTION_FLAG_IN_MAIN | G_OPTION_FLAG_FILENAME, G_OPTION_ARG_CALLBACK, &option_usb_list_file_cb, N_("File containing a list of USB devices to make enumerable"), N_("FILENAME") },
   { "persist", 0, G_OPTION_FLAG_IN_MAIN, G_OPTION_ARG_CALLBACK, &option_persist_cb, N_("Persist home directory subpath"), N_("FILENAME") },
+  { "nopersist", 0, G_OPTION_FLAG_IN_MAIN, G_OPTION_ARG_CALLBACK, &option_nopersist_cb, N_("Don't persist home directory subpath"), N_("FILENAME") },
   /* This is not needed/used anymore, so hidden, but we accept it for backwards compat */
   { "no-desktop", 0, G_OPTION_FLAG_IN_MAIN |  G_OPTION_FLAG_HIDDEN, G_OPTION_ARG_NONE, &option_no_desktop_deprecated, N_("Don't require a running session (no cgroups creation)"), NULL },
   { NULL }
@@ -2908,7 +2918,20 @@ flatpak_context_load_metadata (FlatpakContext *context,
         return FALSE;
 
       for (i = 0; persistent[i] != NULL; i++)
-        if (!flatpak_context_set_persistent (context, persistent[i], error))
+        if (!flatpak_context_set_persistent (context, persistent[i], TRUE, error))
+          return FALSE;
+    }
+
+  /* Load un-persist options last for precedence. */
+  if (g_key_file_has_key (metakey, FLATPAK_METADATA_GROUP_CONTEXT, FLATPAK_METADATA_KEY_UNSET_PERSISTENT, NULL))
+    {
+      g_auto(GStrv) nopersist = g_key_file_get_string_list (metakey, FLATPAK_METADATA_GROUP_CONTEXT,
+                                                            FLATPAK_METADATA_KEY_UNSET_PERSISTENT, NULL, error);
+      if (nopersist == NULL)
+        return FALSE;
+
+      for (i = 0; nopersist[i] != NULL; i++)
+        if (!flatpak_context_set_persistent (context, nopersist[i], FALSE, error))
           return FALSE;
     }
 
@@ -3223,20 +3246,47 @@ flatpak_context_save_metadata (FlatpakContext *context,
                              NULL);
     }
 
-  if (g_hash_table_size (context->persistent) > 0)
-    {
-      g_autofree char **keys = (char **) g_hash_table_get_keys_as_array (context->persistent, NULL);
+  g_autoptr(GPtrArray) persistent = g_ptr_array_new ();
+  g_autoptr(GPtrArray) unset_persistent = g_ptr_array_new ();
 
+  g_hash_table_iter_init (&iter, context->persistent);
+  while (g_hash_table_iter_next (&iter, &key, &value))
+    {
+      if (GPOINTER_TO_INT (value))
+        g_ptr_array_add (persistent, key);
+      else if (!flatten)
+        g_ptr_array_add (unset_persistent, key);
+    }
+
+  if (persistent->len > 0)
+    {
       g_key_file_set_string_list (metakey,
                                   FLATPAK_METADATA_GROUP_CONTEXT,
                                   FLATPAK_METADATA_KEY_PERSISTENT,
-                                  (const char * const *) keys, g_strv_length (keys));
+                                  (const char * const *) persistent->pdata,
+                                  persistent->len);
     }
   else
     {
       g_key_file_remove_key (metakey,
                              FLATPAK_METADATA_GROUP_CONTEXT,
                              FLATPAK_METADATA_KEY_PERSISTENT,
+                             NULL);
+    }
+
+  if (unset_persistent->len > 0)
+    {
+      g_key_file_set_string_list (metakey,
+                                  FLATPAK_METADATA_GROUP_CONTEXT,
+                                  FLATPAK_METADATA_KEY_UNSET_PERSISTENT,
+                                  (const char * const *) unset_persistent->pdata,
+                                  unset_persistent->len);
+    }
+  else
+    {
+      g_key_file_remove_key (metakey,
+                             FLATPAK_METADATA_GROUP_CONTEXT,
+                             FLATPAK_METADATA_KEY_UNSET_PERSISTENT,
                              NULL);
     }
 
@@ -3578,7 +3628,8 @@ flatpak_context_to_args (FlatpakContext *context,
 
   g_hash_table_iter_init (&iter, context->persistent);
   while (g_hash_table_iter_next (&iter, &key, &value))
-    g_ptr_array_add (args, g_strdup_printf ("--persist=%s", (char *) key));
+    g_ptr_array_add (args, g_strdup_printf ("--%s=%s", GPOINTER_TO_INT (value) ? "persist" : "nopersist",
+                                            (char *) key));
 
   g_hash_table_iter_init (&iter, context->session_bus_policy);
   while (g_hash_table_iter_next (&iter, &key, &value))
@@ -4282,8 +4333,11 @@ flatpak_context_append_bwrap_filesystem (FlatpakContext  *context,
       /* Enable persistent mapping only if no access to real home dir */
 
       g_hash_table_iter_init (&iter, context->persistent);
-      while (g_hash_table_iter_next (&iter, &key, NULL))
+      while (g_hash_table_iter_next (&iter, &key, &value))
         {
+          if (!GPOINTER_TO_INT (value))
+            continue;
+
           const char *persist = key;
           g_autofree char *appdir = g_build_filename (g_get_home_dir (), ".var/app", app_id, NULL);
           g_autofree char *dest = g_build_filename (g_get_home_dir (), persist, NULL);

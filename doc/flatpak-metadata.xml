@@ -631,6 +631,17 @@ sockets=!x11;x11;if:x11:!has-wayland;
                     </para></listitem>
                 </varlistentry>
                 <varlistentry>
+                    <term><option>unset-persistent</option> (list)</term>
+                    <listitem><para>
+                      List of home-relative paths whose persistence mappings to cancel.
+                      Paths must match exactly after trailing slashes are removed.
+                      For example, <literal>foo/</literal> matches <literal>foo</literal>,
+                      but <literal>./foo</literal> does not. Entries do not cancel
+                      mappings for parent or child paths. This list takes precedence over
+                      <option>persistent</option> (within the same layer).
+                    </para></listitem>
+                </varlistentry>
+                <varlistentry>
                     <term><option>features</option> (list)</term>
                     <listitem><para>
                         List of features available or unavailable to the
