@@ -1842,6 +1842,7 @@ handle_update_gpg_keys (FlatpakSystemHelper   *object,
 {
   g_autoptr(FlatpakDir) system = NULL;
   g_autoptr(GError) error = NULL;
+  gboolean updated = FALSE;
 
   g_info ("UpdateGpgKeys %u %s %u %s", arg_flags, arg_remote_name, arg_force_refresh, arg_installation);
 
@@ -1871,13 +1872,13 @@ handle_update_gpg_keys (FlatpakSystemHelper   *object,
       return G_DBUS_METHOD_INVOCATION_HANDLED;
     }
 
-  if (!flatpak_dir_update_gpg_keys (system, arg_remote_name, arg_force_refresh, NULL, NULL, &error))
+  if (!flatpak_dir_update_gpg_keys (system, arg_remote_name, arg_force_refresh, &updated, NULL, &error))
     {
       flatpak_invocation_return_error (invocation, error, "Error updating GPG keys");
       return G_DBUS_METHOD_INVOCATION_HANDLED;
     }
 
-  flatpak_system_helper_complete_update_gpg_keys (object, invocation);
+  flatpak_system_helper_complete_update_gpg_keys (object, invocation, updated);
 
   return G_DBUS_METHOD_INVOCATION_HANDLED;
 }

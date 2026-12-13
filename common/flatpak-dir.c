@@ -3461,6 +3461,7 @@ flatpak_dir_system_helper_call_update_gpg_keys (FlatpakDir    *self,
                                                 const char    *remote_name,
                                                 gboolean       force_refresh,
                                                 const char    *installation,
+                                                gboolean      *updated,
                                                 GCancellable  *cancellable,
                                                 GError       **error)
 {
@@ -3474,9 +3475,15 @@ flatpak_dir_system_helper_call_update_gpg_keys (FlatpakDir    *self,
                                                    remote_name,
                                                    force_refresh,
                                                    installation),
-                                    G_VARIANT_TYPE ("()"), NULL,
+                                    G_VARIANT_TYPE ("(b)"), NULL,
                                     cancellable, error);
-  return ret != NULL;
+  if (ret == NULL)
+    return FALSE;
+
+  if (updated != NULL)
+    g_variant_get (ret, "(b)", updated);
+
+  return TRUE;
 }
 
 static gboolean
@@ -17402,6 +17409,7 @@ flatpak_dir_update_gpg_keys (FlatpakDir    *self,
 {
   OstreeRepo *repo = flatpak_dir_get_repo (self);
   gboolean gpg_verify = TRUE, gpg_verify_summary = TRUE;
+  gboolean keyring_changed = FALSE;
   g_autofree char *gpg_keys_url = NULL;
   g_autoptr(GError) local_error = NULL;
 
@@ -17450,12 +17458,11 @@ flatpak_dir_update_gpg_keys (FlatpakDir    *self,
                                                                remote_name,
                                                                force_refresh,
                                                                installation ? installation : "",
+                                                               updated,
                                                                cancellable,
                                                                error))
             return FALSE;
 
-          if (updated != NULL)
-            *updated = TRUE;
           return TRUE;
         }
 
@@ -17477,6 +17484,26 @@ flatpak_dir_update_gpg_keys (FlatpakDir    *self,
 
       if (!glnx_make_lock_file (AT_FDCWD, lock_path, LOCK_EX, &lock, error))
         return FALSE;
+
+      g_autoptr(GFile) trusted_keyring_file = g_file_get_child (ostree_repo_get_path (repo), filename);
+      g_autofree char *previous_keyring_contents = NULL;
+      gsize previous_keyring_size = 0;
+      gboolean had_previous_keyring;
+
+      had_previous_keyring = g_file_get_contents (flatpak_file_get_path_cached (trusted_keyring_file),
+                                                  &previous_keyring_contents,
+                                                  &previous_keyring_size,
+                                                  NULL, &local_error);
+      if (!had_previous_keyring)
+        {
+          if (!g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_NOT_FOUND))
+            {
+              g_propagate_error (error, g_steal_pointer (&local_error));
+              return FALSE;
+            }
+
+          g_clear_error (&local_error);
+        }
 
       /* This will only do a HTTP request if the cached copy doesn’t exist or is
        * out of date (wrt the max-age specified by the server when it was last
@@ -17527,6 +17554,20 @@ flatpak_dir_update_gpg_keys (FlatpakDir    *self,
               g_file_delete (cached_gpg_keys_path, NULL, NULL);
               return FALSE;
             }
+
+          g_autofree char *updated_keyring_contents = NULL;
+          gsize updated_keyring_size = 0;
+
+          if (!g_file_get_contents (flatpak_file_get_path_cached (trusted_keyring_file),
+                                    &updated_keyring_contents,
+                                    &updated_keyring_size,
+                                    NULL, error))
+            return FALSE;
+
+          keyring_changed = (!had_previous_keyring ||
+                             previous_keyring_size != updated_keyring_size ||
+                             memcmp (previous_keyring_contents, updated_keyring_contents,
+                                     updated_keyring_size) != 0);
         }
       else if (g_error_matches (local_error, FLATPAK_HTTP_ERROR, FLATPAK_HTTP_ERROR_NOT_CHANGED))
         {
@@ -17541,7 +17582,7 @@ flatpak_dir_update_gpg_keys (FlatpakDir    *self,
     }
 
   if (updated != NULL)
-    *updated = gpg_keys_url != NULL;
+    *updated = keyring_changed;
 
   return TRUE;
 }
