@@ -14487,6 +14487,7 @@ _flatpak_dir_get_remote_state (FlatpakDir   *self,
     }
 
   gboolean tried_updating_gpg_keys = FALSE;
+  g_autoptr(GError) original_summary_error = NULL;
 
   /* Then look for an indexed summary on disk/network */
   while (!got_summary)
@@ -14511,6 +14512,8 @@ _flatpak_dir_get_remote_state (FlatpakDir   *self,
                * if we haven’t already, then try the fetch again. */
               g_info ("Failed to verify summary index GPG signature, will try to update keyring: %s",
                       local_error->message);
+              if (original_summary_error == NULL)
+                original_summary_error = g_error_copy (local_error);
               tried_updating_gpg_keys = TRUE;
               if (flatpak_dir_update_gpg_keys (self, state->remote_name, TRUE, NULL, cancellable, &gpg_update_error))
                 continue;
@@ -14524,6 +14527,11 @@ _flatpak_dir_get_remote_state (FlatpakDir   *self,
             {
               /* We got an error other than not-found, assume we're indexed but there is some network error */
               got_summary = TRUE;
+              if (original_summary_error != NULL)
+                {
+                  g_clear_error (&local_error);
+                  local_error = g_error_copy (original_summary_error);
+                }
               if (optional && !g_cancellable_is_cancelled (cancellable))
                 {
                   g_info ("Failed to download optional summary index: %s", local_error->message);
@@ -14563,12 +14571,20 @@ _flatpak_dir_get_remote_state (FlatpakDir   *self,
                * if we haven’t already, then try the fetch again. */
               g_info ("Failed to verify summary GPG signature, will try to update keyring: %s",
                       local_error->message);
+              if (original_summary_error == NULL)
+                original_summary_error = g_error_copy (local_error);
               tried_updating_gpg_keys = TRUE;
               if (flatpak_dir_update_gpg_keys (self, state->remote_name, TRUE, NULL, cancellable, &gpg_update_error))
                 continue;
               else
                 g_info ("Failed to update GPG keyring: %s", gpg_update_error->message);
                 /* fall through to the error handling for the fetch below */
+            }
+
+          if (original_summary_error != NULL)
+            {
+              g_clear_error (&local_error);
+              local_error = g_error_copy (original_summary_error);
             }
 
           if (optional && !g_cancellable_is_cancelled (cancellable))
