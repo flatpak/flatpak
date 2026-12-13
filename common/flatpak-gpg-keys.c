@@ -137,19 +137,24 @@ flatpak_gpgme_ctx_tmp_home_dir (gpgme_ctx_t   gpgme_ctx,
 }
 
 #ifndef HAVE_GPGME_KEY_SIG_T_FPR
-/* Convert a GPG key fingerprint (40-digit hex string) to a key ID (16-digit
- * hex string), which is its suffix. It would be nice if we could do all key
- * operations in terms of fingerprints, but the GPGME API doesn’t quite allow
- * that (yet?). */
+/* Convert a GPG key fingerprint (40- or 64-digit hex string) to a key ID
+ * (16-digit hex string), which is its suffix or prefix (depending on key
+ * version). It would be nice if we could do all key operations in terms of
+ * fingerprints, but the GPGME API doesn’t quite allow that (yet?). */
 static char *
 fpr_to_keyid (const char *fpr)
 {
   g_autofree char *keyid = NULL;
+  size_t len = strlen (fpr);
 
-  g_assert (strlen (fpr) == 40);
-  keyid = g_strdup (fpr + (40 - 16));
+  if (len == 40)
+    keyid = g_strdup (fpr + (40 - 16));  /* ≤v4 keys use a suffix of the hash */
+  else if (len == 64)
+    keyid = g_strndup (fpr, 16);  /* v5 keys use a SHA-256 hash and the key ID is the prefix */
+  else
+    g_assert_not_reached ();
+
   g_assert (strlen (keyid) == 16);
-
   return g_steal_pointer (&keyid);
 }
 #endif  /* !HAVE_GPGME_KEY_SIG_T_FPR */
