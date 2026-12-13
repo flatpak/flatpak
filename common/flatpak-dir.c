@@ -14164,13 +14164,21 @@ flatpak_dir_remote_fetch_summary_index (FlatpakDir   *self,
       if (dl_index == NULL)
         return FALSE;
 
-      /* If the downloaded index is the same as the cached one we need not re-download or
-       * re-verify, just use the cache (which we verified before) */
+      /* If the downloaded index is the same as the cached one, reuse the index
+       * and re-verify the cached signature against the current keyring. */
       if (cached_index != NULL && g_bytes_equal (cached_index, dl_index))
         {
+          g_autoptr(GError) verify_error = NULL;
+
           index = g_steal_pointer (&cached_index);
           if (gpg_verify_summary)
-            index_sig = g_steal_pointer (&cached_index_sig);
+            {
+              index_sig = g_steal_pointer (&cached_index_sig);
+              if (index_sig == NULL ||
+                  !remote_verify_signature (self->repo, name_or_uri, index, index_sig,
+                                            cancellable, &verify_error))
+                g_clear_pointer (&index_sig, g_bytes_unref);
+            }
         }
       else
         {
@@ -14417,6 +14425,7 @@ _flatpak_dir_get_remote_state (FlatpakDir   *self,
   g_autoptr(GError) my_error = NULL;
   gboolean is_local;
   gboolean got_summary = FALSE;
+  gboolean gpg_verify_summary = FALSE;
   const char *arch = flatpak_get_default_arch ();
   g_autoptr(GBytes) index_bytes = NULL;
   g_autoptr(GBytes) index_sig_bytes = NULL;
@@ -14440,6 +14449,8 @@ _flatpak_dir_get_remote_state (FlatpakDir   *self,
       if (!flatpak_dir_lookup_remote_filter (self, remote_or_uri, NULL, &state->allow_refs, &state->deny_refs, error))
         return NULL;
       if (!ostree_repo_remote_get_url (self->repo, remote_or_uri, &url, error))
+        return NULL;
+      if (!ostree_repo_remote_get_gpg_verify_summary (self->repo, remote_or_uri, &gpg_verify_summary, error))
         return NULL;
 
       state->is_oci = flatpak_dir_get_remote_oci (self, remote_or_uri);
@@ -14495,7 +14506,20 @@ _flatpak_dir_get_remote_state (FlatpakDir   *self,
         {
           g_autofree char *index_cache_key = g_strconcat ("index-", remote_or_uri, NULL);
           if (flatpak_dir_lookup_cached_summary (self, &index_bytes, &index_sig_bytes, index_cache_key, url))
-            got_summary = TRUE;
+            {
+              g_autoptr(GError) verify_error = NULL;
+
+              if (only_cached || !gpg_verify_summary || index_sig_bytes == NULL ||
+                  remote_verify_signature (self->repo, remote_or_uri, index_bytes, index_sig_bytes,
+                                           cancellable, &verify_error))
+                got_summary = TRUE;
+            }
+
+          if (!got_summary)
+            {
+              g_clear_pointer (&index_bytes, g_bytes_unref);
+              g_clear_pointer (&index_sig_bytes, g_bytes_unref);
+            }
         }
 
       if (!got_summary)
