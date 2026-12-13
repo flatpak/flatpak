@@ -83,6 +83,7 @@ ${FLATPAK} ${U} remote-add --gpg-import=${FL_GPG_HOMEDIR}/pubring.gpg $REPONAME-
 # known past-date, and then manually propagate the updated key to the checkout
 update_repo $REPONAME $COLLECTION_ID
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --quick-set-expire "${FL_GPG_FINGERPRINT}" "20260101T000000"
+sleep 2
 ${FLATPAK} ${U} remote-modify --gpg-import=${FL_GPG_HOMEDIR}/pubring.gpg $REPONAME-repo >&2
 
 if ${FLATPAK} ${U} update --appstream $REPONAME-repo >&2; then
@@ -944,6 +945,7 @@ GPGARGS="--gpg-homedir=${FL_GPG_HOMEDIR} --gpg-sign=${ORIGINAL_KEY_FINGERPRINT} 
 
 # Expire the key and publish it
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --quick-set-expire "${NEW_KEY_FINGERPRINT}" "20260101T000000"
+sleep 2
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --output repos/${REPONAME}.published.gpg --armor --export "${ORIGINAL_KEY_FINGERPRINT}" "${NEW_KEY_FINGERPRINT}"
 GPG_KEYS_URL="https://127.0.0.1:${https_port}/${REPONAME}.published.gpg"
 ${FLATPAK} build-update-repo ${BUILD_UPDATE_REPO_FLAGS-} ${FL_GPGARGS} --gpg-keys-url="${GPG_KEYS_URL}" repos/${REPONAME} >&2
@@ -1193,6 +1195,7 @@ GPGARGS="--gpg-homedir=${FL_GPG_HOMEDIR} --gpg-sign=${ORIGINAL_KEY_FINGERPRINT} 
 
 # Now we can expire the original key and publish the keyring.
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --quick-set-expire "${FL_GPG_FINGERPRINT}" "20260101T000000"
+sleep 2
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --output repos/${REPONAME}.published.gpg --armor --export "${ORIGINAL_KEY_FINGERPRINT}" "${NEW_KEY_FINGERPRINT}"
 GPG_KEYS_URL="https://127.0.0.1:${https_port}/${REPONAME}.published.gpg"
 ${FLATPAK} build-update-repo ${BUILD_UPDATE_REPO_FLAGS-} ${FL_GPGARGS} --gpg-keys-url="${GPG_KEYS_URL}" repos/${REPONAME} >&2
