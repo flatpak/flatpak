@@ -137,7 +137,12 @@
                 </varlistentry>
                 <varlistentry>
                     <term><option>GPGKeysUrl</option> (string)</term>
-                    <listitem><para>An HTTPS URL for GPG key updates and rotation for the remote.</para></listitem>
+                    <listitem>
+                        <para>An HTTPS URL for GPG key updates and rotation for the remote.</para>
+                        <para>This field is ignored when an existing remote is reused. Use
+                        <command>flatpak remote-modify --gpg-keys-url</command> to set the URL
+                        on an existing remote.</para>
+                    </listitem>
                 </varlistentry>
                 <varlistentry>
                     <term><option>SignatureLookaside</option> (string)</term>
