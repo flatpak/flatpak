@@ -17423,9 +17423,13 @@ flatpak_dir_update_gpg_keys (FlatpakDir    *self,
       if (flatpak_dir_use_system_helper (self, NULL))
         {
           const char *installation = flatpak_dir_get_id (self);
+          FlatpakHelperUpdateGpgKeysFlags flags = FLATPAK_HELPER_UPDATE_GPG_KEYS_FLAGS_NONE;
+
+          if (!force_refresh)
+            flags = FLATPAK_HELPER_UPDATE_GPG_KEYS_FLAGS_NO_INTERACTION;
 
           if (!flatpak_dir_system_helper_call_update_gpg_keys (self,
-                                                               FLATPAK_HELPER_UPDATE_GPG_KEYS_FLAGS_NONE,
+                                                               flags,
                                                                remote_name,
                                                                force_refresh,
                                                                installation ? installation : "",
