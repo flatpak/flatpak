@@ -146,7 +146,8 @@
                     keyring. The URL is stored in the repository summary, and
                     clients can download an updated repository keyring from it,
                     which will be imported into their local keyring if
-                    cross-signed by an existing trusted key.
+                    cross-signed by an existing trusted key. The URL must use
+                    HTTPS.
                 </para></listitem>
             </varlistentry>
 

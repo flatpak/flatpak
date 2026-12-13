@@ -111,7 +111,7 @@
                 <varlistentry>
                     <term><option>xa.gpg-keys-url</option> (string)</term>
                     <listitem>
-                        <para>The URL for GPG key updates.</para>
+                        <para>The HTTPS URL for GPG key updates.</para>
                         <para>This is ignored if <option>gpg-verify</option> and <option>gpg-verify-summary</option> are both false</para>
                     </listitem>
                 </varlistentry>
