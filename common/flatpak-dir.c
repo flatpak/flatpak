@@ -13786,6 +13786,17 @@ flatpak_dir_remote_clear_cached_summary (FlatpakDir   *self,
                                          GCancellable *cancellable,
                                          GError      **error)
 {
+  g_autofree char *index_cache_key = g_strconcat ("index-", remote, NULL);
+  g_autofree char *summary_cache_key = g_strconcat ("summary-", remote, NULL);
+
+  G_LOCK (cache);
+  if (self->summary_cache != NULL)
+    {
+      g_hash_table_remove (self->summary_cache, index_cache_key);
+      g_hash_table_remove (self->summary_cache, summary_cache_key);
+    }
+  G_UNLOCK (cache);
+
   g_info ("Clearing cached summaries for remote %s", remote);
   if (!_flatpak_dir_remote_clear_cached_summary (self, remote, NULL, cancellable, error))
     return FALSE;
@@ -17450,6 +17461,7 @@ flatpak_dir_update_gpg_keys (FlatpakDir    *self,
         {
           const char *installation = flatpak_dir_get_id (self);
           FlatpakHelperUpdateGpgKeysFlags flags = FLATPAK_HELPER_UPDATE_GPG_KEYS_FLAGS_NONE;
+          gboolean helper_keyring_changed = FALSE;
 
           if (!force_refresh)
             flags = FLATPAK_HELPER_UPDATE_GPG_KEYS_FLAGS_NO_INTERACTION;
@@ -17459,9 +17471,16 @@ flatpak_dir_update_gpg_keys (FlatpakDir    *self,
                                                                remote_name,
                                                                force_refresh,
                                                                installation ? installation : "",
-                                                               updated,
+                                                               &helper_keyring_changed,
                                                                cancellable,
                                                                error))
+            return FALSE;
+
+          if (updated != NULL)
+            *updated = helper_keyring_changed;
+
+          if (helper_keyring_changed &&
+              !flatpak_dir_remote_clear_cached_summary (self, remote_name, cancellable, error))
             return FALSE;
 
           return TRUE;
@@ -17582,6 +17601,10 @@ flatpak_dir_update_gpg_keys (FlatpakDir    *self,
           return FALSE;
         }
     }
+
+  if (keyring_changed &&
+      !flatpak_dir_remote_clear_cached_summary (self, remote_name, cancellable, error))
+    return FALSE;
 
   if (updated != NULL)
     *updated = keyring_changed;
