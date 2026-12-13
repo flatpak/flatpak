@@ -708,6 +708,14 @@ flatpak_gpg_keys_validate_binding (OstreeRepo    *repo,
         }
     }
 
+  if (successfully_imported_fingerprints->len == 0)
+    {
+      g_set_error (error, G_IO_ERROR, G_IO_ERROR_FAILED,
+                   "No keys in keyring %s passed validation",
+                   flatpak_file_get_path_cached (gpg_keys_file));
+      return NULL;
+    }
+
   /* Return the list of successfully validated and imported keys. First, NULL
    * terminate it. It’s expected that this list will then be passed to
    * ostree_repo_remote_gpg_import(). */
