@@ -7636,7 +7636,7 @@ flatpak_dir_pull_untrusted_local (FlatpakDir          *self,
               if (flatpak_dir_update_gpg_keys (self, remote_name, TRUE, &gpg_keys_updated, cancellable, &gpg_update_error) &&
                   gpg_keys_updated)
                 continue;
-              else
+              else if (gpg_update_error != NULL)
                 g_info ("Failed to update GPG keyring: %s", gpg_update_error->message);
                 /* fall through to the error handling for the fetch below */
             }
@@ -14539,7 +14539,7 @@ _flatpak_dir_get_remote_state (FlatpakDir   *self,
               if (flatpak_dir_update_gpg_keys (self, state->remote_name, TRUE, &gpg_keys_updated, cancellable, &gpg_update_error) &&
                   gpg_keys_updated)
                 continue;
-              else
+              else if (gpg_update_error != NULL)
                 g_info ("Failed to update GPG keyring: %s", gpg_update_error->message);
                 /* fall through to the error handling for the fetch below */
             }
@@ -14600,7 +14600,7 @@ _flatpak_dir_get_remote_state (FlatpakDir   *self,
               if (flatpak_dir_update_gpg_keys (self, state->remote_name, TRUE, &gpg_keys_updated, cancellable, &gpg_update_error) &&
                   gpg_keys_updated)
                 continue;
-              else
+              else if (gpg_update_error != NULL)
                 g_info ("Failed to update GPG keyring: %s", gpg_update_error->message);
                 /* fall through to the error handling for the fetch below */
             }
