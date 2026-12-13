@@ -363,6 +363,10 @@ flatpak_builtin_remote_modify (int argc, char **argv, GCancellable *cancellable,
       !flatpak_dir_modify_remote (preferred_dir, remote_name, config, gpg_data, cancellable, error))
     return FALSE;
 
+  if (changed &&
+      !flatpak_dir_recreate_repo (preferred_dir, cancellable, error))
+    return FALSE;
+
   if (opt_gpg_update_keys &&
       !flatpak_dir_update_gpg_keys (preferred_dir, remote_name, TRUE, NULL, cancellable, error))
     return FALSE;
