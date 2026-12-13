@@ -237,8 +237,7 @@ gpg --homedir "${TEMP_HOMEDIR}" --edit-key "${KM_FINGERPRINT}"
 # Use hardware security module specific commands to copy the new KS2 onto the
 # server’s HSM, then
 # Copy the updated "${TEMP_HOMEDIR}" to its airgapped offline storage location
-# for future use, then
-rm -rf "${TEMP_HOMEDIR}"
+# for future use
 </programlisting>
             </para></listitem>
 
@@ -253,7 +252,8 @@ rm -rf "${TEMP_HOMEDIR}"
                 the keyring. For example:
             </para><para>
 <programlisting>
-gpg --homedir "${HOMEDIR}" --output "www/repos/${REPO}.published.gpg" --armor --export "${KM_FINGERPRINT}" "${KS1_FINGERPRINT}" "${KS2_FINGERPRINT}"
+gpg --homedir "${TEMP_HOMEDIR}" --output "www/repos/${REPO}.published.gpg" --armor --export "${KM_FINGERPRINT}" "${KS1_FINGERPRINT}" "${KS2_FINGERPRINT}"
+rm -rf "${TEMP_HOMEDIR}"
   # Add appropriate server-specific caching configuration
 </programlisting>
             </para></listitem>
