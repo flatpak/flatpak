@@ -7,8 +7,10 @@ main (int argc, char *argv[])
 {
   gboolean opt_compressed = FALSE;
   gboolean opt_force_expired = FALSE;
+  gint64 opt_max_size = 0;
   GOptionEntry entries[] = {
     { "compressed", 0, 0, G_OPTION_ARG_NONE, &opt_compressed, "Compress the cached file", NULL },
+    { "max-size", 0, 0, G_OPTION_ARG_INT64, &opt_max_size, "Maximum bytes to download", NULL },
     { "force-expired", 0, 0, G_OPTION_ARG_NONE, &opt_force_expired, "Force time-based expiration of the cache", NULL },
     { NULL }
   };
@@ -46,7 +48,7 @@ main (int argc, char *argv[])
                                url, NULL,
                                flags,
                                AT_FDCWD, dest,
-                               NULL, NULL, NULL, &error))
+                               opt_max_size, NULL, NULL, NULL, &error))
     {
       g_print ("%s\n", error->message);
       return 1;
