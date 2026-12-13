@@ -1373,6 +1373,10 @@ ${GPG} --homedir "${FL_GPG_HOMEDIR}" --output repos/${REPONAME}.published.gpg --
 GPG_KEYS_URL="https://127.0.0.1:${https_port}/${REPONAME}.published.gpg"
 ${FLATPAK} build-update-repo ${BUILD_UPDATE_REPO_FLAGS-} --gpg-homedir="${FL_GPG_HOMEDIR}" --gpg-sign="${NEW_KEY_FINGERPRINT}" --gpg-keys-url="${GPG_KEYS_URL}" repos/${REPONAME} >&2
 ${FLATPAK} ${U} install -y "${REPONAME}-repo" org.test.Hello >&2
+temp_homedir="$(mktemp -d "${test_tmpdir}/gnupgXXXXXX")"
+${GPG} --homedir "${temp_homedir}" --import-options show-only --import "$FL_DIR/repo/${REPONAME}-repo.trustedkeys.gpg" > updated-local-keyring 2>&1
+assert_file_has_content updated-local-keyring "^pub:r:[^:]*:[^:]*:${ORIGINAL_KEY_FINGERPRINT: -16}:"
+rm -rf "${temp_homedir}"
 
 # Make an app update and sign the commit with the second new key. Sign the summary with the first new key.
 # Updating the app shouldn’t work, as the second new key is only signed by the
