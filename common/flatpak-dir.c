@@ -17454,13 +17454,15 @@ flatpak_dir_update_gpg_keys (FlatpakDir    *self,
            * Do all this under an exclusive lock, so we’re not potentially racing
            * with another process, which could jeopardise the validation of the
            * new keyring. */
-          g_autoptr(GFileInputStream) input_stream = NULL;
+          g_autoptr(GInputStream) input_stream = NULL;
+          g_autoptr(GBytes) validated_keyring = NULL;
           unsigned int n_imported = 0;
           g_auto(GStrv) trusted_keys = NULL;
 
           trusted_keys = flatpak_gpg_keys_validate_binding (repo,
                                                             remote_name,
                                                             cached_gpg_keys_path,
+                                                            &validated_keyring,
                                                             cancellable,
                                                             error);
           if (trusted_keys == NULL)
@@ -17471,12 +17473,7 @@ flatpak_dir_update_gpg_keys (FlatpakDir    *self,
               return FALSE;
             }
 
-          input_stream = g_file_read (cached_gpg_keys_path, cancellable, error);
-          if (input_stream == NULL)
-            {
-              g_file_delete (cached_gpg_keys_path, NULL, NULL);
-              return FALSE;
-            }
+          input_stream = g_memory_input_stream_new_from_bytes (validated_keyring);
 
           if (!ostree_repo_remote_gpg_import (repo, remote_name,
                                               G_INPUT_STREAM (input_stream),

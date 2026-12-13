@@ -865,7 +865,8 @@ ${FLATPAK} ${U} install -y "${REPONAME}-repo" org.test.Platform >&2
 rev_file="${FL_GPG_HOMEDIR}/openpgp-revocs.d/${ORIGINAL_KEY_FINGERPRINT}.rev"
 sed -i 's/^:-----BEGIN PGP PUBLIC KEY BLOCK-----/-----BEGIN PGP PUBLIC KEY BLOCK-----/' "${rev_file}"
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --import "${rev_file}"
-${GPG} --homedir "${FL_GPG_HOMEDIR}" --output repos/${REPONAME}.published.gpg --armor --export "${ORIGINAL_KEY_FINGERPRINT}" "${NEW_KEY_FINGERPRINT}"
+${GPG} --homedir "${FL_GPG_HOMEDIR}" --output repos/${REPONAME}.published.gpg --armor --export "${NEW_KEY_FINGERPRINT}"
+cat "${rev_file}" >> repos/${REPONAME}.published.gpg
 GPG_KEYS_URL="https://127.0.0.1:${https_port}/${REPONAME}.published.gpg"
 ${FLATPAK} build-update-repo ${BUILD_UPDATE_REPO_FLAGS-} ${FL_GPGARGS} --gpg-keys-url="${GPG_KEYS_URL}" repos/${REPONAME} >&2
 

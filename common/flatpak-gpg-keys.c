@@ -192,6 +192,7 @@ sort_signatures (gpgme_key_sig_t signature)
  * @repo: an OSTree repository
  * @remote_name: name of the remote the keys are for
  * @gpg_keys_file: GPG keyring to load
+ * @validated_keyring_out: return location for the validated keyring
  * @cancellable: (nullable): a cancellable, or `NULL` to ignore
  * @error: return location for a `GError`
  *
@@ -242,6 +243,7 @@ char **
 flatpak_gpg_keys_validate_binding (OstreeRepo    *repo,
                                    const char    *remote_name,
                                    GFile         *gpg_keys_file,
+                                   GBytes       **validated_keyring_out,
                                    GCancellable  *cancellable,
                                    GError       **error)
 {
@@ -261,8 +263,11 @@ flatpak_gpg_keys_validate_binding (OstreeRepo    *repo,
   g_return_val_if_fail (OSTREE_IS_REPO (repo), NULL);
   g_return_val_if_fail (remote_name != NULL, NULL);
   g_return_val_if_fail (G_IS_FILE (gpg_keys_file), NULL);
+  g_return_val_if_fail (validated_keyring_out != NULL, NULL);
   g_return_val_if_fail (cancellable == NULL || G_IS_CANCELLABLE (cancellable), NULL);
   g_return_val_if_fail (error == NULL || *error == NULL, NULL);
+
+  *validated_keyring_out = NULL;
 
   gpg_error = gpgme_new (&context);
   if (gpg_error != GPG_ERR_NO_ERROR)
@@ -430,6 +435,38 @@ flatpak_gpg_keys_validate_binding (OstreeRepo    *repo,
         {
           g_debug ("  Import of key %s failed with error %d",
                    import_status->fpr, import_status->result);
+        }
+    }
+
+  if (import_result->new_revocations > 0)
+    {
+      gpg_error = gpgme_op_keylist_start (context, NULL, 0);
+      if (gpg_error != GPG_ERR_NO_ERROR)
+        {
+          flatpak_gpgme_error_to_gio_error (gpg_error, error);
+          g_prefix_error (error, "Unable to list revoked keys: ");
+          return NULL;
+        }
+
+      while (gpg_error == GPG_ERR_NO_ERROR)
+        {
+          g_auto(gpgme_key_t) key = NULL;
+
+          gpg_error = gpgme_op_keylist_next (context, &key);
+          if (gpg_error != GPG_ERR_NO_ERROR)
+            break;
+
+          if (key->revoked &&
+              g_hash_table_contains (trust_root, key->fpr) &&
+              !g_hash_table_contains (processed_import_fingerprints, key->fpr))
+            g_ptr_array_add (successfully_imported_fingerprints, g_strdup (key->fpr));
+        }
+
+      if (gpgme_err_code (gpg_error) != GPG_ERR_EOF)
+        {
+          flatpak_gpgme_error_to_gio_error (gpg_error, error);
+          g_prefix_error (error, "Unable to list revoked keys: ");
+          return NULL;
         }
     }
 
@@ -722,6 +759,65 @@ flatpak_gpg_keys_validate_binding (OstreeRepo    *repo,
   g_debug ("Recommending the import of the following keys as trusted:");
   for (size_t i = 0; i < successfully_imported_fingerprints->len; i++)
     g_debug ("  %s", (const char *) successfully_imported_fingerprints->pdata[i]);
+
+  {
+    g_autoptr(GPtrArray) keys_to_export = g_ptr_array_new_with_free_func ((GDestroyNotify) gpgme_key_unref);
+    g_auto(gpgme_data_t) validated_keyring_dh = NULL;
+    g_autoptr(GByteArray) validated_keyring_data = g_byte_array_new ();
+
+    for (size_t i = 0; i < successfully_imported_fingerprints->len; i++)
+      {
+        g_auto(gpgme_key_t) key = NULL;
+        const char *fingerprint = successfully_imported_fingerprints->pdata[i];
+
+        gpg_error = gpgme_op_getkey (context, fingerprint, &key, 0);
+        if (gpg_error != GPG_ERR_NO_ERROR)
+          {
+            flatpak_gpgme_error_to_gio_error (gpg_error, error);
+            g_prefix_error (error, "Unable to find validated key %s: ", fingerprint);
+            return NULL;
+          }
+
+        g_ptr_array_add (keys_to_export, g_steal_pointer (&key));
+      }
+
+    g_ptr_array_add (keys_to_export, NULL);
+
+    gpg_error = gpgme_data_new (&validated_keyring_dh);
+    if (gpg_error == GPG_ERR_NO_ERROR)
+      gpg_error = gpgme_op_export_keys (context, (gpgme_key_t *) keys_to_export->pdata,
+                                        0, validated_keyring_dh);
+    if (gpg_error != GPG_ERR_NO_ERROR)
+      {
+        flatpak_gpgme_error_to_gio_error (gpg_error, error);
+        g_prefix_error (error, "Unable to export validated keys: ");
+        return NULL;
+      }
+
+    if (gpgme_data_seek (validated_keyring_dh, 0, SEEK_SET) == (off_t) -1)
+      {
+        glnx_throw_errno (error);
+        return NULL;
+      }
+
+    while (TRUE)
+      {
+        char buffer[4096];
+        ssize_t bytes_read = gpgme_data_read (validated_keyring_dh, buffer, sizeof (buffer));
+
+        if (bytes_read < 0)
+          {
+            glnx_throw_errno (error);
+            return NULL;
+          }
+        else if (bytes_read == 0)
+          break;
+
+        g_byte_array_append (validated_keyring_data, (const guint8 *) buffer, bytes_read);
+      }
+
+    *validated_keyring_out = g_byte_array_free_to_bytes (g_steal_pointer (&validated_keyring_data));
+  }
 
   g_ptr_array_add (successfully_imported_fingerprints, NULL);
 

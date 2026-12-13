@@ -46,6 +46,7 @@ gboolean flatpak_gpgme_ctx_tmp_home_dir (gpgme_ctx_t    gpgme_ctx,
 char **flatpak_gpg_keys_validate_binding (OstreeRepo    *repo,
                                           const char    *remote_name,
                                           GFile         *gpg_keys_file,
+                                          GBytes       **validated_keyring_out,
                                           GCancellable  *cancellable,
                                           GError       **error);
 
