@@ -232,6 +232,7 @@
 # Copy the master key (including private key) into $TEMP_HOMEDIR, then
 gpg --homedir "${TEMP_HOMEDIR}" --edit-key "${KM_FINGERPRINT}"
   addkey
+  key N  # select the new subkey KS2
   change-usage
   expire
   cross-certify
