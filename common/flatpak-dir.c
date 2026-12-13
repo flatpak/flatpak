@@ -17513,7 +17513,7 @@ flatpak_dir_update_gpg_keys (FlatpakDir    *self,
       had_previous_keyring = g_file_get_contents (flatpak_file_get_path_cached (trusted_keyring_file),
                                                   &previous_keyring_contents,
                                                   &previous_keyring_size,
-                                                  NULL, &local_error);
+                                                  &local_error);
       if (!had_previous_keyring)
         {
           if (!g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_NOT_FOUND))
@@ -17582,7 +17582,7 @@ flatpak_dir_update_gpg_keys (FlatpakDir    *self,
           if (!g_file_get_contents (flatpak_file_get_path_cached (trusted_keyring_file),
                                     &updated_keyring_contents,
                                     &updated_keyring_size,
-                                    NULL, error))
+                                    error))
             return FALSE;
 
           keyring_changed = (!had_previous_keyring ||
