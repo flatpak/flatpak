@@ -909,6 +909,47 @@ pop_gpg_homedir
 ok "new primary key used and old one revoked if cross-signed"
 
 
+# Test: A summary signature which was valid before an opportunistic key update
+# must not remain valid after its signing subkey is revoked by that update.
+push_gpg_homedir
+export REPONAME=test-revoked-summary-signing-subkey
+export COLLECTION_ID=org.test.Collection.RevokedSummarySigningSubkey
+setup_repo_no_add $REPONAME $COLLECTION_ID
+${GPG} --homedir "${FL_GPG_HOMEDIR}" --output repos/${REPONAME}.published.gpg --armor --export "${FL_GPG_FINGERPRINT}"
+GPG_KEYS_URL="https://127.0.0.1:${https_port}/${REPONAME}.published.gpg"
+${FLATPAK} ${U} remote-add --gpg-import=${FL_GPG_HOMEDIR}/pubring.gpg --gpg-keys-url="${GPG_KEYS_URL}" $REPONAME-repo "http://127.0.0.1:${port}/${REPONAME}" >&2
+ORIGINAL_SUBKEY_FINGERPRINT="$(${GPG} --homedir "${FL_GPG_HOMEDIR}" --list-keys --fingerprint | grep fpr | tail -1 | cut -d : -f 10)"
+
+${FLATPAK} ${U} remote-ls --columns=ref $REPONAME-repo > remote-ls-log
+assert_file_has_content remote-ls-log "app/org\.test\.Hello/"
+
+# Revoke the subkey which signed the summary and publish the updated key.
+echo -e "uid 1\nkey 1\nrevkey\ny\n0\nTest subkey revocation\n\ny\nsave\n" | ${GPG} --homedir "${FL_GPG_HOMEDIR}" --passphrase "" --command-fd 0 --edit-key "${ORIGINAL_SUBKEY_FINGERPRINT}" >&2
+rm "repos/${REPONAME}.published.gpg"
+${GPG} --homedir "${FL_GPG_HOMEDIR}" --output repos/${REPONAME}.published.gpg --armor --export "${FL_GPG_FINGERPRINT}"
+rm -f "${FL_DIR}/repo/tmp/cache/${REPONAME}-repo.trustedkeys.gpg" \
+      "${FL_DIR}/repo/tmp/cache/${REPONAME}-repo.trustedkeys.gpg.flatpak.http"
+
+if ${FLATPAK} ${U} remote-ls --columns=ref $REPONAME-repo > remote-ls-log 2> remote-ls-error-log; then
+    assert_not_reached "Listing refs from a summary whose signing subkey was revoked should not work"
+fi
+assert_not_file_has_content remote-ls-log "app/org\.test\.Hello/"
+
+# Check that the revocation was imported before the listing failed.
+temp_homedir="$(mktemp -d "${test_tmpdir}/gnupgXXXXXX")"
+${GPG} --homedir "${temp_homedir}" --import-options show-only --import "$FL_DIR/repo/${REPONAME}-repo.trustedkeys.gpg" > updated-local-keyring 2>&1
+assert_file_has_content updated-local-keyring "^sub:r:[^:]*:[^:]*:${ORIGINAL_SUBKEY_FINGERPRINT: -16}:"
+rm -rf "${temp_homedir}"
+
+${FLATPAK} ${U} remote-delete ${REPONAME}-repo >&2
+unset ORIGINAL_SUBKEY_FINGERPRINT
+unset GPG_KEYS_URL
+unset COLLECTION_ID
+unset REPONAME
+pop_gpg_homedir
+ok "ref listing rejects summary after signing subkey revocation"
+
+
 # Test: Set up repo with a gpg-keys-url=; update from that, get new primary key
 # with cross-signatures from the old key, but the new one’s already expired,
 # cannot update apps from that. We should, however, still import the expired
@@ -1193,12 +1234,13 @@ ${FLATPAK} ${U} install -y "${REPONAME}-repo" org.test.Hello >&2
 GPGARGS="--gpg-homedir=${FL_GPG_HOMEDIR} --gpg-sign=${NEW_KEY_FINGERPRINT}" make_updated_app "${REPONAME}" "${COLLECTION_ID}"
 GPGARGS="--gpg-homedir=${FL_GPG_HOMEDIR} --gpg-sign=${ORIGINAL_KEY_FINGERPRINT} --gpg-sign=${NEW_KEY_FINGERPRINT}" update_repo "${REPONAME}" "${COLLECTION_ID}"
 
+GPG_KEYS_URL="https://127.0.0.1:${https_port}/${REPONAME}.published.gpg"
+${FLATPAK} build-update-repo ${BUILD_UPDATE_REPO_FLAGS-} --gpg-homedir="${FL_GPG_HOMEDIR}" --gpg-sign="${ORIGINAL_KEY_FINGERPRINT}" --gpg-sign="${NEW_KEY_FINGERPRINT}" --gpg-keys-url="${GPG_KEYS_URL}" repos/${REPONAME} >&2
+
 # Now we can expire the original key and publish the keyring.
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --quick-set-expire "${FL_GPG_FINGERPRINT}" "20260101T000000"
 sleep 2
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --output repos/${REPONAME}.published.gpg --armor --export "${ORIGINAL_KEY_FINGERPRINT}" "${NEW_KEY_FINGERPRINT}"
-GPG_KEYS_URL="https://127.0.0.1:${https_port}/${REPONAME}.published.gpg"
-${FLATPAK} build-update-repo ${BUILD_UPDATE_REPO_FLAGS-} ${FL_GPGARGS} --gpg-keys-url="${GPG_KEYS_URL}" repos/${REPONAME} >&2
 
 # Installation of the updated app should succeed.
 ${FLATPAK} ${U} update -y org.test.Hello >&2

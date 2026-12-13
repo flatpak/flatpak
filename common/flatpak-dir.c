@@ -14719,16 +14719,6 @@ _flatpak_dir_get_remote_state (FlatpakDir   *self,
         return NULL;
     }
 
-  /* If we have a GPG keys URL configured, or if the summary just gave us one
-   * which we didn’t know about before, check for (and apply) updates to that. */
-  if (!only_cached &&
-      (state->summary != NULL || state->index != NULL) &&
-      !flatpak_dir_update_gpg_keys (self, state->remote_name, FALSE, NULL, cancellable, &my_error))
-    {
-      g_info ("Error when updating GPG keys from server, ignoring: %s", my_error->message);
-      g_clear_error (&my_error);
-    }
-
   /* For OCI remotes, the collection ID is local configuration only:
    * In the future we could add it to the index format.
    */
@@ -14737,6 +14727,44 @@ _flatpak_dir_get_remote_state (FlatpakDir   *self,
       !(flatpak_dir_get_remote_oci (self, state->remote_name) ||
         _validate_summary_for_collection_id (state->summary, state->collection_id, error)))
     return NULL;
+
+  /* If we have a GPG keys URL configured, or if the summary just gave us one
+   * which we didn’t know about before, check for (and apply) updates to that. */
+  if (opt_summary == NULL &&
+      !only_cached &&
+      (state->summary != NULL || state->index != NULL))
+    {
+      gboolean keys_updated = FALSE;
+
+      if (!flatpak_dir_update_gpg_keys (self, state->remote_name, FALSE, &keys_updated, cancellable, &my_error))
+        {
+          g_info ("Error when updating GPG keys from server, ignoring: %s", my_error->message);
+          g_clear_error (&my_error);
+        }
+
+      if (keys_updated && gpg_verify_summary)
+        {
+          GBytes *data = state->index != NULL ? index_bytes : state->summary_bytes;
+          GBytes *sig = state->index != NULL ? state->index_sig_bytes : state->summary_sig_bytes;
+          g_autoptr(OstreeGpgVerifyResult) gpg_result = NULL;
+
+          if (sig == NULL)
+            {
+              g_set_error (error, OSTREE_GPG_ERROR, OSTREE_GPG_ERROR_NO_SIGNATURE,
+                           "GPG verification enabled, but no summary signatures found (use gpg-verify-summary=false in remote config to disable)");
+              return NULL;
+            }
+
+          gpg_result = ostree_repo_verify_summary (self->repo,
+                                                   state->remote_name,
+                                                   data,
+                                                   sig,
+                                                   NULL, error);
+          if (gpg_result == NULL ||
+              !ostree_gpg_verify_result_require_valid_signature (gpg_result, error))
+            return NULL;
+        }
+    }
 
   if (flatpak_dir_get_remote_oci (self, remote_or_uri))
     {
