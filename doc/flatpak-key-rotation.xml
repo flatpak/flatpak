@@ -263,7 +263,8 @@ rm -rf "${TEMP_HOMEDIR}"
             <listitem><para>
                 Configure the server process which publishes flatpaks to the
                 repository to sign them with both KS1 and KS2, instead of just
-                with KS1, from now on. For example:
+                with KS1, from now on. (This requires OSTree ≥ 2026.5.) For
+                example:
             </para><para>
 <programlisting>
 flatpak build-export … --gpg-sign "${KS1_FINGERPRINT}!" --gpg-sign "${KS2_FINGERPRINT}!"
