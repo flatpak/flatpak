@@ -1114,7 +1114,7 @@ ORIGINAL_KEY_FINGERPRINT="$(${GPG} --homedir "${FL_GPG_HOMEDIR}" --list-keys --f
 # complains that the key comes from the future and refuses to sign it. The faked
 # time needs to tick between the commands just in case the actual system clock
 # has too (which could also lead to the key appearing from the future).
-${GPG} --homedir "${FL_GPG_HOMEDIR}" --passphrase "" --faked-system-time 20260531T000000 --quick-gen-key "New primary" default sign >&2
+${GPG} --homedir "${FL_GPG_HOMEDIR}" --passphrase "" --faked-system-time 20260531T000000 --quick-gen-key "New primary" default sign never >&2
 NEW_KEY_FINGERPRINT="$(${GPG} --homedir "${FL_GPG_HOMEDIR}" --list-keys --fingerprint | grep fpr | tail -1 | cut -d : -f 10)"
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --passphrase "" --faked-system-time 20260531T000001 --default-cert-expire 2026-06-01 --local-user "${NEW_KEY_FINGERPRINT}" --quick-sign-key "${ORIGINAL_KEY_FINGERPRINT}" >&2
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --passphrase "" --faked-system-time 20260531T000001 --default-cert-expire 2026-06-01 --local-user "${ORIGINAL_KEY_FINGERPRINT}" --quick-sign-key "${NEW_KEY_FINGERPRINT}" >&2
