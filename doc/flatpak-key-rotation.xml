@@ -42,9 +42,11 @@
             Since flatpak 1.20, it additionally supports an out-of-band key
             update mechanism, to allow the repository to publish updates to its
             signing key in a way which can be picked up by clients. This is
-            needed to allow key rotation, for example. Prior to flatpak 1.20
-            this would only have been possible by manually updating the key in
-            the repository configuration of each client.
+            needed to allow key rotation, for example. Prior to flatpak 1.20,
+            in-band updates using <literal>xa.gpg-keys</literal> summary metadata
+            were possible while clients could still verify the summary using
+            their existing keys. Otherwise, the key had to be updated manually
+            in the repository configuration of each client.
         </para>
 
         <para>
