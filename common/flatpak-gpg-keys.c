@@ -580,7 +580,7 @@ flatpak_gpg_keys_validate_binding (OstreeRepo    *repo,
                       g_debug ("  Found signature packet from key %s (UID %s) on UID %s of key %s. "
                                "Signature details: revoked %u, expired %u, invalid %u, "
                                "exportable %u, trust depth %u, trust value %u, algo %u, "
-                               "timestamp %lu, expires %lu (now %lu), status %u",
+                               "timestamp %lu, expires %lu (now %" G_GINT64_FORMAT "), status %u",
 #ifdef HAVE_GPGME_KEY_SIG_T_FPR
                                (signature->fpr != NULL) ? signature->fpr : signature->keyid,
 #else
@@ -598,7 +598,7 @@ flatpak_gpg_keys_validate_binding (OstreeRepo    *repo,
                                signature->pubkey_algo,
                                signature->timestamp,
                                signature->expires,
-                               now_secs,
+                               (gint64) now_secs,
                                signature->status);
 
                       const char *issuer;
