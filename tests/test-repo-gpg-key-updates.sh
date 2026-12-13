@@ -868,10 +868,10 @@ ${FLATPAK} ${U} install -y "${REPONAME}-repo" org.test.Platform >&2
 # .rev file first to remove a safety switch and allow it to be used.
 rev_file="${FL_GPG_HOMEDIR}/openpgp-revocs.d/${ORIGINAL_KEY_FINGERPRINT}.rev"
 sed -i 's/^:-----BEGIN PGP PUBLIC KEY BLOCK-----/-----BEGIN PGP PUBLIC KEY BLOCK-----/' "${rev_file}"
+${FLATPAK} build-update-repo ${BUILD_UPDATE_REPO_FLAGS-} --gpg-homedir="${FL_GPG_HOMEDIR}" --gpg-sign="${ORIGINAL_KEY_FINGERPRINT}" --gpg-sign="${NEW_KEY_FINGERPRINT}!" --gpg-keys-url="${GPG_KEYS_URL}" repos/${REPONAME} >&2
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --import "${rev_file}"
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --output repos/${REPONAME}.published.gpg --armor --export "${NEW_KEY_FINGERPRINT}"
 cat "${rev_file}" >> repos/${REPONAME}.published.gpg
-${FLATPAK} build-update-repo ${BUILD_UPDATE_REPO_FLAGS-} --gpg-homedir="${FL_GPG_HOMEDIR}" --gpg-sign="${NEW_KEY_FINGERPRINT}" --gpg-keys-url="${GPG_KEYS_URL}" repos/${REPONAME} >&2
 
 # Try to install the app; this should succeed.
 ${FLATPAK} ${U} install -y "${REPONAME}-repo" org.test.Hello >&2
