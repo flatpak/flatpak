@@ -778,6 +778,16 @@ key=v1;v2;
             </varlistentry>
 
             <varlistentry>
+                <term><option>--nopersist=FILENAME</option></term>
+
+                <listitem><para>
+                    Cancels an equivalent <option>--persist</option> option.
+                    The path spelling must match exactly, except that trailing slashes are ignored.
+                    This option can be used multiple times.
+                </para></listitem>
+            </varlistentry>
+
+            <varlistentry>
                 <term><option>--no-session-bus</option></term>
 
                 <listitem><para>

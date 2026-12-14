@@ -492,6 +492,57 @@ test_persist_trailing_slash (void)
   g_assert_true (g_hash_table_contains (context->persistent, "no-slash"));
 }
 
+static void
+test_nopersist_metadata (void)
+{
+  g_autoptr(FlatpakContext) app = flatpak_context_new ();
+  g_autoptr(FlatpakContext) context = flatpak_context_new ();
+  g_autoptr(FlatpakContext) reloaded = flatpak_context_new ();
+  g_autoptr(GKeyFile) app_metadata = g_key_file_new ();
+  g_autoptr(GKeyFile) metadata = g_key_file_new ();
+  g_autoptr(GPtrArray) args = g_ptr_array_new_with_free_func (g_free);
+  g_autoptr(GError) error = NULL;
+  g_autofree char *persistent = NULL;
+  g_autofree char *unset_persistent = NULL;
+
+  g_key_file_set_value (app_metadata, FLATPAK_METADATA_GROUP_CONTEXT,
+                        FLATPAK_METADATA_KEY_PERSISTENT, "example;example/child;");
+  g_assert_true (flatpak_context_load_metadata (app, app_metadata, &error));
+  g_assert_no_error (error);
+
+  context_parse_args (context, &error,
+                      "--persist=example", "--nopersist=example",
+                      "--nopersist=!literal", "--persist=!literal", NULL);
+  g_assert_no_error (error);
+  flatpak_context_save_metadata (context, FALSE, metadata);
+
+  persistent = g_key_file_get_value (metadata, FLATPAK_METADATA_GROUP_CONTEXT,
+                                     FLATPAK_METADATA_KEY_PERSISTENT, &error);
+  g_assert_no_error (error);
+  g_assert_cmpstr (persistent, ==, "!literal;");
+  unset_persistent = g_key_file_get_value (metadata, FLATPAK_METADATA_GROUP_CONTEXT,
+                                           FLATPAK_METADATA_KEY_UNSET_PERSISTENT, &error);
+  g_assert_no_error (error);
+  g_assert_cmpstr (unset_persistent, ==, "example;");
+
+  /* A cancellation also wins over a positive entry in the same file. */
+  g_key_file_set_value (metadata, FLATPAK_METADATA_GROUP_CONTEXT,
+                        FLATPAK_METADATA_KEY_PERSISTENT, "example;!literal;");
+  g_assert_true (flatpak_context_load_metadata (reloaded, metadata, &error));
+  g_assert_no_error (error);
+  flatpak_context_merge (app, reloaded);
+
+  flatpak_context_to_args (app, args);
+  g_assert_true (g_ptr_array_find_with_equal_func (args, "--nopersist=example", g_str_equal, NULL));
+  g_assert_false (g_ptr_array_find_with_equal_func (args, "--persist=example", g_str_equal, NULL));
+  g_assert_true (g_ptr_array_find_with_equal_func (args, "--persist=example/child", g_str_equal, NULL));
+  g_assert_true (g_ptr_array_find_with_equal_func (args, "--persist=!literal", g_str_equal, NULL));
+
+  flatpak_context_save_metadata (app, TRUE, metadata);
+  g_assert_false (g_key_file_has_key (metadata, FLATPAK_METADATA_GROUP_CONTEXT,
+                                      FLATPAK_METADATA_KEY_UNSET_PERSISTENT, NULL));
+}
+
 /* flatpak_context_to_args() is used to serialize the command-line options
  * of flatpak-run(1) into the [Instance] extra-args of /.flatpak-info, from
  * where they are given back to flatpak-run(1) when a sandboxed app uses
@@ -550,6 +601,7 @@ const char *invalid_path_args[] = {
   "--filesystem=/\033[J:ro",
   "--filesystem=/\033[J",
   "--persist=\033[J",
+  "--nopersist=\033[J",
 };
 
 /* CVE-2023-28101 */
@@ -578,6 +630,7 @@ typedef struct {
 PathValidityData invalid_path_meta[] = {
   {FLATPAK_METADATA_KEY_FILESYSTEMS, "\033[J"},
   {FLATPAK_METADATA_KEY_PERSISTENT, "\033[J"},
+  {FLATPAK_METADATA_KEY_UNSET_PERSISTENT, "\033[J"},
 };
 
 /* CVE-2023-28101 */
@@ -1136,6 +1189,7 @@ main (int argc, char *argv[])
   g_test_add_func ("/context/env-fd", test_context_env_fd);
   g_test_add_func ("/context/merge-fs", test_context_merge_fs);
   g_test_add_func ("/context/persist-trailing-slash", test_persist_trailing_slash);
+  g_test_add_func ("/context/nopersist-metadata", test_nopersist_metadata);
   g_test_add_func ("/context/bus-policy-args", test_context_bus_policy_args);
   g_test_add_func ("/context/validate-path-args", test_validate_path_args);
   g_test_add_func ("/context/validate-path-meta", test_validate_path_meta);

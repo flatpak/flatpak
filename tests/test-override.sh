@@ -387,6 +387,23 @@ fi
 
 reset_overrides
 
+if ! skip_one_without_bwrap "nopersist"; then
+  ${FLATPAK} override --user --persist=.app-data
+  ${FLATPAK} run --command=sh org.test.Hello -c 'echo persisted > "$HOME/.app-data/marker"'
+  assert_file_has_content "$HOME/.var/app/org.test.Hello/.app-data/marker" '^persisted$'
+
+  ${FLATPAK} run --nopersist=.app-data --command=sh org.test.Hello -c 'test ! -e "$HOME/.app-data/marker"'
+  ${FLATPAK} override --user --nopersist=.app-data org.test.Hello
+  ${FLATPAK} run --command=sh org.test.Hello -c 'test ! -e "$HOME/.app-data/marker"'
+  ${FLATPAK} run --persist=.app-data --command=sh org.test.Hello -c 'cat "$HOME/.app-data/marker"' > out
+  assert_file_has_content out '^persisted$'
+  ${FLATPAK} override --user --reset
+
+  ok "nopersist"
+fi
+
+reset_overrides
+
 if ! skip_one_without_bwrap "runtime override --nofilesystem=home"; then
   mkdir -p "$HOME/dir"
   mkdir -p "$TEST_DATA_DIR/dir1"
