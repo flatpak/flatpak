@@ -4797,6 +4797,61 @@ test_install_flatpakref (void)
   g_assert_nonnull (ref);
 }
 
+static void
+test_install_flatpakref_origin_gpg_keys_url (void)
+{
+  g_autoptr(FlatpakInstallation) inst = NULL;
+  g_autoptr(GError) error = NULL;
+  g_autoptr(FlatpakRemoteRef) ref = NULL;
+  g_autoptr(FlatpakRemoteRef) reused_ref = NULL;
+  g_autoptr(FlatpakRemote) remote = NULL;
+  g_autofree char *s = NULL;
+  g_autofree char *s_with_url = NULL;
+  g_autoptr(GBytes) data = NULL;
+  g_autoptr(GBytes) data_with_url = NULL;
+  const char *remote_name;
+  gboolean res;
+
+  inst = flatpak_installation_new_user (NULL, &error);
+  g_assert_no_error (error);
+  g_assert_nonnull (inst);
+
+  s = g_strconcat ("[Flatpak Ref]\n"
+                   "Name=org.test.KeysUrl\n"
+                   "Branch=master\n"
+                   "Url=http://127.0.0.1:", httpd_port, "/keys-url-origin\n",
+                   NULL);
+  s_with_url = g_strconcat (s, "GPGKeysUrl=https://example.com/keyring.gpg\n", NULL);
+  data = g_bytes_new (s, strlen (s));
+  data_with_url = g_bytes_new (s_with_url, strlen (s_with_url));
+
+  G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+  ref = flatpak_installation_install_ref_file (inst, data, NULL, &error);
+  G_GNUC_END_IGNORE_DEPRECATIONS
+  g_assert_no_error (error);
+  g_assert_nonnull (ref);
+
+  remote_name = flatpak_remote_ref_get_remote_name (ref);
+  remote = flatpak_installation_get_remote_by_name (inst, remote_name, NULL, &error);
+  g_assert_no_error (error);
+  g_assert_null (flatpak_remote_get_gpg_keys_url (remote));
+  g_clear_object (&remote);
+
+  G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+  reused_ref = flatpak_installation_install_ref_file (inst, data_with_url, NULL, &error);
+  G_GNUC_END_IGNORE_DEPRECATIONS
+  g_assert_no_error (error);
+  g_assert_cmpstr (flatpak_remote_ref_get_remote_name (reused_ref), ==, remote_name);
+
+  remote = flatpak_installation_get_remote_by_name (inst, remote_name, NULL, &error);
+  g_assert_no_error (error);
+  assert_cmpstr_free_lhs (flatpak_remote_get_gpg_keys_url (remote), ==, "https://example.com/keyring.gpg");
+
+  res = flatpak_installation_remove_remote (inst, remote_name, NULL, &error);
+  g_assert_no_error (error);
+  g_assert_true (res);
+}
+
 /* test the installation method to list installed related refs */
 static void
 test_list_installed_related_refs (void)
@@ -5274,6 +5329,7 @@ main (int argc, char *argv[])
   g_test_add_func ("/library/bundle", test_bundle);
   g_test_add_func ("/library/install-bundle", test_install_bundle);
   g_test_add_func ("/library/install-flatpakref", test_install_flatpakref);
+  g_test_add_func ("/library/install-flatpakref-origin-gpg-keys-url", test_install_flatpakref_origin_gpg_keys_url);
   g_test_add_func ("/library/list-installed-related-refs", test_list_installed_related_refs);
   g_test_add_func ("/library/update-related-refs", test_update_related_refs);
   g_test_add_func ("/library/update-installed-ref-if-missing-runtime", test_update_installed_ref_if_missing_runtime);

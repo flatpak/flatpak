@@ -380,9 +380,14 @@ EOF
 ${FLATPAK} ${U} install -y --no-deps org.test.Hello.flatpakref >&2
 assert_remote_has_config ${REPONAME}-repo xa.gpg-keys-url "${GPG_KEYS_URL}"
 
+${FLATPAK} ${U} uninstall -y org.test.Hello >&2
+${FLATPAK} ${U} remote-delete ${REPONAME}-repo >&2
+${FLATPAK} ${U} install -y org.test.Hello.flatpakref >&2
+assert_remote_has_config ${REPONAME}-repo xa.gpg-keys-url "${GPG_KEYS_URL}"
+
 # Cleanup
 rm org.test.Hello.flatpakref ${REPONAME}.flatpakrepo
-${FLATPAK} ${U} uninstall -y org.test.Hello >&2
+${FLATPAK} ${U} uninstall -y org.test.Hello org.test.Platform >&2
 ${FLATPAK} ${U} remote-delete ${REPONAME}-repo >&2
 unset GPG_KEY
 unset GPG_KEYS_URL
