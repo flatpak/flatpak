@@ -1368,7 +1368,10 @@ fi
 
 # Now publish the updated keyring: add a gpg-keys-url= to the repo; but make it
 # HTTP so no clients should use it
-${FLATPAK} build-update-repo ${BUILD_UPDATE_REPO_FLAGS-} ${FL_GPGARGS} --gpg-keys-url="${GPG_KEYS_URL}" repos/${REPONAME} >&2
+if ${FLATPAK} build-update-repo ${BUILD_UPDATE_REPO_FLAGS-} ${FL_GPGARGS} --gpg-keys-url="${GPG_KEYS_URL}" repos/${REPONAME} >&2; then
+    assert_not_reached "Publishing an HTTP gpg-keys-url= should not work"
+fi
+${FLATPAK} ${U} remote-modify --gpg-keys-url="${GPG_KEYS_URL}" ${REPONAME}-repo >&2
 
 # Update the app again as previously, then try to install it again. It still
 # shouldn’t work, even though the new subkey has been published, because the

@@ -262,6 +262,10 @@ flatpak_repo_set_gpg_keys_url (OstreeRepo  *repo,
 {
   g_autoptr(GKeyFile) config = NULL;
 
+  if (gpg_keys_url != NULL && !g_str_has_prefix (gpg_keys_url, "https:"))
+    return flatpak_fail_error (error, FLATPAK_ERROR_INVALID_DATA, _("GPG keys URL must be HTTPS: %s"),
+                               gpg_keys_url);
+
   config = ostree_repo_copy_config (repo);
 
   if (gpg_keys_url)
