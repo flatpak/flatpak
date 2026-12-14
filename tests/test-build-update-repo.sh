@@ -73,4 +73,10 @@ assert_file_has_content repos/test/config '^gpg-keys-url=https://gpg.keys$'
 
 ok "can update GPG keys URL"
 
+${FLATPAK} build-update-repo --gpg-keys-url= repos/test >&2
+
+assert_not_file_has_content repos/test/config '^gpg-keys-url='
+
+ok "can clear GPG keys URL"
+
 done_testing
