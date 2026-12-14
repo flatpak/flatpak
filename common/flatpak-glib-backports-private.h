@@ -61,6 +61,10 @@ g_key_file_save_to_file (GKeyFile    *key_file,
 G_DEFINE_AUTOPTR_CLEANUP_FUNC (GUnixFDList, g_object_unref)
 #endif
 
+#if !GLIB_CHECK_VERSION (2, 48, 0)
+#define G_IO_ERROR_MESSAGE_TOO_LARGE (G_IO_ERROR_NOT_CONNECTED + 1)
+#endif
+
 #if !GLIB_CHECK_VERSION (2, 54, 0)
 static inline gboolean
 g_ptr_array_find_with_equal_func (GPtrArray     *haystack,
