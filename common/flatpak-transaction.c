@@ -2759,6 +2759,7 @@ flatpak_transaction_add_ref (FlatpakTransaction             *self,
                                                         flatpak_decomposed_get_ref (ref),
                                                         NULL,
                                                         NULL,
+                                                        NULL,
                                                         &changed_config,
                                                         NULL, error);
       if (origin_remote == NULL)
@@ -4723,7 +4724,8 @@ handle_suggested_remote_name (FlatpakTransaction *self,
 
       /* In case the runtime repo is the same repo, use its title, comment,
        * description, etc. since flatpakref files don't have those fields. */
-      runtime_repo_url = g_key_file_get_string (runtime_repo_keyfile, FLATPAK_REPO_GROUP, FLATPAK_REPO_URL_KEY, NULL);
+      if (runtime_repo_keyfile != NULL)
+        runtime_repo_url = g_key_file_get_string (runtime_repo_keyfile, FLATPAK_REPO_GROUP, FLATPAK_REPO_URL_KEY, NULL);
       if (runtime_repo_url != NULL && flatpak_uri_equal (runtime_repo_url, url))
         config = flatpak_parse_repofile (suggested_name, FALSE, runtime_repo_keyfile, &gpg_key, NULL, error);
       else
@@ -4731,6 +4733,15 @@ handle_suggested_remote_name (FlatpakTransaction *self,
 
       if (config == NULL)
         return FALSE;
+
+      g_autofree char *group = g_strdup_printf ("remote \"%s\"", suggested_name);
+      g_autofree char *ref_gpg_keys_url =
+        g_key_file_get_string (keyfile, FLATPAK_REF_GROUP, FLATPAK_REPO_GPGKEYSURL_KEY, NULL);
+      g_autofree char *config_gpg_keys_url =
+        g_key_file_get_string (config, group, "xa.gpg-keys-url", NULL);
+
+      if (ref_gpg_keys_url != NULL && (config_gpg_keys_url == NULL || *config_gpg_keys_url == '\0'))
+        g_key_file_set_string (config, group, "xa.gpg-keys-url", ref_gpg_keys_url);
 
       if (!flatpak_dir_modify_remote (priv->dir, suggested_name, config, gpg_key, NULL, error))
         return FALSE;
@@ -4983,6 +4994,7 @@ handle_runtime_repo_deps_from_bundle (FlatpakTransaction *self,
                                   NULL,
                                   NULL,
                                   NULL,
+                                  NULL,
                                   NULL);
 
   if (metadata == NULL || dep_url == NULL || ref == NULL)
@@ -5085,7 +5097,9 @@ flatpak_transaction_resolve_images (FlatpakTransaction *self,
 
           remote = flatpak_dir_create_origin_remote (priv->dir, NULL /* url */, id,
                                                      NULL /* title */, ref_label,
-                                                     NULL /* gpg_data */, NULL /* collection_id */,
+                                                     NULL /* gpg_data */,
+                                                     NULL /* gpg_keys_url */,
+                                                     NULL /* collection_id */,
                                                      &created_remote,
                                                      cancellable, error);
           if (!remote)

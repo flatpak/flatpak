@@ -321,6 +321,13 @@ typedef enum {
                                                  FLATPAK_HELPER_UPDATE_SUMMARY_FLAGS_DELETE)
 
 typedef enum {
+  FLATPAK_HELPER_UPDATE_GPG_KEYS_FLAGS_NONE = 0,
+  FLATPAK_HELPER_UPDATE_GPG_KEYS_FLAGS_NO_INTERACTION = 1 << 0,
+} FlatpakHelperUpdateGpgKeysFlags;
+
+#define FLATPAK_HELPER_UPDATE_GPG_KEYS_FLAGS_ALL (FLATPAK_HELPER_UPDATE_GPG_KEYS_FLAGS_NO_INTERACTION)
+
+typedef enum {
   FLATPAK_HELPER_GENERATE_OCI_SUMMARY_FLAGS_NONE = 0,
   FLATPAK_HELPER_GENERATE_OCI_SUMMARY_FLAGS_NO_INTERACTION = 1 << 0,
   FLATPAK_HELPER_GENERATE_OCI_SUMMARY_FLAGS_ONLY_CACHED = 1 << 1,
@@ -848,6 +855,12 @@ gboolean              flatpak_dir_update_summary                            (Fla
                                                                              gboolean                       delete,
                                                                              GCancellable                  *cancellable,
                                                                              GError                       **error);
+gboolean              flatpak_dir_update_gpg_keys                           (FlatpakDir                    *self,
+                                                                             const char                    *remote_name,
+                                                                             gboolean                       force_refresh,
+                                                                             gboolean                      *updated,
+                                                                             GCancellable                  *cancellable,
+                                                                             GError                       **error);
 gboolean              flatpak_dir_cleanup_removed                           (FlatpakDir                    *self,
                                                                              GCancellable                  *cancellable,
                                                                              GError                       **error);
@@ -877,6 +890,7 @@ char      *           flatpak_dir_create_origin_remote                      (Fla
                                                                              const char                    *title,
                                                                              const char                    *main_ref,
                                                                              GBytes                        *gpg_data,
+                                                                             const char                    *gpg_keys_url,
                                                                              const char                    *collection_id,
                                                                              gboolean                      *changed_config,
                                                                              GCancellable                  *cancellable,
@@ -937,6 +951,8 @@ char      *           flatpak_dir_get_remote_icon                           (Fla
 char      *           flatpak_dir_get_remote_collection_id                  (FlatpakDir                    *self,
                                                                              const char                    *remote_name);
 char      *           flatpak_dir_get_remote_main_ref                       (FlatpakDir                    *self,
+                                                                             const char                    *remote_name);
+char      *           flatpak_dir_get_remote_gpg_keys_url                   (FlatpakDir                    *self,
                                                                              const char                    *remote_name);
 gboolean              flatpak_dir_get_remote_oci                            (FlatpakDir                    *self,
                                                                              const char                    *remote_name);

@@ -51,6 +51,7 @@
 #include "flatpak-dir-private.h"
 #include "flatpak-dir-utils-private.h"
 #include "flatpak-error.h"
+#include "flatpak-gpg-keys-private.h"
 #include "flatpak-locale-utils-private.h"
 #include "flatpak-image-collection-private.h"
 #include "flatpak-image-source-private.h"
@@ -186,6 +187,8 @@ static gboolean flatpak_dir_lookup_remote_filter (FlatpakDir *self,
 
 static char *flatpak_dir_get_remote_signature_lookaside (FlatpakDir *self,
                                                          const char *remote_name);
+
+static gboolean error_indicates_should_update_gpg_keys (const GError *error);
 
 static void ensure_http_session (FlatpakDir *self);
 
@@ -3450,6 +3453,37 @@ flatpak_dir_system_helper_call_update_summary (FlatpakDir   *self,
                                     G_VARIANT_TYPE ("()"), NULL,
                                     cancellable, error);
   return ret != NULL;
+}
+
+static gboolean
+flatpak_dir_system_helper_call_update_gpg_keys (FlatpakDir    *self,
+                                                unsigned int   flags,
+                                                const char    *remote_name,
+                                                gboolean       force_refresh,
+                                                const char    *installation,
+                                                gboolean      *updated,
+                                                GCancellable  *cancellable,
+                                                GError       **error)
+{
+  if (flatpak_dir_get_no_interaction (self))
+    flags |= FLATPAK_HELPER_UPDATE_GPG_KEYS_FLAGS_NO_INTERACTION;
+
+  g_autoptr(GVariant) ret =
+    flatpak_dir_system_helper_call (self, "UpdateGpgKeys",
+                                    g_variant_new ("(usbs)",
+                                                   flags,
+                                                   remote_name,
+                                                   force_refresh,
+                                                   installation),
+                                    G_VARIANT_TYPE ("(b)"), NULL,
+                                    cancellable, error);
+  if (ret == NULL)
+    return FALSE;
+
+  if (updated != NULL)
+    g_variant_get (ret, "(b)", updated);
+
+  return TRUE;
 }
 
 static gboolean
@@ -7244,6 +7278,8 @@ flatpak_dir_pull (FlatpakDir                           *self,
   g_autoptr(GPtrArray) subdirs_arg = NULL;
   g_auto(GLnxLockFile) lock = { 0, };
   g_autofree char *current_checksum = NULL;
+  g_autoptr(GError) original_pull_error = NULL;
+  gboolean tried_updating_gpg_keys = FALSE;
 
   if (!flatpak_dir_ensure_repo (self, cancellable, error))
     return FALSE;
@@ -7339,14 +7375,54 @@ flatpak_dir_pull (FlatpakDir                           *self,
   flatpak_repo_resolve_rev (repo, NULL, state->remote_name, ref, TRUE,
                             &current_checksum, NULL, NULL);
 
-  if (!repo_pull (repo, state,
-                  subdirs_arg ? (const char **) subdirs_arg->pdata : NULL,
-                  ref, rev, sideload_repo, token, flatpak_flags, flags,
-                  progress, self,
-                  cancellable, error))
+  while (TRUE)
     {
-      g_prefix_error (error, _("While pulling %s from remote %s: "), ref, state->remote_name);
-      goto out;
+      g_autoptr(GError) pull_error = NULL;
+      g_autoptr(GError) gpg_update_error = NULL;
+      gboolean gpg_keys_updated = FALSE;
+
+      if (repo_pull (repo, state,
+                     subdirs_arg ? (const char **) subdirs_arg->pdata : NULL,
+                     ref, rev, sideload_repo, token, flatpak_flags, flags,
+                     progress, self,
+                     cancellable, &pull_error))
+        break;
+
+      if (tried_updating_gpg_keys ||
+          !error_indicates_should_update_gpg_keys (pull_error))
+        {
+          if (original_pull_error != NULL)
+            g_propagate_error (error, g_steal_pointer (&original_pull_error));
+          else
+            g_propagate_error (error, g_steal_pointer (&pull_error));
+          g_prefix_error (error, _("While pulling %s from remote %s: "), ref, state->remote_name);
+          goto out;
+        }
+
+      original_pull_error = g_error_copy (pull_error);
+      tried_updating_gpg_keys = TRUE;
+      ostree_repo_abort_transaction (repo, cancellable, NULL);
+
+      if (!flatpak_dir_update_gpg_keys (self, state->remote_name, TRUE, &gpg_keys_updated, cancellable, &gpg_update_error) ||
+          !gpg_keys_updated)
+        {
+          if (gpg_update_error != NULL)
+            g_info ("Failed to update GPG keyring: %s", gpg_update_error->message);
+          g_propagate_error (error, g_steal_pointer (&pull_error));
+          g_prefix_error (error, _("While pulling %s from remote %s: "), ref, state->remote_name);
+          goto out;
+        }
+
+      g_info ("Failed to verify commit GPG signature, will try to update keyring: %s",
+              pull_error->message);
+
+      if (!ostree_repo_prepare_transaction (repo, NULL, cancellable, &gpg_update_error))
+        {
+          g_info ("Failed to restart pull after updating GPG keyring: %s", gpg_update_error->message);
+          g_propagate_error (error, g_steal_pointer (&pull_error));
+          g_prefix_error (error, _("While pulling %s from remote %s: "), ref, state->remote_name);
+          goto out;
+        }
     }
 
 
@@ -7475,7 +7551,6 @@ flatpak_dir_pull_untrusted_local (FlatpakDir          *self,
   g_autofree char *current_checksum = NULL;
   gboolean gpg_verify_summary;
   gboolean gpg_verify;
-  g_autoptr(OstreeGpgVerifyResult) gpg_result = NULL;
   g_autoptr(GVariant) old_commit = NULL;
   g_autoptr(OstreeRepo) src_repo = NULL;
   g_autoptr(GVariant) new_commit = NULL;
@@ -7537,17 +7612,40 @@ flatpak_dir_pull_untrusted_local (FlatpakDir          *self,
   if (!flatpak_repo_resolve_rev (src_repo, NULL, remote_name, ref, FALSE, &checksum, NULL, error))
     return FALSE;
 
-  if (gpg_verify)
+  gboolean tried_updating_gpg_keys = FALSE;
+
+  while (gpg_verify)
     {
+      g_autoptr(OstreeGpgVerifyResult) gpg_result = NULL;
+
       gpg_result = ostree_repo_verify_commit_for_remote (src_repo, checksum, remote_name, cancellable, error);
       if (gpg_result == NULL)
         return FALSE;
 
       if (ostree_gpg_verify_result_count_valid (gpg_result) == 0)
-        return flatpak_fail_error (error, FLATPAK_ERROR_UNTRUSTED, _("GPG signatures found, but none are in trusted keyring"));
-    }
+        {
+          if (!tried_updating_gpg_keys)
+            {
+              g_autoptr(GError) gpg_update_error = NULL;
+              gboolean gpg_keys_updated = FALSE;
 
-  g_clear_object (&gpg_result);
+              /* Signature verification error. Try grabbing the latest keyring
+               * if we haven’t already, then try the fetch again. */
+              g_info ("Failed to verify commit GPG signature, will try to update keyring");
+              tried_updating_gpg_keys = TRUE;
+              if (flatpak_dir_update_gpg_keys (self, remote_name, TRUE, &gpg_keys_updated, cancellable, &gpg_update_error) &&
+                  gpg_keys_updated)
+                continue;
+              else if (gpg_update_error != NULL)
+                g_info ("Failed to update GPG keyring: %s", gpg_update_error->message);
+                /* fall through to the error handling for the fetch below */
+            }
+
+          return flatpak_fail_error (error, FLATPAK_ERROR_UNTRUSTED, _("GPG signatures found, but none are in trusted keyring"));
+        }
+
+      break;
+    }
 
   if (!ostree_repo_load_commit (src_repo, checksum, &new_commit, NULL, error))
     return FALSE;
@@ -11587,6 +11685,7 @@ flatpak_dir_ensure_bundle_remote (FlatpakDir         *self,
   GBytes *gpg_data = NULL;
   g_autofree char *to_checksum = NULL;
   g_autofree char *remote = NULL;
+  g_autofree char *gpg_keys_url = NULL;
   g_autofree char *collection_id = NULL;
 
   if (!flatpak_dir_ensure_repo (self, cancellable, error))
@@ -11597,6 +11696,7 @@ flatpak_dir_ensure_bundle_remote (FlatpakDir         *self,
                                   &origin,
                                   NULL, &fp_metadata, NULL,
                                   &included_gpg_data,
+                                  &gpg_keys_url,
                                   &collection_id,
                                   error);
   if (metadata == NULL)
@@ -11639,6 +11739,7 @@ flatpak_dir_ensure_bundle_remote (FlatpakDir         *self,
                                                  basename,
                                                  flatpak_decomposed_get_ref (ref),
                                                  gpg_data,
+                                                 gpg_keys_url,
                                                  collection_id,
                                                  &created_remote,
                                                  cancellable,
@@ -11771,7 +11872,7 @@ flatpak_dir_install_bundle (FlatpakDir         *self,
   metadata = flatpak_bundle_load (file, &to_checksum,
                                   &ref,
                                   &origin,
-                                  NULL, NULL,
+                                  NULL, NULL, NULL,
                                   NULL, NULL, NULL,
                                   error);
   if (metadata == NULL)
@@ -13685,6 +13786,17 @@ flatpak_dir_remote_clear_cached_summary (FlatpakDir   *self,
                                          GCancellable *cancellable,
                                          GError      **error)
 {
+  g_autofree char *index_cache_key = g_strconcat ("index-", remote, NULL);
+  g_autofree char *summary_cache_key = g_strconcat ("summary-", remote, NULL);
+
+  G_LOCK (cache);
+  if (self->summary_cache != NULL)
+    {
+      g_hash_table_remove (self->summary_cache, index_cache_key);
+      g_hash_table_remove (self->summary_cache, summary_cache_key);
+    }
+  G_UNLOCK (cache);
+
   g_info ("Clearing cached summaries for remote %s", remote);
   if (!_flatpak_dir_remote_clear_cached_summary (self, remote, NULL, cancellable, error))
     return FALSE;
@@ -14052,13 +14164,21 @@ flatpak_dir_remote_fetch_summary_index (FlatpakDir   *self,
       if (dl_index == NULL)
         return FALSE;
 
-      /* If the downloaded index is the same as the cached one we need not re-download or
-       * re-verify, just use the cache (which we verified before) */
+      /* If the downloaded index is the same as the cached one, reuse the index
+       * and re-verify the cached signature against the current keyring. */
       if (cached_index != NULL && g_bytes_equal (cached_index, dl_index))
         {
+          g_autoptr(GError) verify_error = NULL;
+
           index = g_steal_pointer (&cached_index);
           if (gpg_verify_summary)
-            index_sig = g_steal_pointer (&cached_index_sig);
+            {
+              index_sig = g_steal_pointer (&cached_index_sig);
+              if (index_sig == NULL ||
+                  !remote_verify_signature (self->repo, name_or_uri, index, index_sig,
+                                            cancellable, &verify_error))
+                g_clear_pointer (&index_sig, g_bytes_unref);
+            }
         }
       else
         {
@@ -14305,6 +14425,7 @@ _flatpak_dir_get_remote_state (FlatpakDir   *self,
   g_autoptr(GError) my_error = NULL;
   gboolean is_local;
   gboolean got_summary = FALSE;
+  gboolean gpg_verify_summary = FALSE;
   const char *arch = flatpak_get_default_arch ();
   g_autoptr(GBytes) index_bytes = NULL;
   g_autoptr(GBytes) index_sig_bytes = NULL;
@@ -14328,6 +14449,8 @@ _flatpak_dir_get_remote_state (FlatpakDir   *self,
       if (!flatpak_dir_lookup_remote_filter (self, remote_or_uri, NULL, &state->allow_refs, &state->deny_refs, error))
         return NULL;
       if (!ostree_repo_remote_get_url (self->repo, remote_or_uri, &url, error))
+        return NULL;
+      if (!ostree_repo_remote_get_gpg_verify_summary (self->repo, remote_or_uri, &gpg_verify_summary, error))
         return NULL;
 
       state->is_oci = flatpak_dir_get_remote_oci (self, remote_or_uri);
@@ -14383,7 +14506,20 @@ _flatpak_dir_get_remote_state (FlatpakDir   *self,
         {
           g_autofree char *index_cache_key = g_strconcat ("index-", remote_or_uri, NULL);
           if (flatpak_dir_lookup_cached_summary (self, &index_bytes, &index_sig_bytes, index_cache_key, url))
-            got_summary = TRUE;
+            {
+              g_autoptr(GError) verify_error = NULL;
+
+              if (only_cached || !gpg_verify_summary || index_sig_bytes == NULL ||
+                  remote_verify_signature (self->repo, remote_or_uri, index_bytes, index_sig_bytes,
+                                           cancellable, &verify_error))
+                got_summary = TRUE;
+            }
+
+          if (!got_summary)
+            {
+              g_clear_pointer (&index_bytes, g_bytes_unref);
+              g_clear_pointer (&index_sig_bytes, g_bytes_unref);
+            }
         }
 
       if (!got_summary)
@@ -14394,8 +14530,11 @@ _flatpak_dir_get_remote_state (FlatpakDir   *self,
         }
     }
 
+  gboolean tried_updating_gpg_keys = FALSE;
+  g_autoptr(GError) original_summary_error = NULL;
+
   /* Then look for an indexed summary on disk/network */
-  if (!got_summary)
+  while (!got_summary)
     {
       g_autoptr(GError) local_error = NULL;
 
@@ -14403,14 +14542,42 @@ _flatpak_dir_get_remote_state (FlatpakDir   *self,
                                                   cancellable, &local_error))
         {
           got_summary = TRUE;
+          break;
         }
       else
         {
+          if (!only_cached &&
+              !tried_updating_gpg_keys &&
+              error_indicates_should_update_gpg_keys (local_error))
+            {
+              g_autoptr(GError) gpg_update_error = NULL;
+              gboolean gpg_keys_updated = FALSE;
+
+              /* Signature verification error. Try grabbing the latest keyring
+               * if we haven’t already, then try the fetch again. */
+              g_info ("Failed to verify summary index GPG signature, will try to update keyring: %s",
+                      local_error->message);
+              if (original_summary_error == NULL)
+                original_summary_error = g_error_copy (local_error);
+              tried_updating_gpg_keys = TRUE;
+              if (flatpak_dir_update_gpg_keys (self, state->remote_name, TRUE, &gpg_keys_updated, cancellable, &gpg_update_error) &&
+                  gpg_keys_updated)
+                continue;
+              else if (gpg_update_error != NULL)
+                g_info ("Failed to update GPG keyring: %s", gpg_update_error->message);
+                /* fall through to the error handling for the fetch below */
+            }
+
           if (!g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_NOT_FOUND) &&
               !g_error_matches (local_error, FLATPAK_ERROR, FLATPAK_ERROR_NOT_CACHED))
             {
               /* We got an error other than not-found, assume we're indexed but there is some network error */
               got_summary = TRUE;
+              if (original_summary_error != NULL)
+                {
+                  g_clear_error (&local_error);
+                  local_error = g_error_copy (original_summary_error);
+                }
               if (optional && !g_cancellable_is_cancelled (cancellable))
                 {
                   g_info ("Failed to download optional summary index: %s", local_error->message);
@@ -14422,10 +14589,12 @@ _flatpak_dir_get_remote_state (FlatpakDir   *self,
                   return NULL;
                 }
             }
+
+          break;
         }
     }
 
-  if (!got_summary)
+  while (!got_summary)
     {
       /* No index, fall back to full summary */
       g_autoptr(GError) local_error = NULL;
@@ -14434,9 +14603,38 @@ _flatpak_dir_get_remote_state (FlatpakDir   *self,
                                             cancellable, &local_error))
         {
           got_summary = TRUE;
+          break;
         }
       else
         {
+          if (!only_cached &&
+              !tried_updating_gpg_keys &&
+              error_indicates_should_update_gpg_keys (local_error))
+            {
+              g_autoptr(GError) gpg_update_error = NULL;
+              gboolean gpg_keys_updated = FALSE;
+
+              /* Signature verification error. Try grabbing the latest keyring
+               * if we haven’t already, then try the fetch again. */
+              g_info ("Failed to verify summary GPG signature, will try to update keyring: %s",
+                      local_error->message);
+              if (original_summary_error == NULL)
+                original_summary_error = g_error_copy (local_error);
+              tried_updating_gpg_keys = TRUE;
+              if (flatpak_dir_update_gpg_keys (self, state->remote_name, TRUE, &gpg_keys_updated, cancellable, &gpg_update_error) &&
+                  gpg_keys_updated)
+                continue;
+              else if (gpg_update_error != NULL)
+                g_info ("Failed to update GPG keyring: %s", gpg_update_error->message);
+                /* fall through to the error handling for the fetch below */
+            }
+
+          if (original_summary_error != NULL)
+            {
+              g_clear_error (&local_error);
+              local_error = g_error_copy (original_summary_error);
+            }
+
           if (optional && !g_cancellable_is_cancelled (cancellable))
             {
               g_info ("Failed to download optional summary: %s", local_error->message);
@@ -14447,6 +14645,8 @@ _flatpak_dir_get_remote_state (FlatpakDir   *self,
               g_propagate_error (error, g_steal_pointer (&local_error));
               return NULL;
             }
+
+          break;
         }
     }
 
@@ -14527,6 +14727,44 @@ _flatpak_dir_get_remote_state (FlatpakDir   *self,
       !(flatpak_dir_get_remote_oci (self, state->remote_name) ||
         _validate_summary_for_collection_id (state->summary, state->collection_id, error)))
     return NULL;
+
+  /* If we have a GPG keys URL configured, or if the summary just gave us one
+   * which we didn’t know about before, check for (and apply) updates to that. */
+  if (opt_summary == NULL &&
+      !only_cached &&
+      (state->summary != NULL || state->index != NULL))
+    {
+      gboolean keys_updated = FALSE;
+
+      if (!flatpak_dir_update_gpg_keys (self, state->remote_name, FALSE, &keys_updated, cancellable, &my_error))
+        {
+          g_info ("Error when updating GPG keys from server, ignoring: %s", my_error->message);
+          g_clear_error (&my_error);
+        }
+
+      if (keys_updated && gpg_verify_summary)
+        {
+          GBytes *data = state->index != NULL ? index_bytes : state->summary_bytes;
+          GBytes *sig = state->index != NULL ? state->index_sig_bytes : state->summary_sig_bytes;
+          g_autoptr(OstreeGpgVerifyResult) gpg_result = NULL;
+
+          if (sig == NULL)
+            {
+              g_set_error (error, OSTREE_GPG_ERROR, OSTREE_GPG_ERROR_NO_SIGNATURE,
+                           "GPG verification enabled, but no summary signatures found (use gpg-verify-summary=false in remote config to disable)");
+              return NULL;
+            }
+
+          gpg_result = ostree_repo_verify_summary (self->repo,
+                                                   state->remote_name,
+                                                   data,
+                                                   sig,
+                                                   NULL, error);
+          if (gpg_result == NULL ||
+              !ostree_gpg_verify_result_require_valid_signature (gpg_result, error))
+            return NULL;
+        }
+    }
 
   if (flatpak_dir_get_remote_oci (self, remote_or_uri))
     {
@@ -15829,6 +16067,19 @@ flatpak_dir_get_remote_main_ref (FlatpakDir *self,
 }
 
 char *
+flatpak_dir_get_remote_gpg_keys_url (FlatpakDir *self,
+                                     const char *remote_name)
+{
+  GKeyFile *config = flatpak_dir_get_repo_config (self);
+  g_autofree char *group = get_group (remote_name);
+
+  if (config)
+    return g_key_file_get_string (config, group, "xa.gpg-keys-url", NULL);
+
+  return NULL;
+}
+
+char *
 flatpak_dir_get_remote_default_branch (FlatpakDir *self,
                                        const char *remote_name)
 {
@@ -16058,6 +16309,7 @@ create_origin_remote_config (OstreeRepo *repo,
                              const char *title,
                              const char *main_ref,
                              gboolean    gpg_verify,
+                             const char *gpg_keys_url,
                              const char *collection_id,
                              GKeyFile  **new_config)
 {
@@ -16083,7 +16335,23 @@ create_origin_remote_config (OstreeRepo *repo,
       version++;
 
       if (origin_remote_matches (repo, name, url, main_ref, gpg_verify))
-        return g_steal_pointer (&name);
+        {
+          if (gpg_keys_url != NULL)
+            {
+              g_autofree char *current_gpg_keys_url = NULL;
+
+              ostree_repo_get_remote_option (repo, name, "xa.gpg-keys-url",
+                                             NULL, &current_gpg_keys_url, NULL);
+              if (current_gpg_keys_url == NULL || *current_gpg_keys_url == '\0')
+                {
+                  group = g_strdup_printf ("remote \"%s\"", name);
+                  *new_config = ostree_repo_copy_config (repo);
+                  g_key_file_set_string (*new_config, group, "xa.gpg-keys-url", gpg_keys_url);
+                }
+            }
+
+          return g_steal_pointer (&name);
+        }
 
       if (remotes == NULL ||
           !g_strv_contains ((const char * const *) remotes, name))
@@ -16105,6 +16373,9 @@ create_origin_remote_config (OstreeRepo *repo,
   if (main_ref)
     g_key_file_set_string (*new_config, group, "xa.main-ref", main_ref);
 
+  if (gpg_keys_url != NULL)
+    g_key_file_set_string (*new_config, group, "xa.gpg-keys-url", gpg_keys_url);
+
   if (collection_id)
     g_key_file_set_string (*new_config, group, "collection-id", collection_id);
 
@@ -16118,6 +16389,7 @@ flatpak_dir_create_origin_remote (FlatpakDir   *self,
                                   const char   *title,
                                   const char   *main_ref,
                                   GBytes       *gpg_data,
+                                  const char   *gpg_keys_url,
                                   const char   *collection_id,
                                   gboolean     *changed_config,
                                   GCancellable *cancellable,
@@ -16126,11 +16398,13 @@ flatpak_dir_create_origin_remote (FlatpakDir   *self,
   g_autoptr(GKeyFile) new_config = NULL;
   g_autofree char *remote = NULL;
 
-  remote = create_origin_remote_config (self->repo, url, id, title, main_ref, gpg_data != NULL, collection_id, &new_config);
+  remote = create_origin_remote_config (self->repo, url, id, title, main_ref, gpg_data != NULL,
+                                        gpg_keys_url, collection_id, &new_config);
 
   if (new_config &&
       !flatpak_dir_modify_remote (self, remote, new_config,
-                                  gpg_data, cancellable, error))
+                                  flatpak_dir_has_remote (self, remote, NULL) ? NULL : gpg_data,
+                                  cancellable, error))
     return NULL;
 
   if (new_config && !_flatpak_dir_reload_config (self, cancellable, error))
@@ -16148,6 +16422,7 @@ parse_ref_file (GKeyFile *keyfile,
                 char    **branch_out,
                 char    **url_out,
                 GBytes  **gpg_data_out,
+                char    **gpg_keys_url_out,
                 gboolean *is_runtime_out,
                 char    **collection_id_out,
                 GError  **error)
@@ -16157,6 +16432,7 @@ parse_ref_file (GKeyFile *keyfile,
   g_autofree char *branch = NULL;
   g_autofree char *version = NULL;
   g_autoptr(GBytes) gpg_data = NULL;
+  g_autofree char *gpg_keys_url = NULL;
   gboolean is_runtime = FALSE;
   g_autofree char *collection_id = NULL;
   g_autofree char *str = NULL;
@@ -16165,6 +16441,7 @@ parse_ref_file (GKeyFile *keyfile,
   *branch_out = NULL;
   *url_out = NULL;
   *gpg_data_out = NULL;
+  *gpg_keys_url_out = NULL;
   *is_runtime_out = FALSE;
   *collection_id_out = NULL;
 
@@ -16209,6 +16486,9 @@ parse_ref_file (GKeyFile *keyfile,
       gpg_data = g_bytes_new_take (g_steal_pointer (&decoded), decoded_len);
     }
 
+  gpg_keys_url = g_key_file_get_string (keyfile, FLATPAK_REF_GROUP,
+                                        FLATPAK_REF_GPGKEYSURL_KEY, NULL);
+
   /* We have a hierarchy of keys for setting the collection ID, which all have
    * the same effect. The only difference is which versions of Flatpak support
    * them, and therefore what P2P implementation is enabled by them:
@@ -16238,6 +16518,7 @@ parse_ref_file (GKeyFile *keyfile,
   *branch_out = g_steal_pointer (&branch);
   *url_out = g_steal_pointer (&url);
   *gpg_data_out = g_steal_pointer (&gpg_data);
+  *gpg_keys_url_out = g_steal_pointer (&gpg_keys_url);
   *is_runtime_out = is_runtime;
   *collection_id_out = g_steal_pointer (&collection_id);
 
@@ -16255,6 +16536,7 @@ flatpak_dir_create_remote_for_ref_file (FlatpakDir         *self,
                                         GError            **error)
 {
   g_autoptr(GBytes) gpg_data = NULL;
+  g_autofree char *gpg_keys_url = NULL;
   g_autofree char *name = NULL;
   g_autofree char *branch = NULL;
   g_autofree char *url = NULL;
@@ -16264,7 +16546,7 @@ flatpak_dir_create_remote_for_ref_file (FlatpakDir         *self,
   g_autoptr(GFile) deploy_dir = NULL;
   g_autoptr(FlatpakDecomposed) ref = NULL;
 
-  if (!parse_ref_file (keyfile, &name, &branch, &url, &gpg_data, &is_runtime, &collection_id, error))
+  if (!parse_ref_file (keyfile, &name, &branch, &url, &gpg_data, &gpg_keys_url, &is_runtime, &collection_id, error))
     return FALSE;
 
   ref = flatpak_decomposed_new_from_parts (is_runtime ? FLATPAK_KINDS_RUNTIME : FLATPAK_KINDS_APP,
@@ -16289,7 +16571,7 @@ flatpak_dir_create_remote_for_ref_file (FlatpakDir         *self,
     {
       /* title is NULL because the title from the ref file is the title of the app not the remote */
       remote = flatpak_dir_create_origin_remote (self, url, name, NULL, flatpak_decomposed_get_ref (ref),
-                                                 gpg_data, collection_id, NULL, NULL, error);
+                                                 gpg_data, gpg_keys_url, collection_id, NULL, NULL, error);
       if (remote == NULL)
         return FALSE;
     }
@@ -16514,6 +16796,20 @@ flatpak_dir_remove_remote (FlatpakDir   *self,
                                        _("Can't remove remote '%s' with installed ref %s (at least)"),
                                        remote_name, flatpak_decomposed_get_ref (ref));
         }
+    }
+
+  g_autofree char *gpg_keys_cache_name = g_strconcat (remote_name, ".trustedkeys.gpg", NULL);
+  g_autoptr(GFile) gpg_keys_cache_file = g_file_get_child (self->cache_dir, gpg_keys_cache_name);
+
+  if (!g_file_delete (gpg_keys_cache_file, cancellable, &local_error))
+    {
+      if (!g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_NOT_FOUND))
+        {
+          g_propagate_error (error, g_steal_pointer (&local_error));
+          return FALSE;
+        }
+
+      g_clear_error (&local_error);
     }
 
   /* Remove all refs */
@@ -16870,6 +17166,7 @@ flatpak_dir_update_remote_configuration_for_state (FlatpakDir         *self,
     "xa.icon",
     "xa.default-branch",
     "xa.gpg-keys",
+    "xa.gpg-keys-url",
     "xa.redirect-url",
     "xa.authenticator-name",
     "xa.authenticator-install",
@@ -17131,6 +17428,238 @@ flatpak_dir_update_remote_configuration (FlatpakDir   *self,
 
   if (updated_out)
     *updated_out = has_changed;
+
+  return TRUE;
+}
+
+static gboolean
+error_indicates_should_update_gpg_keys (const GError *error)
+{
+  return (g_error_matches (error, OSTREE_GPG_ERROR, OSTREE_GPG_ERROR_MISSING_KEY) ||
+          g_error_matches (error, OSTREE_GPG_ERROR, OSTREE_GPG_ERROR_REVOKED_KEY) ||
+          g_error_matches (error, OSTREE_GPG_ERROR, OSTREE_GPG_ERROR_EXPIRED_KEY) ||
+          g_error_matches (error, OSTREE_GPG_ERROR, OSTREE_GPG_ERROR_EXPIRED_SIGNATURE) ||
+          g_error_matches (error, OSTREE_GPG_ERROR, OSTREE_GPG_ERROR_INVALID_SIGNATURE));
+}
+
+/* Potentially download an updated GPG keyring for @remote_name, if a
+ * gpg-keys-url is configured, GPG is enabled for the remote, and the cached
+ * copy of the keyring at gpg-keys-url is out of date.
+ *
+ * This will make a system helper call if necessary, so the key imports are done
+ * by an appropriately privileged process.
+ *
+ * If the cache gets updated, the new keyring will be validated and imported
+ * into the existing `${remote_name}.trustedkeys.gpg` local keyring. The details
+ * of validation are documented in flatpak_gpg_keys_validate_binding(), but
+ * broadly only subkeys of existing trusted keys, and new primary keys which are
+ * cross-signed by existing trusted keys, are imported.
+ *
+ * If @force_refresh is set, the cache will be revalidated against the server
+ * copy using its ETag. Otherwise, the server may not be queried if the cached
+ * copy is newer than the cache max-age.
+ *
+ * Returns FALSE on failure (with @error set), and TRUE on success (keys were
+ * imported, or no keys needed to be imported).
+ */
+gboolean
+flatpak_dir_update_gpg_keys (FlatpakDir    *self,
+                             const char    *remote_name,
+                             gboolean       force_refresh,
+                             gboolean      *updated,
+                             GCancellable  *cancellable,
+                             GError       **error)
+{
+  OstreeRepo *repo = flatpak_dir_get_repo (self);
+  const guint64 MAX_GPG_KEYRING_SIZE = 16 * 1024 * 1024;
+  gboolean gpg_verify = TRUE, gpg_verify_summary = TRUE;
+  gboolean keyring_changed = FALSE;
+  g_autofree char *gpg_keys_url = NULL;
+  g_autoptr(GError) local_error = NULL;
+
+  if (updated != NULL)
+    *updated = FALSE;
+
+  if (!ostree_repo_get_remote_boolean_option (repo, remote_name, "gpg-verify",
+                                              TRUE, &gpg_verify, error) ||
+      !ostree_repo_get_remote_boolean_option (repo, remote_name, "gpg-verify-summary",
+                                              TRUE, &gpg_verify_summary, error) ||
+      !ostree_repo_get_remote_option (repo, remote_name, "xa.gpg-keys-url",
+                                      NULL, &gpg_keys_url, error))
+    return FALSE;
+
+  /* Don’t bother updating if the remote has GPG disabled entirely */
+  if (!gpg_verify && !gpg_verify_summary)
+    return TRUE;
+
+  if (g_strcmp0 (gpg_keys_url, "") == 0)
+    g_clear_pointer (&gpg_keys_url, g_free);
+
+  /* Require HTTPS so that we get transport integrity. */
+  if (gpg_keys_url != NULL &&
+      !g_str_has_prefix (gpg_keys_url, "https:"))
+    return flatpak_fail_error (error, FLATPAK_ERROR_INVALID_DATA, _("xa.gpg-keys-url must be HTTPS: %s"),
+                               gpg_keys_url);
+
+  if (gpg_keys_url != NULL)
+    {
+      g_autofree char *filename = NULL;
+      g_autoptr(GFile) cached_gpg_keys_path = NULL;
+      g_autoptr(FlatpakCertificates) certificates = NULL;
+
+      /* If we’re operating on a system installation, the trusted system helper
+       * needs to make the trust decisions about importing keys. */
+      if (flatpak_dir_use_system_helper (self, NULL))
+        {
+          const char *installation = flatpak_dir_get_id (self);
+          FlatpakHelperUpdateGpgKeysFlags flags = FLATPAK_HELPER_UPDATE_GPG_KEYS_FLAGS_NONE;
+          gboolean helper_keyring_changed = FALSE;
+
+          if (!force_refresh)
+            flags = FLATPAK_HELPER_UPDATE_GPG_KEYS_FLAGS_NO_INTERACTION;
+
+          if (!flatpak_dir_system_helper_call_update_gpg_keys (self,
+                                                               flags,
+                                                               remote_name,
+                                                               force_refresh,
+                                                               installation ? installation : "",
+                                                               &helper_keyring_changed,
+                                                               cancellable,
+                                                               error))
+            return FALSE;
+
+          if (updated != NULL)
+            *updated = helper_keyring_changed;
+
+          if (helper_keyring_changed &&
+              !flatpak_dir_remote_clear_cached_summary (self, remote_name, cancellable, error))
+            return FALSE;
+
+          return TRUE;
+        }
+
+      filename = g_strconcat (remote_name, ".trustedkeys.gpg", NULL);
+      cached_gpg_keys_path = g_file_get_child (self->cache_dir, filename);
+
+      ensure_http_session (self);
+
+      certificates = flatpak_get_certificates_for_uri (gpg_keys_url, &local_error);
+      if (local_error)
+        {
+          g_propagate_error (error, g_steal_pointer (&local_error));
+          return FALSE;
+        }
+
+      g_autoptr(GFile) lock_file = g_file_get_child (flatpak_dir_get_path (self), "gpg-lock");
+      g_autofree char *lock_path = g_file_get_path (lock_file);
+      g_auto(GLnxLockFile) lock = { 0, };
+
+      if (!glnx_make_lock_file (AT_FDCWD, lock_path, LOCK_EX, &lock, error))
+        return FALSE;
+
+      g_autoptr(GFile) trusted_keyring_file = g_file_get_child (ostree_repo_get_path (repo), filename);
+      g_autofree char *previous_keyring_contents = NULL;
+      gsize previous_keyring_size = 0;
+      gboolean had_previous_keyring;
+
+      had_previous_keyring = g_file_get_contents (flatpak_file_get_path_cached (trusted_keyring_file),
+                                                  &previous_keyring_contents,
+                                                  &previous_keyring_size,
+                                                  &local_error);
+      if (!had_previous_keyring)
+        {
+          if (!g_error_matches (local_error, G_FILE_ERROR, G_FILE_ERROR_NOENT))
+            {
+              g_propagate_error (error, g_steal_pointer (&local_error));
+              return FALSE;
+            }
+
+          g_clear_error (&local_error);
+        }
+
+      /* This will only do a HTTP request if the cached copy doesn’t exist or is
+       * out of date (wrt the max-age specified by the server when it was last
+       * requested). */
+      if (flatpak_cache_http_uri (self->http_session,
+                                  gpg_keys_url,
+                                  certificates,
+                                  (force_refresh ? FLATPAK_HTTP_FLAGS_FORCE_EXPIRED : FLATPAK_HTTP_FLAGS_NONE) |
+                                  FLATPAK_HTTP_FLAGS_HTTPS_ONLY,
+                                  AT_FDCWD,
+                                  flatpak_file_get_path_cached (cached_gpg_keys_path),
+                                  MAX_GPG_KEYRING_SIZE,
+                                  NULL,
+                                  NULL,
+                                  cancellable,
+                                  &local_error))
+        {
+          /* We now have an updated GPG keys file in the cache, so validate it
+           * and then potentially import it into the OSTree repository configuration.
+           * Do all this under an exclusive lock, so we’re not potentially racing
+           * with another process, which could jeopardise the validation of the
+           * new keyring. */
+          g_autoptr(GInputStream) input_stream = NULL;
+          g_autoptr(GBytes) validated_keyring = NULL;
+          unsigned int n_imported = 0;
+          g_auto(GStrv) trusted_keys = NULL;
+
+          trusted_keys = flatpak_gpg_keys_validate_binding (repo,
+                                                            remote_name,
+                                                            cached_gpg_keys_path,
+                                                            &validated_keyring,
+                                                            cancellable,
+                                                            error);
+          if (trusted_keys == NULL)
+            {
+              /* If validation failed, it’s possible the cache file is corrupt
+               * or invalid; delete it just in case. */
+              g_file_delete (cached_gpg_keys_path, NULL, NULL);
+              return FALSE;
+            }
+
+          input_stream = g_memory_input_stream_new_from_bytes (validated_keyring);
+
+          if (!ostree_repo_remote_gpg_import (repo, remote_name,
+                                              G_INPUT_STREAM (input_stream),
+                                              (const char * const *) trusted_keys,
+                                              &n_imported, cancellable, error))
+            {
+              g_file_delete (cached_gpg_keys_path, NULL, NULL);
+              return FALSE;
+            }
+
+          g_autofree char *updated_keyring_contents = NULL;
+          gsize updated_keyring_size = 0;
+
+          if (!g_file_get_contents (flatpak_file_get_path_cached (trusted_keyring_file),
+                                    &updated_keyring_contents,
+                                    &updated_keyring_size,
+                                    error))
+            return FALSE;
+
+          keyring_changed = (!had_previous_keyring ||
+                             previous_keyring_size != updated_keyring_size ||
+                             memcmp (previous_keyring_contents, updated_keyring_contents,
+                                     updated_keyring_size) != 0);
+        }
+      else if (g_error_matches (local_error, FLATPAK_HTTP_ERROR, FLATPAK_HTTP_ERROR_NOT_CHANGED))
+        {
+          /* nothing changed on the server, and our cache is up to date, so we don’t need to do anything */
+          return TRUE;
+        }
+      else
+        {
+          g_propagate_error (error, g_steal_pointer (&local_error));
+          return FALSE;
+        }
+    }
+
+  if (keyring_changed &&
+      !flatpak_dir_remote_clear_cached_summary (self, remote_name, cancellable, error))
+    return FALSE;
+
+  if (updated != NULL)
+    *updated = keyring_changed;
 
   return TRUE;
 }

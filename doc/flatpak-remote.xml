@@ -109,6 +109,13 @@
             </para>
             <variablelist>
                 <varlistentry>
+                    <term><option>xa.gpg-keys-url</option> (string)</term>
+                    <listitem>
+                        <para>The HTTPS URL for GPG key updates.</para>
+                        <para>This is ignored if <option>gpg-verify</option> and <option>gpg-verify-summary</option> are both false</para>
+                    </listitem>
+                </varlistentry>
+                <varlistentry>
                     <term><option>xa.disable</option> (boolean)</term>
                     <listitem><para>Whether the remote is disabled. Defaults to false.</para></listitem>
                 </varlistentry>

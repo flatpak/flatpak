@@ -1,9 +1,11 @@
 #!/usr/bin/python3
 
+import argparse
 from wsgiref.handlers import format_date_time
 from email.utils import parsedate
 from calendar import timegm
 import gzip
+import ssl
 import sys
 import time
 import zlib
@@ -53,10 +55,23 @@ class RequestHandler(http_server.SimpleHTTPRequestHandler):
         self.headers.__delitem__("If-Modified-Since")
         return super().do_GET()
 
-def run(dir, headers_log=None):
+def run(args):
     RequestHandler.protocol_version = "HTTP/1.0"
-    RequestHandler.headers_log_file = headers_log
+    RequestHandler.headers_log_file = args.headers_log
     httpd = http_server.HTTPServer( ("127.0.0.1", 0), RequestHandler)
+
+    if args.cert:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.options |= ssl.OP_NO_TLSv1 | ssl.OP_NO_TLSv1_1
+        context.load_cert_chain(certfile=args.cert, keyfile=args.key)
+
+        if args.mtls_cacert:
+            context.load_verify_locations(cafile=args.mtls_cacert)
+            # In a real application, we'd need to check the CN against authorized users
+            context.verify_mode = ssl.CERT_REQUIRED
+
+        httpd.socket = context.wrap_socket(httpd.socket, server_side=True)
+
     host, port = httpd.socket.getsockname()[:2]
     with open("httpd-port", 'w') as file:
         file.write("%d" % port)
@@ -66,17 +81,21 @@ def run(dir, headers_log=None):
         os.write(3, bytes("Started\n", 'utf-8'));
     except:
         pass
-    print("Serving HTTP on port %d" % port);
-    if dir:
-        os.chdir(dir)
+    if args.cert:
+        print("Serving HTTPS on port %d" % port)
+    else:
+        print("Serving HTTP on port %d" % port)
+    if args.dir:
+        os.chdir(args.dir)
     httpd.serve_forever()
 
 if __name__ == '__main__':
-    dir = None
-    headers_log = None
-    if len(sys.argv) >= 2 and len(sys.argv[1]) > 0:
-        dir = sys.argv[1]
-    if len(sys.argv) >= 3 and len(sys.argv[2]) > 0:
-        headers_log = sys.argv[2]
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dir")
+    parser.add_argument("--headers-log")
+    parser.add_argument("--cert")
+    parser.add_argument("--key")
+    parser.add_argument("--mtls-cacert")
+    args = parser.parse_args()
 
-    run(dir, headers_log)
+    run(args)

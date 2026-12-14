@@ -98,6 +98,15 @@ rm -f $test_tmpdir/output*
 
 ok 'http cache lifetimes'
 
+if "${httpcache[@]}" --max-size=1 "http://localhost:$port/" $test_tmpdir/output > size-limit-output 2>&1; then
+    assert_not_reached "An oversized download should fail"
+fi
+assert_file_has_content size-limit-output "Download exceeds maximum size of 1 bytes"
+assert_not_has_file $test_tmpdir/output
+rm -f $test_tmpdir/output*
+
+ok 'http download size limit'
+
 # Revalidation with an etag
 assert_ok "/?etag&no-cache" $test_tmpdir/output
 assert_304 "/?etag&no-cache" $test_tmpdir/output

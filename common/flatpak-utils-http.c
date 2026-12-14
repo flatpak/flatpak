@@ -86,6 +86,7 @@ typedef struct
   const char            *token;
   FlatpakCertificates   *certificates;
   FlatpakLoadUriProgress progress;
+  guint64                max_download_size;
   GCancellable          *cancellable;
   gpointer               user_data;
   CacheHttpData         *cache_data;
@@ -446,6 +447,16 @@ _write_cb (void *content_data,
   LoadUriData *data = (LoadUriData *)userp;
   gsize n_written = 0;
 
+  if (data->max_download_size > 0 &&
+      (data->downloaded_bytes >= data->max_download_size ||
+       realsize > data->max_download_size - data->downloaded_bytes))
+    {
+      g_set_error (&data->error, G_IO_ERROR, G_IO_ERROR_MESSAGE_TOO_LARGE,
+                   "Download exceeds maximum size of %" G_GUINT64_FORMAT " bytes",
+                   data->max_download_size);
+      return 0;
+    }
+
   /* If first write to tmpfile, initiate if needed */
   if (data->content == NULL && data->out == NULL &&
       data->out_tmpfile != NULL)
@@ -696,13 +707,26 @@ flatpak_download_http_uri_once (FlatpakHttpSession    *session,
       data->store_compressed = FALSE;
     }
 
+#if CURL_AT_LEAST_VERSION(7, 85, 0)
+  res = curl_easy_setopt (curl, CURLOPT_REDIR_PROTOCOLS_STR,
+                          (data->flags & FLATPAK_HTTP_FLAGS_HTTPS_ONLY) ? "https" : "http,https");
+#else
+  res = curl_easy_setopt (curl, CURLOPT_REDIR_PROTOCOLS,
+                          (long) ((data->flags & FLATPAK_HTTP_FLAGS_HTTPS_ONLY) ?
+                                  CURLPROTO_HTTPS : (CURLPROTO_HTTP | CURLPROTO_HTTPS)));
+#endif
+  g_assert (res == CURLE_OK);
+
   res = curl_easy_perform (session->curl);
 
   curl_easy_setopt (session->curl, CURLOPT_HTTPHEADER, NULL); /* Don't point to freed list */
 
   if (res != CURLE_OK)
     {
-      set_error_from_curl (error, uri, res, data->cancellable);
+      if (data->error != NULL)
+        g_propagate_error (error, g_steal_pointer (&data->error));
+      else
+        set_error_from_curl (error, uri, res, data->cancellable);
 
       /* Make sure we clear the tmpfile stream we possible created during the request */
       if (data->out_tmpfile && data->out)
@@ -1235,6 +1259,7 @@ flatpak_cache_http_uri (FlatpakHttpSession    *http_session,
                         FlatpakHTTPFlags       flags,
                         int                    dest_dfd,
                         const char            *dest_subpath,
+                        guint64                max_download_size,
                         FlatpakLoadUriProgress progress,
                         gpointer               user_data,
                         GCancellable          *cancellable,
@@ -1267,7 +1292,8 @@ flatpak_cache_http_uri (FlatpakHttpSession    *http_session,
 
   if (cache_data->uri)
     {
-      if (cache_data->expires > (g_get_real_time () / G_USEC_PER_SEC))
+      if (!(flags & FLATPAK_HTTP_FLAGS_FORCE_EXPIRED) &&
+          cache_data->expires > (g_get_real_time () / G_USEC_PER_SEC))
         {
           g_set_error (error, FLATPAK_HTTP_ERROR,
                        FLATPAK_HTTP_ERROR_NOT_CHANGED,
@@ -1290,6 +1316,7 @@ flatpak_cache_http_uri (FlatpakHttpSession    *http_session,
   data.cancellable = cancellable;
   data.flags = flags;
   data.certificates = certificates;
+  data.max_download_size = max_download_size;
 
   data.cache_data = cache_data;
 
