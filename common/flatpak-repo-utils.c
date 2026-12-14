@@ -263,7 +263,12 @@ flatpak_repo_set_gpg_keys_url (OstreeRepo  *repo,
   g_autoptr(GKeyFile) config = NULL;
 
   config = ostree_repo_copy_config (repo);
-  g_key_file_set_string (config, "flatpak", "gpg-keys-url", gpg_keys_url);
+
+  if (gpg_keys_url)
+    g_key_file_set_string (config, "flatpak", "gpg-keys-url", gpg_keys_url);
+  else
+    g_key_file_remove_key (config, "flatpak", "gpg-keys-url", NULL);
+
   return ostree_repo_write_config (repo, config, error);
 }
 

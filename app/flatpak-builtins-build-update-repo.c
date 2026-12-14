@@ -607,7 +607,7 @@ flatpak_builtin_build_update_repo (int argc, char **argv,
     }
 
   if (opt_gpg_keys_url &&
-      !flatpak_repo_set_gpg_keys_url (repo, opt_gpg_keys_url, error))
+      !flatpak_repo_set_gpg_keys_url (repo, opt_gpg_keys_url[0] ? opt_gpg_keys_url : NULL, error))
     return FALSE;
 
   if (!opt_no_update_appstream)
