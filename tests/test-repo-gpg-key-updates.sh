@@ -1419,8 +1419,10 @@ make_updated_app "${REPONAME}" "${COLLECTION_ID}"
 ${FLATPAK} build-update-repo ${BUILD_UPDATE_REPO_FLAGS-} ${FL_GPGARGS} --gpg-keys-url="${GPG_KEYS_URL}" repos/${REPONAME} >&2
 ${FLATPAK} ${U} install -y "${REPONAME}-repo" org.test.Hello >&2
 
-# The client should have ended up with the out-of-band update mechanism configured.
+# The client should have ended up with the out-of-band update mechanism configured, and a cache file extant.
 assert_remote_has_config "${REPONAME}-repo" xa.gpg-keys-url "${GPG_KEYS_URL}"
+assert_has_file "${FL_CACHE_DIR}/${REPONAME}-repo.trustedkeys.gpg"
+getfattr --dump "${FL_CACHE_DIR}/${REPONAME}-repo.trustedkeys.gpg" --absolute-names > cache-file-xattrs
 
 # Mark the subkey as expired on the server, in the published keyring, in the
 # client’s cached downloaded copy of the published keyring, and in the client’s
@@ -1429,10 +1431,13 @@ assert_remote_has_config "${REPONAME}-repo" xa.gpg-keys-url "${GPG_KEYS_URL}"
 # time part-way through this test is a recipe for race condition bingo.
 # We cannot simply copy the published keyring to the client’s locally configured
 # copy, as the formats are different; we have to import it instead.
+# Make sure to restore the flatpak HTTP caching xattrs so the cache remains valid.
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --quick-set-expire "${FL_GPG_FINGERPRINT}" "20260101T000000" "*"
 rm "repos/${REPONAME}.published.gpg"
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --output "repos/${REPONAME}.published.gpg" --armor --export "${FL_GPG_FINGERPRINT}"
-[[ ! -f "${FL_CACHE_DIR}/${REPONAME}.trustedkeys.gpg" ]] || cp "repos/${REPONAME}.published.gpg" "${FL_CACHE_DIR}/${REPONAME}.trustedkeys.gpg"
+cp "repos/${REPONAME}.published.gpg" "${FL_CACHE_DIR}/${REPONAME}-repo.trustedkeys.gpg"
+setfattr -hP --restore cache-file-xattrs
+rm cache-file-xattrs
 
 temp_homedir="$(mktemp -d "${test_tmpdir}/gnupgXXXXXX")"
 touch "${temp_homedir}/pubring.gpg"  # force use of the gpg format rather than kbx
@@ -1498,8 +1503,10 @@ make_updated_app "${REPONAME}" "${COLLECTION_ID}"
 ${FLATPAK} build-update-repo ${BUILD_UPDATE_REPO_FLAGS-} ${FL_GPGARGS} --gpg-keys-url="${GPG_KEYS_URL}" repos/${REPONAME} >&2
 ${FLATPAK} ${U} install -y "${REPONAME}-repo" org.test.Hello >&2
 
-# The client should have ended up with the out-of-band update mechanism configured.
+# The client should have ended up with the out-of-band update mechanism configured, and a cache file extant.
 assert_remote_has_config "${REPONAME}-repo" xa.gpg-keys-url "${GPG_KEYS_URL}"
+assert_has_file "${FL_CACHE_DIR}/${REPONAME}-repo.trustedkeys.gpg"
+getfattr --dump "${FL_CACHE_DIR}/${REPONAME}-repo.trustedkeys.gpg" --absolute-names > cache-file-xattrs
 
 # Generate a new primary key and sign it with the old one.
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --passphrase "" --quick-gen-key "New primary" default sign >&2
@@ -1514,10 +1521,13 @@ ${GPG} --homedir "${FL_GPG_HOMEDIR}" --passphrase "" --local-user "${ORIGINAL_KE
 # bingo.
 # We cannot simply copy the published keyring to the client’s locally configured
 # copy, as the formats are different; we have to import it instead.
+# Make sure to restore the flatpak HTTP caching xattrs so the cache remains valid.
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --quick-set-expire "${ORIGINAL_KEY_FINGERPRINT}" "20260101T000000"
 rm "repos/${REPONAME}.published.gpg"
 ${GPG} --homedir "${FL_GPG_HOMEDIR}" --output "repos/${REPONAME}.published.gpg" --armor --export "${ORIGINAL_KEY_FINGERPRINT}"
-[[ ! -f "${FL_CACHE_DIR}/${REPONAME}.trustedkeys.gpg" ]] || cp "repos/${REPONAME}.published.gpg" "${FL_CACHE_DIR}/${REPONAME}.trustedkeys.gpg"
+cp "repos/${REPONAME}.published.gpg" "${FL_CACHE_DIR}/${REPONAME}-repo.trustedkeys.gpg"
+setfattr -hP --restore cache-file-xattrs
+rm cache-file-xattrs
 
 temp_homedir="$(mktemp -d "${test_tmpdir}/gnupgXXXXXX")"
 touch "${temp_homedir}/pubring.gpg"  # force use of the gpg format rather than kbx
