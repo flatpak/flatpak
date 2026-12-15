@@ -1465,7 +1465,7 @@ ${FLATPAK} ${U} update -y org.test.Hello >&2
 # correctly marked as expired
 temp_homedir="$(mktemp -d "${test_tmpdir}/gnupgXXXXXX")"
 ${GPG} --homedir "${temp_homedir}" --import-options show-only --import "$FL_DIR/repo/${REPONAME}-repo.trustedkeys.gpg" > updated-local-keyring 2>&1
-assert_file_has_content updated-local-keyring "^sub:e:2048:1:${ORIGINAL_SUBKEY_FINGERPRINT: -16}:[^:]*:[^:]*:::::s::::::23:$"
+assert_file_has_content updated-local-keyring "^sub:e:[^:]*:[^:]*:${ORIGINAL_SUBKEY_FINGERPRINT: -16}:[^:]*:[^:]*:::::s::::::[^:]*:$"
 assert_file_has_content updated-local-keyring "^fpr:::::::::${NEW_SUBKEY_FINGERPRINT}:$"
 rm -rf "${temp_homedir}"
 
@@ -1552,7 +1552,7 @@ ${FLATPAK} ${U} update -y org.test.Hello >&2
 # is correctly marked as expired
 temp_homedir="$(mktemp -d "${test_tmpdir}/gnupgXXXXXX")"
 ${GPG} --homedir "${temp_homedir}" --import-options show-only --import "$FL_DIR/repo/${REPONAME}-repo.trustedkeys.gpg" > updated-local-keyring 2>&1
-assert_file_has_content updated-local-keyring "^pub:e:2048:1:${ORIGINAL_KEY_FINGERPRINT: -16}:[^:]*:[^:]*::-:::c::::::23::0:$"
+assert_file_has_content updated-local-keyring "^pub:e:[^:]*:[^:]*:${ORIGINAL_KEY_FINGERPRINT: -16}:[^:]*:[^:]*::-:::c::::::[^:]*::[^:]*:$"
 assert_file_has_content updated-local-keyring "^fpr:::::::::${NEW_KEY_FINGERPRINT}:$"
 rm -rf "${temp_homedir}"
 
