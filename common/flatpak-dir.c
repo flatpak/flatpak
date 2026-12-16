@@ -16936,6 +16936,7 @@ flatpak_dir_update_gpg_keys (FlatpakDir    *self,
                              GError       **error)
 {
   OstreeRepo *repo = flatpak_dir_get_repo (self);
+  const guint64 MAX_GPG_KEYRING_SIZE_BYTES = 16 * 1024 * 1024;
   gboolean gpg_verify = TRUE, gpg_verify_summary = TRUE;
   g_autofree char *gpg_keys_url = NULL;
   g_autoptr(GError) local_error = NULL;
@@ -17011,6 +17012,7 @@ flatpak_dir_update_gpg_keys (FlatpakDir    *self,
                                   FLATPAK_HTTP_FLAGS_HTTPS_ONLY,
                                   AT_FDCWD,
                                   flatpak_file_get_path_cached (cached_gpg_keys_path),
+                                  MAX_GPG_KEYRING_SIZE_BYTES,
                                   NULL,
                                   NULL,
                                   cancellable,
