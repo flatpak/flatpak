@@ -2620,7 +2620,7 @@ flatpak_oci_index_ensure_cached (FlatpakHttpSession *http_session,
                                     certificates,
                                     FLATPAK_HTTP_FLAGS_STORE_COMPRESSED,
                                     AT_FDCWD, index_path,
-                                    NULL, NULL,
+                                    0, NULL, NULL,
                                     cancellable, &local_error);
 
   if (success ||
@@ -2908,7 +2908,7 @@ add_icon_image (FlatpakHttpSession  *http_session,
       if (!flatpak_cache_http_uri (http_session, icon_uri_s, certificates,
                                    0 /* flags */,
                                    icons_dfd, icon_path,
-                                   NULL, NULL,
+                                   0, NULL, NULL,
                                    cancellable, &local_error) &&
           !g_error_matches (local_error, FLATPAK_HTTP_ERROR, FLATPAK_HTTP_ERROR_NOT_CHANGED))
         {

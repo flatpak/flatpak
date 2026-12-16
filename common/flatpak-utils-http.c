@@ -86,6 +86,7 @@ typedef struct
   const char            *token;
   FlatpakCertificates   *certificates;
   FlatpakLoadUriProgress progress;
+  guint64                max_download_size;
   GCancellable          *cancellable;
   gpointer               user_data;
   CacheHttpData         *cache_data;
@@ -446,6 +447,16 @@ _write_cb (void *content_data,
   LoadUriData *data = (LoadUriData *)userp;
   gsize n_written = 0;
 
+  if (data->max_download_size > 0 &&
+      (data->downloaded_bytes >= data->max_download_size ||
+       realsize > data->max_download_size - data->downloaded_bytes))
+    {
+      g_set_error (&data->error, G_IO_ERROR, G_IO_ERROR_MESSAGE_TOO_LARGE,
+                   "Download exceeds maximum size of %" G_GUINT64_FORMAT " bytes",
+                   data->max_download_size);
+      return 0;
+    }
+
   /* If first write to tmpfile, initiate if needed */
   if (data->content == NULL && data->out == NULL &&
       data->out_tmpfile != NULL)
@@ -704,7 +715,10 @@ flatpak_download_http_uri_once (FlatpakHttpSession    *session,
 
   if (res != CURLE_OK)
     {
-      set_error_from_curl (error, uri, res, data->cancellable);
+      if (data->error != NULL)
+        g_propagate_error (error, g_steal_pointer (&data->error));
+      else
+        set_error_from_curl (error, uri, res, data->cancellable);
 
       /* Make sure we clear the tmpfile stream we possible created during the request */
       if (data->out_tmpfile && data->out)
@@ -1237,6 +1251,7 @@ flatpak_cache_http_uri (FlatpakHttpSession    *http_session,
                         FlatpakHTTPFlags       flags,
                         int                    dest_dfd,
                         const char            *dest_subpath,
+                        guint64                max_download_size,
                         FlatpakLoadUriProgress progress,
                         gpointer               user_data,
                         GCancellable          *cancellable,
@@ -1293,6 +1308,7 @@ flatpak_cache_http_uri (FlatpakHttpSession    *http_session,
   data.cancellable = cancellable;
   data.flags = flags;
   data.certificates = certificates;
+  data.max_download_size = max_download_size;
 
   data.cache_data = cache_data;
 
