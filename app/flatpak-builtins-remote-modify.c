@@ -368,7 +368,7 @@ flatpak_builtin_remote_modify (int argc, char **argv, GCancellable *cancellable,
     return FALSE;
 
   if (opt_gpg_update_keys &&
-      !flatpak_dir_update_gpg_keys (preferred_dir, remote_name, TRUE, NULL, cancellable, error))
+      !flatpak_dir_update_gpg_keys (preferred_dir, remote_name, TRUE, cancellable, error))
     return FALSE;
 
   return TRUE;
