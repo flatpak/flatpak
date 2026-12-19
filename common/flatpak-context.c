@@ -86,6 +86,7 @@ const char *flatpak_context_features[] = {
   "bluetooth",
   "canbus",
   "per-app-dev-shm",
+  "io_uring",
   NULL
 };
 
@@ -4090,6 +4091,9 @@ flatpak_context_features_to_run_flags (FlatpakContextFeatures features)
 
   if (features & FLATPAK_CONTEXT_FEATURE_DEVEL)
     flags |= FLATPAK_RUN_FLAG_DEVEL;
+
+  if (features & FLATPAK_CONTEXT_FEATURE_IO_URING)
+    flags |= FLATPAK_RUN_FLAG_IO_URING;
 
   if (features & FLATPAK_CONTEXT_FEATURE_MULTIARCH)
     flags |= FLATPAK_RUN_FLAG_MULTIARCH;

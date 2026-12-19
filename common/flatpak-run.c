@@ -1993,6 +1993,7 @@ setup_seccomp (FlatpakBwrap   *bwrap,
 {
   gboolean multiarch = (run_flags & FLATPAK_RUN_FLAG_MULTIARCH) != 0;
   gboolean devel = (run_flags & FLATPAK_RUN_FLAG_DEVEL) != 0;
+  gboolean io_uring = (run_flags & FLATPAK_RUN_FLAG_IO_URING) != 0;
 
   __attribute__((cleanup (cleanup_seccomp))) scmp_filter_ctx seccomp = NULL;
 
@@ -2100,6 +2101,15 @@ setup_seccomp (FlatpakBwrap   *bwrap,
     /* Don't allow you to switch to bsd emulation or whatnot */
     {SCMP_SYS (personality), EPERM, &SCMP_A0 (SCMP_CMP_NE, allowed_personality)},
     {SCMP_SYS (ptrace), EPERM}
+  };
+  struct
+  {
+    int                  scall;
+    int                  errnum;
+  } syscall_nonio_uring_blocklist[] = {
+    {SCMP_SYS (io_uring_setup), EPERM},
+    {SCMP_SYS (io_uring_enter), EPERM},
+    {SCMP_SYS (io_uring_register), EPERM}
   };
   /* Blocklist all but unix, inet, inet6 and netlink */
   struct
@@ -2234,6 +2244,26 @@ setup_seccomp (FlatpakBwrap   *bwrap,
             r = seccomp_rule_add (seccomp, SCMP_ACT_ERRNO (errnum), scall, 1, *syscall_nondevel_blocklist[i].arg);
           else
             r = seccomp_rule_add (seccomp, SCMP_ACT_ERRNO (errnum), scall, 0);
+
+          /* See above for the meaning of EFAULT. */
+          if (r == -EFAULT)
+            g_debug ("Unable to block syscall %d: syscall not known to libseccomp?",
+                     scall);
+          else if (r < 0)
+            return flatpak_fail_error (error, FLATPAK_ERROR_SETUP_FAILED, _("Failed to block syscall %d: %s"), scall, flatpak_seccomp_strerror (r));
+        }
+    }
+
+  if (!io_uring)
+    {
+      for (i = 0; i < G_N_ELEMENTS (syscall_nonio_uring_blocklist); i++)
+        {
+          int scall = syscall_nonio_uring_blocklist[i].scall;
+          int errnum = syscall_nonio_uring_blocklist[i].errnum;
+
+          g_return_val_if_fail (errnum == EPERM || errnum == ENOSYS, FALSE);
+
+          r = seccomp_rule_add (seccomp, SCMP_ACT_ERRNO (errnum), scall, 0);
 
           /* See above for the meaning of EFAULT. */
           if (r == -EFAULT)

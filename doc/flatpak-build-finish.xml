@@ -249,12 +249,15 @@
                     Allow access to a specific feature. This updates
                     the [Context] group in the metadata.
                     FEATURE must be one of: devel, multiarch, bluetooth, canbus,
-                    per-app-dev-shm.
+                    per-app-dev-shm, or io_uring.
                     This option can be used multiple times.
                  </para><para>
                     The <code>devel</code> feature allows the application to
                     access certain syscalls such as <code>ptrace()</code>, and
                 <code>perf_event_open()</code>.
+                </para><para>
+                    The <code>io_uring</code> feature allows the application to
+                    access <code>io_uring</code> syscalls.
                 </para><para>
                     The <code>multiarch</code> feature allows the application to
                     execute programs compiled for an ABI other than the one supported
@@ -287,7 +290,7 @@
                     Disallow access to a specific feature. This updates
                     the [Context] group in the metadata.
                     FEATURE must be one of: devel, multiarch, bluetooth, canbus,
-                    per-app-dev-shm.
+                    per-app-dev-shm, or io_uring.
                     This option can be used multiple times.
                 </para></listitem>
             </varlistentry>
@@ -299,7 +302,8 @@
                     Allow access to a specific feature conditionally,
                     only when the specified condition is met at runtime.
                     This updates the [Context] group in the metadata.
-                    <arg choice="plain">FEATURE</arg> must be one of: devel, multiarch, bluetooth.
+                    <arg choice="plain">FEATURE</arg> must be one of: devel,
+                    multiarch, bluetooth, or io_uring.
                     <arg choice="plain">CONDITION</arg> must be one of:
                     <option>true</option>, <option>false</option>,
                     <option>has-input-device</option>, <option>has-wayland</option>,

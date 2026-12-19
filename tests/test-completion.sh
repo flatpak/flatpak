@@ -143,6 +143,7 @@ ${FLATPAK} complete "flatpak override --allow=" 25 "--allow=" | sort > complete_
 bluetooth 
 canbus 
 devel 
+io_uring 
 multiarch 
 per-app-dev-shm 
 EOF
