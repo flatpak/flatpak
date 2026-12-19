@@ -233,7 +233,7 @@ test_full_context (void)
   g_key_file_set_value (keyfile,
                         FLATPAK_METADATA_GROUP_CONTEXT,
                         FLATPAK_METADATA_KEY_FEATURES,
-                        "devel;multiarch;bluetooth;canbus;per-app-dev-shm;");
+                        "devel;multiarch;bluetooth;canbus;per-app-dev-shm;io_uring;");
   g_key_file_set_value (keyfile,
                         FLATPAK_METADATA_GROUP_CONTEXT,
                         FLATPAK_METADATA_KEY_FILESYSTEMS,
@@ -293,7 +293,8 @@ test_full_context (void)
                      FLATPAK_CONTEXT_FEATURE_MULTIARCH |
                      FLATPAK_CONTEXT_FEATURE_BLUETOOTH |
                      FLATPAK_CONTEXT_FEATURE_CANBUS |
-                     FLATPAK_CONTEXT_FEATURE_PER_APP_DEV_SHM));
+                     FLATPAK_CONTEXT_FEATURE_PER_APP_DEV_SHM |
+                     FLATPAK_CONTEXT_FEATURE_IO_URING));
 
   g_assert_cmpuint (g_hash_table_size (context->env_vars), ==, 3);
   g_assert_true (g_hash_table_contains (context->env_vars, "LD_AUDIT"));
