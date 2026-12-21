@@ -12281,6 +12281,56 @@ flatpak_dir_update (FlatpakDir                           *self,
   return TRUE;
 }
 
+/* Puts back what flatpak_dir_uninstall() changed, when it failed and left
+ * the deployment in place. Otherwise the app is left installed but without
+ * an active deployment. @old_active_dir is the target of the active link,
+ * which differs from @old_commit for a deployment of subpaths. */
+static void
+restore_uninstalled (FlatpakDir        *self,
+                     FlatpakDecomposed *ref,
+                     const char        *old_active_dir,
+                     const char        *old_commit,
+                     gboolean           was_current)
+{
+  g_autoptr(GFile) deploy_base = flatpak_dir_get_deploy_dir (self, ref);
+  g_autoptr(GFile) checkoutdir = NULL;
+  const char *ref_str = flatpak_decomposed_get_ref (ref);
+
+  if (old_active_dir == NULL)
+    return;
+
+  checkoutdir = g_file_get_child (deploy_base, old_active_dir);
+  if (!g_file_query_exists (checkoutdir, NULL))
+    return;
+
+  /* Each on its own, so that one that fails does not keep the others
+   * from being restored */
+  {
+    g_autoptr(GError) local_error = NULL;
+
+    if (!flatpak_dir_set_active (self, ref, old_active_dir, NULL, &local_error))
+      g_warning ("Unable to restore the active deployment of %s: %s",
+                 ref_str, local_error->message);
+  }
+
+  {
+    g_autoptr(GError) local_error = NULL;
+
+    if (!flatpak_dir_update_deploy_ref (self, ref_str, old_commit, &local_error))
+      g_warning ("Unable to restore the deploy ref of %s: %s",
+                 ref_str, local_error->message);
+  }
+
+  if (was_current)
+    {
+      g_autoptr(GError) local_error = NULL;
+
+      if (!flatpak_dir_make_current_ref (self, ref, NULL, &local_error))
+        g_warning ("Unable to restore the current ref of %s: %s",
+                   ref_str, local_error->message);
+    }
+}
+
 gboolean
 flatpak_dir_uninstall (FlatpakDir                 *self,
                        FlatpakDecomposed          *ref,
@@ -12293,6 +12343,8 @@ flatpak_dir_uninstall (FlatpakDir                 *self,
   gboolean was_deployed;
   g_autofree char *name = NULL;
   g_autofree char *old_active = NULL;
+  g_autofree char *old_active_dir = NULL;
+  gboolean was_current = FALSE;
   g_auto(GLnxLockFile) lock = { 0, };
   g_autoptr(GBytes) deploy_data = NULL;
   gboolean keep_ref = flags & FLATPAK_HELPER_UNINSTALL_FLAGS_KEEP_REF;
@@ -12357,6 +12409,7 @@ flatpak_dir_uninstall (FlatpakDir                 *self,
     }
 
   old_active = g_strdup (flatpak_deploy_data_get_commit (deploy_data));
+  old_active_dir = flatpak_dir_read_active (self, ref, cancellable);
 
   g_info ("dropping active ref");
   if (!flatpak_dir_set_active (self, ref, NULL, cancellable, error))
@@ -12369,16 +12422,18 @@ flatpak_dir_uninstall (FlatpakDir                 *self,
           flatpak_decomposed_equal (ref, current_ref))
         {
           g_info ("dropping current ref");
+          /* Set first, since this removes the link before it can fail */
+          was_current = TRUE;
           if (!flatpak_dir_drop_current_ref (self, name, cancellable, error))
-            return FALSE;
+            goto fail;
         }
     }
 
   if (!flatpak_dir_update_deploy_ref (self, flatpak_decomposed_get_ref (ref), NULL, error))
-    return FALSE;
+    goto fail;
 
   if (!flatpak_dir_undeploy_all (self, ref, force_remove, &was_deployed, cancellable, error))
-    return FALSE;
+    goto fail;
 
   if (!keep_ref &&
       !flatpak_dir_remove_ref (self, repository, flatpak_decomposed_get_ref (ref), cancellable, error))
@@ -12420,6 +12475,11 @@ flatpak_dir_uninstall (FlatpakDir                 *self,
                    "Uninstalled %s", flatpak_decomposed_get_ref (ref));
 
   return TRUE;
+
+fail:
+  restore_uninstalled (self, ref, old_active_dir, old_active, was_current);
+
+  return FALSE;
 }
 
 gboolean
@@ -12645,6 +12705,20 @@ deploy_dir_is_locked (GFile *deploy_dir)
   return lock.l_type != F_UNLCK;
 }
 
+/* Points the active link back at @active_id after an undeploy failed, so
+ * that the app is not left without an active deployment. */
+static void
+restore_active (FlatpakDir        *self,
+                FlatpakDecomposed *ref,
+                const char        *active_id)
+{
+  g_autoptr(GError) local_error = NULL;
+
+  if (!flatpak_dir_set_active (self, ref, active_id, NULL, &local_error))
+    g_warning ("Unable to restore the active deployment of %s: %s",
+               flatpak_decomposed_get_ref (ref), local_error->message);
+}
+
 gboolean
 flatpak_dir_undeploy (FlatpakDir        *self,
                       FlatpakDecomposed *ref,
@@ -12662,6 +12736,7 @@ flatpak_dir_undeploy (FlatpakDir        *self,
   g_autofree char *dirname = NULL;
   g_autofree char *current_active = NULL;
   g_autoptr(GError) child_error = NULL;
+  gboolean active_changed = FALSE;
   int i, retry;
 
   g_assert (ref != NULL);
@@ -12707,11 +12782,13 @@ flatpak_dir_undeploy (FlatpakDir        *self,
 
       if (!flatpak_dir_set_active (self, ref, some_deployment, cancellable, error))
         return FALSE;
+
+      active_changed = TRUE;
     }
 
   removed_dir = flatpak_dir_get_removed_dir (self);
   if (!flatpak_mkdir_p (removed_dir, cancellable, error))
-    return FALSE;
+    goto fail;
 
   id = flatpak_decomposed_dup_id (ref);
   dirname = g_strdup_printf ("%s-%s", id, active_id);
@@ -12730,10 +12807,14 @@ flatpak_dir_undeploy (FlatpakDir        *self,
                                cancellable, &local_error))
         break;
 
-      if (!g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_EXISTS) || retry >= 10)
+      /* rename() fails with ENOTEMPTY rather than EEXIST when the
+       * destination is a directory that is not empty */
+      if (!(g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_EXISTS) ||
+            g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_NOT_EMPTY)) ||
+          retry >= 10)
         {
           g_propagate_error (error, g_steal_pointer (&local_error));
-          return FALSE;
+          goto fail;
         }
 
       retry++;
@@ -12748,7 +12829,7 @@ flatpak_dir_undeploy (FlatpakDir        *self,
       if (!flatpak_file_rename (removed_subdir,
                                 tmpdir,
                                 cancellable, error))
-        return FALSE;
+        goto fail;
     }
 
 
@@ -12779,6 +12860,12 @@ flatpak_dir_undeploy (FlatpakDir        *self,
     }
 
   return TRUE;
+
+fail:
+  if (active_changed)
+    restore_active (self, ref, active_id);
+
+  return FALSE;
 }
 
 gboolean
