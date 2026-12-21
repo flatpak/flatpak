@@ -12294,7 +12294,7 @@ restore_uninstalled (FlatpakDir        *self,
 {
   g_autoptr(GFile) deploy_base = flatpak_dir_get_deploy_dir (self, ref);
   g_autoptr(GFile) checkoutdir = NULL;
-  g_autoptr(GError) local_error = NULL;
+  const char *ref_str = flatpak_decomposed_get_ref (ref);
 
   if (old_active_dir == NULL)
     return;
@@ -12303,13 +12303,32 @@ restore_uninstalled (FlatpakDir        *self,
   if (!g_file_query_exists (checkoutdir, NULL))
     return;
 
-  if (!flatpak_dir_set_active (self, ref, old_active_dir, NULL, &local_error) ||
-      !flatpak_dir_update_deploy_ref (self, flatpak_decomposed_get_ref (ref),
-                                      old_commit, &local_error) ||
-      (was_current &&
-       !flatpak_dir_make_current_ref (self, ref, NULL, &local_error)))
-    g_warning ("Unable to restore %s after a failed uninstall: %s",
-               flatpak_decomposed_get_ref (ref), local_error->message);
+  /* Each on its own, so that one that fails does not keep the others
+   * from being restored */
+  {
+    g_autoptr(GError) local_error = NULL;
+
+    if (!flatpak_dir_set_active (self, ref, old_active_dir, NULL, &local_error))
+      g_warning ("Unable to restore the active deployment of %s: %s",
+                 ref_str, local_error->message);
+  }
+
+  {
+    g_autoptr(GError) local_error = NULL;
+
+    if (!flatpak_dir_update_deploy_ref (self, ref_str, old_commit, &local_error))
+      g_warning ("Unable to restore the deploy ref of %s: %s",
+                 ref_str, local_error->message);
+  }
+
+  if (was_current)
+    {
+      g_autoptr(GError) local_error = NULL;
+
+      if (!flatpak_dir_make_current_ref (self, ref, NULL, &local_error))
+        g_warning ("Unable to restore the current ref of %s: %s",
+                   ref_str, local_error->message);
+    }
 }
 
 gboolean
