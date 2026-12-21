@@ -47,4 +47,33 @@ assert_has_dir "${DEPLOY}"
 
 ok "uninstall the same commit again while an old copy is in use"
 
+# A failed uninstall leaves the app as it was
+rm -rf "${FL_DIR}/.removed"
+touch "${FL_DIR}/.removed"
+# shellcheck disable=SC2086
+if ${FLATPAK} ${U} uninstall -y org.test.Hello >&2; then
+    assert_not_reached "uninstall with a file in place of .removed succeeded"
+fi
+rm -f "${FL_DIR}/.removed"
+# shellcheck disable=SC2086
+assert_streq "$(${FLATPAK} ${U} info --show-location org.test.Hello)" "${DEPLOY}"
+assert_has_dir "${DEPLOY}"
+
+ok "a failed uninstall keeps the app active"
+
+touch "${FL_DIR}/.removed"
+# shellcheck disable=SC2086
+if ${FLATPAK} ${U} install -y --reinstall test-repo org.test.Hello >&2; then
+    assert_not_reached "reinstall with a file in place of .removed succeeded"
+fi
+rm -f "${FL_DIR}/.removed"
+# shellcheck disable=SC2086
+assert_streq "$(${FLATPAK} ${U} info --show-location org.test.Hello)" "${DEPLOY}"
+
+# shellcheck disable=SC2086
+${FLATPAK} ${U} uninstall -y org.test.Hello >&2
+assert_not_has_dir "${DEPLOY}"
+
+ok "a failed reinstall keeps the app active"
+
 done_testing
