@@ -411,6 +411,7 @@ tests = {
     'system-norevokefs,deltas',
   ]},
   'info': {'wrap': ['user', 'system']},
+  'undeploy-locked': {'wrap': ['user', 'system']},
   'repo': {'timeout': 300, 'wrap': [
     'user',
     'system',

@@ -12730,7 +12730,11 @@ flatpak_dir_undeploy (FlatpakDir        *self,
                                cancellable, &local_error))
         break;
 
-      if (!g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_EXISTS) || retry >= 10)
+      /* rename() fails with ENOTEMPTY rather than EEXIST when the
+       * destination is a directory that is not empty */
+      if (!(g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_EXISTS) ||
+            g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_NOT_EMPTY)) ||
+          retry >= 10)
         {
           g_propagate_error (error, g_steal_pointer (&local_error));
           return FALSE;
