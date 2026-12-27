@@ -3259,6 +3259,7 @@ flatpak_dir_system_helper_call_update_summary (FlatpakDir   *self,
 
 static gboolean
 flatpak_dir_system_helper_call_update_gpg_keys (FlatpakDir    *self,
+                                                const char    *keyring_path,
                                                 unsigned int   flags,
                                                 const char    *remote_name,
                                                 gboolean       force_refresh,
@@ -3271,7 +3272,8 @@ flatpak_dir_system_helper_call_update_gpg_keys (FlatpakDir    *self,
 
   g_autoptr(GVariant) ret =
     flatpak_dir_system_helper_call (self, "UpdateGpgKeys",
-                                    g_variant_new ("(usbs)",
+                                    g_variant_new ("(^ayusbs)",
+                                                   keyring_path,
                                                    flags,
                                                    remote_name,
                                                    force_refresh,
@@ -16968,21 +16970,6 @@ flatpak_dir_update_gpg_keys (FlatpakDir    *self,
       g_autoptr(GFile) cached_gpg_keys_path = NULL;
       g_autoptr(FlatpakCertificates) certificates = NULL;
 
-      /* If we’re operating on a system installation, the trusted system helper
-       * needs to make the trust decisions about importing keys. */
-      if (flatpak_dir_use_system_helper (self, NULL))
-        {
-          const char *installation = flatpak_dir_get_id (self);
-
-          return flatpak_dir_system_helper_call_update_gpg_keys (self,
-                                                                 FLATPAK_HELPER_UPDATE_GPG_KEYS_FLAGS_NONE,
-                                                                 remote_name,
-                                                                 force_refresh,
-                                                                 installation ? installation : "",
-                                                                 cancellable,
-                                                                 error);
-        }
-
       filename = g_strconcat (remote_name, ".trustedkeys.gpg", NULL);
       cached_gpg_keys_path = g_file_get_child (self->cache_dir, filename);
 
@@ -17033,37 +17020,47 @@ flatpak_dir_update_gpg_keys (FlatpakDir    *self,
            * downloading and importing the cache vs crashing at some point
            * between the two, and would allow the gpg-lock critical section to
            * be tighter. */
-          g_autoptr(GFileInputStream) input_stream = NULL;
-          unsigned int n_imported = 0;
-          g_auto(GStrv) trusted_keys = NULL;
 
-          trusted_keys = flatpak_gpg_keys_validate_binding (repo,
-                                                            remote_name,
-                                                            cached_gpg_keys_path,
-                                                            cancellable,
-                                                            error);
-          if (trusted_keys == NULL)
+          /* If we’re operating on a system installation, the trusted system
+           * helper needs to make the trust decisions about importing keys. The
+           * network activity has to be done in the user code (above) to avoid
+           * talking to the network as the system helper. The system helper then
+           * copies the @cached_gpg_keys_path file into the system repository. */
+          if (flatpak_dir_use_system_helper (self, NULL))
             {
-              /* If validation failed, it’s possible the cache file is corrupt
-               * or invalid; delete it just in case. */
-              g_file_delete (cached_gpg_keys_path, NULL, NULL);
-              return FALSE;
+              const char *installation = flatpak_dir_get_id (self);
+
+              /* The system helper takes its own lock and revalidates its inputs. */
+              glnx_release_lock_file (&lock);
+
+              if (!flatpak_dir_system_helper_call_update_gpg_keys (self,
+                                                                   flatpak_file_get_path_cached (cached_gpg_keys_path),
+                                                                   FLATPAK_HELPER_UPDATE_GPG_KEYS_FLAGS_NONE,
+                                                                   remote_name,
+                                                                   force_refresh,
+                                                                   installation ? installation : "",
+                                                                   cancellable,
+                                                                   error))
+                {
+                  g_file_delete (cached_gpg_keys_path, NULL, NULL);
+                  return FALSE;
+                }
+
+              return TRUE;
             }
-
-          input_stream = g_file_read (cached_gpg_keys_path, cancellable, error);
-          if (input_stream == NULL)
+          else
             {
-              g_file_delete (cached_gpg_keys_path, NULL, NULL);
-              return FALSE;
-            }
-
-          if (!ostree_repo_remote_gpg_import (repo, remote_name,
-                                              G_INPUT_STREAM (input_stream),
-                                              (const char * const *) trusted_keys,
-                                              &n_imported, cancellable, error))
-            {
-              g_file_delete (cached_gpg_keys_path, NULL, NULL);
-              return FALSE;
+              if (!flatpak_dir_validate_and_import_gpg_keys (self,
+                                                             remote_name,
+                                                             cached_gpg_keys_path,
+                                                             cancellable,
+                                                             error))
+                {
+                  /* If validation failed, it’s possible the cache file is corrupt
+                   * or invalid; delete it just in case. */
+                  g_file_delete (cached_gpg_keys_path, NULL, NULL);
+                  return FALSE;
+                }
             }
         }
       else if (g_error_matches (local_error, FLATPAK_HTTP_ERROR, FLATPAK_HTTP_ERROR_NOT_CHANGED))
@@ -17077,6 +17074,40 @@ flatpak_dir_update_gpg_keys (FlatpakDir    *self,
           return FALSE;
         }
     }
+
+  return TRUE;
+}
+
+/* See comments in flatpak_dir_update_gpg_keys() for how this works */
+gboolean
+flatpak_dir_validate_and_import_gpg_keys (FlatpakDir    *self,
+                                          const char    *remote_name,
+                                          GFile         *cached_gpg_keys_path,
+                                          GCancellable  *cancellable,
+                                          GError       **error)
+{
+  OstreeRepo *repo = flatpak_dir_get_repo (self);
+  g_autoptr(GFileInputStream) input_stream = NULL;
+  unsigned int n_imported = 0;
+  g_auto(GStrv) trusted_keys = NULL;
+
+  trusted_keys = flatpak_gpg_keys_validate_binding (repo,
+                                                    remote_name,
+                                                    cached_gpg_keys_path,
+                                                    cancellable,
+                                                    error);
+  if (trusted_keys == NULL)
+    return FALSE;
+
+  input_stream = g_file_read (cached_gpg_keys_path, cancellable, error);
+  if (input_stream == NULL)
+    return FALSE;
+
+  if (!ostree_repo_remote_gpg_import (repo, remote_name,
+                                      G_INPUT_STREAM (input_stream),
+                                      (const char * const *) trusted_keys,
+                                      &n_imported, cancellable, error))
+    return FALSE;
 
   return TRUE;
 }

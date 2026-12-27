@@ -1835,15 +1835,20 @@ handle_update_summary (FlatpakSystemHelper   *object,
 static gboolean
 handle_update_gpg_keys (FlatpakSystemHelper   *object,
                         GDBusMethodInvocation *invocation,
+                        const char            *arg_keyring_path,
                         unsigned int           arg_flags,
                         const char            *arg_remote_name,
                         gboolean               arg_force_refresh,
                         const char            *arg_installation)
 {
   g_autoptr(FlatpakDir) system = NULL;
+  g_autoptr(GFile) user_keyring_file = NULL;
+  g_autoptr(GFile) system_keyring_file = NULL;
+  g_autofree char *passwd_buf = NULL;
+  struct passwd passwd = { NULL };
   g_autoptr(GError) error = NULL;
 
-  g_info ("UpdateGpgKeys %u %s %u %s", arg_flags, arg_remote_name, arg_force_refresh, arg_installation);
+  g_info ("UpdateGpgKeys %s %u %s %u %s", arg_keyring_path, arg_flags, arg_remote_name, arg_force_refresh, arg_installation);
 
   system = dir_get_system (arg_installation, invocation, (arg_flags & FLATPAK_HELPER_UPDATE_GPG_KEYS_FLAGS_NO_INTERACTION) != 0, &error);
   if (system == NULL)
@@ -1865,13 +1870,82 @@ handle_update_gpg_keys (FlatpakSystemHelper   *object,
       return G_DBUS_METHOD_INVOCATION_HANDLED;
     }
 
+  if (on_session_bus)
+    {
+      passwd.pw_uid = getuid ();
+      passwd.pw_gid = getgid ();
+    }
+  else if (!check_for_system_helper_user (&passwd, &passwd_buf, &error))
+    {
+      g_dbus_method_invocation_return_gerror (invocation, error);
+      return G_DBUS_METHOD_INVOCATION_HANDLED;
+    }
+
+  if (strlen (arg_keyring_path) > 0)
+    user_keyring_file = g_file_new_for_path (arg_keyring_path);
+
+  if (user_keyring_file == NULL ||
+      !g_file_query_exists (user_keyring_file, NULL))
+    {
+      g_dbus_method_invocation_return_error (invocation, G_DBUS_ERROR, G_DBUS_ERROR_INVALID_ARGS,
+                                             "Path does not exist");
+      return G_DBUS_METHOD_INVOCATION_HANDLED;
+    }
+
   if (!flatpak_dir_ensure_repo (system, NULL, &error))
     {
       g_dbus_method_invocation_return_gerror (invocation, error);
       return G_DBUS_METHOD_INVOCATION_HANDLED;
     }
 
-  if (!flatpak_dir_update_gpg_keys (system, arg_remote_name, arg_force_refresh, NULL, &error))
+  /* Hold the lock on the keyring while reading or writing it */
+  g_autoptr(GFile) lock_file = g_file_get_child (flatpak_dir_get_path (system), "gpg-lock");
+  g_autofree char *lock_path = g_file_get_path (lock_file);
+  g_auto(GLnxLockFile) lock = { 0, };
+
+  if (!glnx_make_lock_file (AT_FDCWD, lock_path, LOCK_EX, &lock, &error))
+    {
+      g_dbus_method_invocation_return_gerror (invocation, error);
+      return G_DBUS_METHOD_INVOCATION_HANDLED;
+    }
+
+  /* Copy the cached keyring into a temporary location in the system repo to
+   * avoid TOCTTOU races when validating and importing it. */
+  g_autofree char *filename = g_strconcat (arg_remote_name, ".trustedkeys.from-user.gpg", NULL);
+  g_autofree char *flatpak_dir = g_file_get_path (flatpak_dir_get_path (system));
+  g_autofree char *system_keyring_path = g_build_filename (flatpak_dir, "repo", "tmp", filename, NULL);
+  system_keyring_file = g_file_new_for_path (system_keyring_path);
+
+  if (!g_file_copy (user_keyring_file,
+                    system_keyring_file,
+                    G_FILE_COPY_OVERWRITE | G_FILE_COPY_NOFOLLOW_SYMLINKS | G_FILE_COPY_TARGET_DEFAULT_PERMS,
+                    NULL,  /* cancellable */
+                    NULL, NULL,  /* progress */
+                    &error))
+    {
+      g_file_delete (system_keyring_file, NULL, NULL);
+
+      g_dbus_method_invocation_return_error (invocation, G_DBUS_ERROR, G_DBUS_ERROR_INVALID_ARGS,
+                                             "Error copying keyring: %s", error->message);
+      return G_DBUS_METHOD_INVOCATION_HANDLED;
+    }
+
+  /* Check the copied file is appropriately owned and permissioned */
+  struct stat st_buf;
+
+  if (stat (system_keyring_path, &st_buf) != 0 ||
+      st_buf.st_uid != passwd.pw_uid ||         /* should be owned by SYSTEM_HELPER_USER */
+      (st_buf.st_mode & 0022) != 0)             /* should not be world-writeable */
+    {
+      g_file_delete (system_keyring_file, NULL, NULL);
+
+      g_dbus_method_invocation_return_error (invocation, G_DBUS_ERROR, G_DBUS_ERROR_INVALID_ARGS,
+                                             "Error copying keyring: %s", "ended up with wrong permissions");
+      return G_DBUS_METHOD_INVOCATION_HANDLED;
+    }
+
+  /* Actually do the validation and import */
+  if (!flatpak_dir_validate_and_import_gpg_keys (system, arg_remote_name, system_keyring_file, NULL, &error))
     {
       flatpak_invocation_return_error (invocation, error, "Error updating GPG keys");
       return G_DBUS_METHOD_INVOCATION_HANDLED;

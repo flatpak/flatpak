@@ -844,6 +844,11 @@ gboolean              flatpak_dir_update_gpg_keys                           (Fla
                                                                              gboolean                       force_refresh,
                                                                              GCancellable                  *cancellable,
                                                                              GError                       **error);
+gboolean              flatpak_dir_validate_and_import_gpg_keys              (FlatpakDir                    *self,
+                                                                             const char                    *remote_name,
+                                                                             GFile                         *cached_gpg_keys_path,
+                                                                             GCancellable                  *cancellable,
+                                                                             GError                       **error);
 gboolean              flatpak_dir_cleanup_removed                           (FlatpakDir                    *self,
                                                                              GCancellable                  *cancellable,
                                                                              GError                       **error);

@@ -305,6 +305,7 @@
     </method>
 
     <method name="UpdateGpgKeys">
+      <arg type='ay' name='keyring_path' direction='in'/>
       <arg type='u' name='flags' direction='in'/>
       <arg type='s' name='remote_name' direction='in'/>
       <arg type='b' name='force_refresh' direction='in'/>
