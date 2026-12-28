@@ -216,9 +216,27 @@ gboolean flatpak_mkdir_p (GFile        *dir,
                           GCancellable *cancellable,
                           GError      **error);
 
+gboolean flatpak_rm_rf_at (int           dfd,
+                           const char   *path,
+                           GCancellable *cancellable,
+                           GError      **error);
+
 gboolean flatpak_rm_rf (GFile        *dir,
                         GCancellable *cancellable,
                         GError      **error);
+
+gboolean flatpak_tmpdir_delete (GLnxTmpDir   *tmpf,
+                                GCancellable *cancellable,
+                                GError      **error);
+
+static inline void
+flatpak_tmpdir_cleanup (GLnxTmpDir *tmpf)
+{
+  (void) flatpak_tmpdir_delete (tmpf, NULL, NULL);
+}
+
+typedef GLnxTmpDir FlatpakTmpDir;
+G_DEFINE_AUTO_CLEANUP_CLEAR_FUNC (FlatpakTmpDir, flatpak_tmpdir_cleanup)
 
 gboolean flatpak_canonicalize_permissions (int         parent_dfd,
                                            const char *rel_path,

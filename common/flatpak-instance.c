@@ -1081,7 +1081,7 @@ flatpak_instance_gc_per_app_dirs (const char *instance_id,
             g_info ("Unable to clean up %s/%s: %s",
                     per_app_dir, "dev-shm", g_strerror (errno));
 
-          if (!glnx_shutil_rm_rf_at (AT_FDCWD, path, NULL, &local_error))
+          if (!flatpak_rm_rf_at (AT_FDCWD, path, NULL, &local_error))
             {
               g_info ("Unable to clean up %s: %s",
                       path, local_error->message);
@@ -1107,7 +1107,7 @@ flatpak_instance_gc_per_app_dirs (const char *instance_id,
    * on the host's XDG_RUNTIME_DIR, instead of offloading it into /tmp
    * in a way that's analogous to /dev/shm, so we expect tmp to be a directory
    * and not a symlink. If it's a symlink, we'll just unlink it. */
-  if (!glnx_shutil_rm_rf_at (per_app_dir_fd, "tmp", NULL, &local_error))
+  if (!flatpak_rm_rf_at (per_app_dir_fd, "tmp", NULL, &local_error))
     {
       g_info ("Unable to clean up %s/tmp: %s", per_app_dir,
               local_error->message);
@@ -1171,8 +1171,8 @@ flatpak_instance_iterate_all_and_gc (GPtrArray *out_instances)
               if (!flatpak_instance_gc_per_app_dirs (instance_id, &local_error))
                 g_debug ("Not cleaning up per-app dir: %s", local_error->message);
 
-              glnx_shutil_rm_rf_at (iter.fd, instance_id_private, NULL, NULL);
-              glnx_shutil_rm_rf_at (iter.fd, instance_id, NULL, NULL);
+              flatpak_rm_rf_at (iter.fd, instance_id_private, NULL, NULL);
+              flatpak_rm_rf_at (iter.fd, instance_id, NULL, NULL);
               continue;
             }
 

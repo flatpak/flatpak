@@ -5604,7 +5604,7 @@ flatpak_dir_deploy_appstream (FlatpakDir   *self,
   g_autoptr(GRegex) allow_refs = NULL;
   g_autoptr(GRegex) deny_refs = NULL;
   g_autofree char *subset = NULL;
-  g_auto(GLnxTmpDir) tmpdir = { 0, };
+  g_auto(FlatpakTmpDir) tmpdir = { 0, };
   g_autoptr(FlatpakTempDir) tmplink = NULL;
 
   /* Keep a shared repo lock to avoid prunes removing objects we're relying on
@@ -10094,7 +10094,7 @@ flatpak_dir_deploy (FlatpakDir          *self,
   g_autofree char *metadata_contents = NULL;
   gsize metadata_size = 0;
   const char *flatpak;
-  g_auto(GLnxTmpDir) tmp_dir_handle = { 0, };
+  g_auto(FlatpakTmpDir) tmp_dir_handle = { 0, };
 
   if (!flatpak_dir_ensure_repo (self, cancellable, error))
     return FALSE;
@@ -10251,7 +10251,7 @@ flatpak_dir_deploy (FlatpakDir          *self,
   if (app_files_dfd < 0)
     return FALSE;
 
-  if (!glnx_shutil_rm_rf_at (app_files_dfd, "extra", cancellable, error))
+  if (!flatpak_rm_rf_at (app_files_dfd, "extra", cancellable, error))
     {
       g_prefix_error (error, _("While trying to remove existing extra dir: "));
       return FALSE;
@@ -10383,7 +10383,7 @@ flatpak_dir_deploy (FlatpakDir          *self,
       }
 
     if (export_dfd >= 0 &&
-        !glnx_shutil_rm_rf_at (export_dfd, "bin", cancellable, error))
+        !flatpak_rm_rf_at (export_dfd, "bin", cancellable, error))
       return FALSE;
   }
 
@@ -10443,7 +10443,7 @@ flatpak_dir_deploy (FlatpakDir          *self,
         }
 
       /* Runtime should never export anything */
-      if (!glnx_shutil_rm_rf_at (checkoutdir_dfd, "export", cancellable, error))
+      if (!flatpak_rm_rf_at (checkoutdir_dfd, "export", cancellable, error))
         return FALSE;
     }
   else /* is app */
@@ -11526,7 +11526,7 @@ flatpak_dir_install (FlatpakDir          *self,
         return FALSE;
 
       if (child_repo_path && !is_revokefs_pull)
-        (void) glnx_shutil_rm_rf_at (AT_FDCWD, child_repo_path, NULL, NULL);
+        (void) flatpak_rm_rf_at (AT_FDCWD, child_repo_path, NULL, NULL);
 
       /* In case the app is being renamed, rewrite any launchers made by
        * xdg-desktop-portal. This has to be done as the user so can't be in the
@@ -12232,7 +12232,7 @@ flatpak_dir_update (FlatpakDir                           *self,
         return FALSE;
 
       if (child_repo_path && !is_revokefs_pull)
-        (void) glnx_shutil_rm_rf_at (AT_FDCWD, child_repo_path, NULL, NULL);
+        (void) flatpak_rm_rf_at (AT_FDCWD, child_repo_path, NULL, NULL);
 
       /* In case the app is being renamed, rewrite any launchers made by
        * xdg-desktop-portal. This has to be done as the user so can't be in the

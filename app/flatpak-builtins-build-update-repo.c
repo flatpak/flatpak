@@ -190,8 +190,8 @@ _ostree_repo_static_delta_delete (OstreeRepo   *self,
       goto out;
     }
 
-  if (!glnx_shutil_rm_rf_at (repo_dir_fd, deltadir,
-                             cancellable, error))
+  if (!flatpak_rm_rf_at (repo_dir_fd, deltadir,
+                         cancellable, error))
     goto out;
 
   ret = TRUE;

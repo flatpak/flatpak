@@ -105,7 +105,7 @@ G_DEFINE_TYPE_WITH_CODE (FlatpakOciRegistry, flatpak_oci_registry, G_TYPE_OBJECT
 static void
 glnx_tmpdir_free (GLnxTmpDir *tmpf)
 {
-  (void)glnx_tmpdir_delete (tmpf, NULL, NULL);
+  (void) flatpak_tmpdir_delete (tmpf, NULL, NULL);
   g_free (tmpf);
 }
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(GLnxTmpDir, glnx_tmpdir_free)
