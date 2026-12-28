@@ -149,7 +149,7 @@ ensure_extensions (FlatpakDeploy *src_deploy, const char *default_arch, const ch
                     }
 
                   /* An extension overrides whatever is there before, so we clean up first */
-                  if (!glnx_shutil_rm_rf_at (parent_dfd, dir_basename, cancellable, error))
+                  if (!flatpak_rm_rf_at (parent_dfd, dir_basename, cancellable, error))
                     return FALSE;
 
                   if (!glnx_opendirat (AT_FDCWD, ext->files_path, FALSE, &ext_src_dfd, error))
@@ -311,7 +311,7 @@ flatpak_builtin_build_init (int argc, char **argv, GCancellable *cancellable, GE
       g_autoptr(GFile) sdk_deploy_files = NULL;
       glnx_autofd int sdk_dfd = -1;
 
-      if (!glnx_shutil_rm_rf_at (base_dfd, usr_dir_name, cancellable, error))
+      if (!flatpak_rm_rf_at (base_dfd, usr_dir_name, cancellable, error))
         return FALSE;
 
       sdk_deploy_files = flatpak_deploy_get_files (sdk_deploy);

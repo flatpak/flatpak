@@ -191,7 +191,7 @@ flatpak_oci_verify_signature (OstreeRepo *repo,
   g_autoptr(GString) plain = NULL;
   g_autoptr(GBytes) plain_bytes = NULL;
   g_autoptr(FlatpakJson) json = NULL;
-  g_auto(GLnxTmpDir) tmp_home_dir = { 0, };
+  g_auto(FlatpakTmpDir) tmp_home_dir = { 0, };
 
   gpg_error = gpgme_new (&context);
   if (gpg_error != GPG_ERR_NO_ERROR)

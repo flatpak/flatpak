@@ -1466,14 +1466,448 @@ flatpak_mkdir_p (GFile        *dir,
                                  error);
 }
 
+typedef struct
+{
+  dev_t dev;
+  ino_t ino;
+  char *name;
+  guint rmdir_retries;
+} FlatpakRmRfFrame;
+
+#define FLATPAK_RM_RF_MAX_RMDIR_RETRIES 4
+
+static void
+flatpak_rm_rf_frame_clear (gpointer data)
+{
+  FlatpakRmRfFrame *frame = data;
+
+  g_clear_pointer (&frame->name, g_free);
+}
+
+static gboolean
+flatpak_rm_rf_reopen_from_root (int      root_dfd,
+                                GArray  *frames,
+                                guint   *out_depth,
+                                int     *out_dfd,
+                                GError **error)
+{
+  guint target_depth = frames->len - 1;
+  glnx_autofd int cur_dfd = -1;
+
+  cur_dfd = openat (root_dfd, ".",
+                    O_RDONLY | O_NONBLOCK | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+  if (cur_dfd < 0)
+    return glnx_throw_errno_prefix (error, "openat(.)");
+
+  for (guint i = 1; i <= target_depth; i++)
+    {
+      FlatpakRmRfFrame *frame = &g_array_index (frames, FlatpakRmRfFrame, i);
+      struct stat st;
+      int next_dfd;
+
+      next_dfd = openat (cur_dfd, frame->name,
+                         O_RDONLY | O_NONBLOCK | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+      if (next_dfd < 0)
+        {
+          if (errno == ENOENT)
+            {
+              g_array_set_size (frames, i);
+              *out_depth = i - 1;
+              *out_dfd = g_steal_fd (&cur_dfd);
+              return TRUE;
+            }
+          return glnx_throw_errno_prefix (error, "openat(%s)", frame->name);
+        }
+
+      close (cur_dfd);
+      cur_dfd = next_dfd;
+
+      if (fstat (cur_dfd, &st) < 0)
+        return glnx_throw_errno_prefix (error, "fstat(%s)", frame->name);
+
+      frame->dev = st.st_dev;
+      frame->ino = st.st_ino;
+    }
+
+  *out_depth = target_depth;
+  *out_dfd = g_steal_fd (&cur_dfd);
+  return TRUE;
+}
+
+static gboolean
+flatpak_rm_rf_unlinkat_allow_noent (int         dfd,
+                                    const char *name,
+                                    int         flags,
+                                    GError    **error)
+{
+  if (unlinkat (dfd, name, flags) < 0 && errno != ENOENT)
+    return glnx_throw_errno_prefix (error, "unlinkat(%s)", name);
+
+  return TRUE;
+}
+
+static gboolean
+flatpak_rm_rf_at_bounded_fds (int           dfd,
+                              const char   *path,
+                              GCancellable *cancellable,
+                              GError      **error)
+{
+  glnx_autofd int root_dfd = -1;
+  struct stat root_st;
+  g_autoptr(GArray) frames = NULL;
+  DIR *cur_dir = NULL;
+
+  root_dfd = openat (dfd, path,
+                     O_RDONLY | O_NONBLOCK | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+  if (root_dfd < 0)
+    {
+      int errsv = errno;
+
+      if (errsv == ENOENT)
+        return TRUE;
+      if (errsv == ENOTDIR || errsv == ELOOP)
+        return flatpak_rm_rf_unlinkat_allow_noent (dfd, path, 0, error);
+
+      return glnx_throw_errno_prefix (error, "open(%s)", path);
+    }
+
+  if (fstat (root_dfd, &root_st) < 0)
+    return glnx_throw_errno_prefix (error, "fstat(%s)", path);
+
+  frames = g_array_new (FALSE, TRUE, sizeof (FlatpakRmRfFrame));
+  g_array_set_clear_func (frames, flatpak_rm_rf_frame_clear);
+
+  {
+    FlatpakRmRfFrame root_frame = { root_st.st_dev, root_st.st_ino, NULL, 0 };
+    g_array_append_val (frames, root_frame);
+  }
+
+  {
+    glnx_autofd int cur_dfd = openat (root_dfd, ".",
+                                      O_RDONLY | O_NONBLOCK | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+
+    if (cur_dfd < 0)
+      {
+        glnx_throw_errno_prefix (error, "openat(.)");
+        goto out;
+      }
+
+    cur_dir = fdopendir (cur_dfd);
+    if (cur_dir == NULL)
+      {
+        glnx_throw_errno_prefix (error, "fdopendir(%s)", path);
+        goto out;
+      }
+    g_steal_fd (&cur_dfd);
+  }
+
+  while (TRUE)
+    {
+      struct dirent *dent;
+      gboolean is_dir = FALSE;
+
+      if (g_cancellable_set_error_if_cancelled (cancellable, error))
+        goto out;
+
+      errno = 0;
+      dent = readdir (cur_dir);
+      if (dent == NULL)
+        {
+          if (errno != 0)
+            {
+              glnx_throw_errno_prefix (error, "readdir");
+              goto out;
+            }
+
+          /* End of current directory. */
+          if (frames->len == 1)
+            {
+              /* Back at root_dfd; all children removed. */
+              closedir (cur_dir);
+              cur_dir = NULL;
+              break;
+            }
+
+          {
+            guint depth = frames->len - 1;
+            FlatpakRmRfFrame *parent_frame = &g_array_index (frames, FlatpakRmRfFrame, depth - 1);
+            FlatpakRmRfFrame *child_frame = &g_array_index (frames, FlatpakRmRfFrame, depth);
+            g_autofree char *child_name = g_strdup (child_frame->name);
+            guint child_retries = child_frame->rmdir_retries;
+            glnx_autofd int parent_dfd = -1;
+            gboolean verified = FALSE;
+
+            if (depth == 1)
+              {
+                closedir (cur_dir);
+                cur_dir = NULL;
+
+                parent_dfd = openat (root_dfd, ".",
+                                     O_RDONLY | O_NONBLOCK | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+                if (parent_dfd < 0)
+                  {
+                    glnx_throw_errno_prefix (error, "openat(.)");
+                    goto out;
+                  }
+                verified = TRUE;
+              }
+            else
+              {
+                struct stat parent_st;
+
+                parent_dfd = openat (dirfd (cur_dir), "..",
+                                     O_RDONLY | O_NONBLOCK | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+                closedir (cur_dir);
+                cur_dir = NULL;
+
+                if (parent_dfd >= 0 &&
+                    fstat (parent_dfd, &parent_st) == 0 &&
+                    parent_st.st_dev == parent_frame->dev &&
+                    parent_st.st_ino == parent_frame->ino)
+                  verified = TRUE;
+              }
+
+            g_array_set_size (frames, depth);
+
+            if (!verified)
+              {
+                guint new_depth = 0;
+
+                if (parent_dfd >= 0)
+                  {
+                    close (parent_dfd);
+                    parent_dfd = -1;
+                  }
+
+                if (!flatpak_rm_rf_reopen_from_root (root_dfd, frames,
+                                                     &new_depth, &parent_dfd,
+                                                     error))
+                  goto out;
+
+                /* An ancestor disappeared concurrently; continue scanning it. */
+                if (new_depth < depth - 1)
+                  g_clear_pointer (&child_name, g_free);
+              }
+
+            if (child_name != NULL &&
+                unlinkat (parent_dfd, child_name, AT_REMOVEDIR) < 0)
+              {
+                int errsv = errno;
+
+                if (errsv == ENOENT)
+                  {
+                    /* Removed concurrently; nothing left to do. */
+                  }
+                else if ((errsv == ENOTEMPTY || errsv == EEXIST) &&
+                         child_retries < FLATPAK_RM_RF_MAX_RMDIR_RETRIES)
+                  {
+                    glnx_autofd int retry_dfd = -1;
+                    struct stat retry_st;
+
+                    retry_dfd = openat (parent_dfd, child_name,
+                                        O_RDONLY | O_NONBLOCK | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+                    if (retry_dfd < 0)
+                      {
+                        int rerr = errno;
+
+                        if (rerr == ENOENT)
+                          goto open_parent;
+                        if (rerr == ENOTDIR || rerr == ELOOP)
+                          {
+                            if (!flatpak_rm_rf_unlinkat_allow_noent (parent_dfd, child_name,
+                                                                     0, error))
+                              goto out;
+                            goto open_parent;
+                          }
+                        glnx_throw_errno_prefix (error, "openat(%s)", child_name);
+                        goto out;
+                      }
+
+                    glnx_close_fd (&parent_dfd);
+
+                    if (fstat (retry_dfd, &retry_st) < 0)
+                      {
+                        glnx_throw_errno_prefix (error, "fstat(%s)", child_name);
+                        goto out;
+                      }
+
+                    cur_dir = fdopendir (retry_dfd);
+                    if (cur_dir == NULL)
+                      {
+                        glnx_throw_errno_prefix (error, "fdopendir(%s)", child_name);
+                        goto out;
+                      }
+                    g_steal_fd (&retry_dfd);
+
+                    {
+                      FlatpakRmRfFrame retry_frame = {
+                        retry_st.st_dev,
+                        retry_st.st_ino,
+                        g_steal_pointer (&child_name),
+                        child_retries + 1,
+                      };
+                      g_array_append_val (frames, retry_frame);
+                    }
+                    continue;
+                  }
+                else
+                  {
+                    errno = errsv;
+                    glnx_throw_errno_prefix (error, "unlinkat(%s)", child_name);
+                    goto out;
+                  }
+              }
+
+          open_parent:
+            cur_dir = fdopendir (parent_dfd);
+            if (cur_dir == NULL)
+              {
+                glnx_throw_errno_prefix (error, "fdopendir");
+                goto out;
+              }
+            g_steal_fd (&parent_dfd);
+            continue;
+          }
+        }
+
+      if (strcmp (dent->d_name, ".") == 0 || strcmp (dent->d_name, "..") == 0)
+        continue;
+
+      if (dent->d_type == DT_DIR)
+        {
+          is_dir = TRUE;
+        }
+      else if (dent->d_type == DT_UNKNOWN)
+        {
+          struct stat st;
+
+          if (fstatat (dirfd (cur_dir), dent->d_name, &st, AT_SYMLINK_NOFOLLOW) < 0)
+            {
+              if (errno == ENOENT)
+                continue;
+              glnx_throw_errno_prefix (error, "fstatat(%s)", dent->d_name);
+              goto out;
+            }
+          is_dir = S_ISDIR (st.st_mode);
+        }
+
+      if (!is_dir)
+        {
+          if (!flatpak_rm_rf_unlinkat_allow_noent (dirfd (cur_dir), dent->d_name,
+                                                   0, error))
+            goto out;
+          continue;
+        }
+
+      {
+        g_autofree char *child_name = g_strdup (dent->d_name);
+        glnx_autofd int child_dfd = -1;
+        struct stat child_st;
+
+        child_dfd = openat (dirfd (cur_dir), child_name,
+                            O_RDONLY | O_NONBLOCK | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+        if (child_dfd < 0)
+          {
+            int errsv = errno;
+
+            if (errsv == ENOENT)
+              continue;
+            if (errsv == ENOTDIR || errsv == ELOOP)
+              {
+                if (!flatpak_rm_rf_unlinkat_allow_noent (dirfd (cur_dir), child_name,
+                                                         0, error))
+                  goto out;
+                continue;
+              }
+
+            glnx_throw_errno_prefix (error, "openat(%s)", child_name);
+            goto out;
+          }
+
+        if (fstat (child_dfd, &child_st) < 0)
+          {
+            glnx_throw_errno_prefix (error, "fstat(%s)", child_name);
+            goto out;
+          }
+
+        closedir (cur_dir);
+        cur_dir = fdopendir (child_dfd);
+        if (cur_dir == NULL)
+          {
+            glnx_throw_errno_prefix (error, "fdopendir(%s)", child_name);
+            goto out;
+          }
+        g_steal_fd (&child_dfd);
+
+        {
+          FlatpakRmRfFrame frame = { child_st.st_dev, child_st.st_ino, g_steal_pointer (&child_name), 0 };
+          g_array_append_val (frames, frame);
+        }
+      }
+    }
+
+  glnx_close_fd (&root_dfd);
+  return flatpak_rm_rf_unlinkat_allow_noent (dfd, path, AT_REMOVEDIR, error);
+
+out:
+  if (cur_dir != NULL)
+    closedir (cur_dir);
+
+  if (error != NULL && *error != NULL)
+    g_prefix_error (error, "Removing %s: ", path);
+
+  return FALSE;
+}
+
+gboolean
+flatpak_rm_rf_at (int           dfd,
+                  const char   *path,
+                  GCancellable *cancellable,
+                  GError      **error)
+{
+  g_autoptr(GError) local_error = NULL;
+
+  dfd = glnx_dirfd_canonicalize (dfd);
+
+  if (glnx_shutil_rm_rf_at (dfd, path, cancellable, &local_error))
+    return TRUE;
+
+  if (!g_error_matches (local_error, G_IO_ERROR, G_IO_ERROR_TOO_MANY_OPEN_FILES))
+    {
+      g_propagate_error (error, g_steal_pointer (&local_error));
+      return FALSE;
+    }
+
+  g_clear_error (&local_error);
+  return flatpak_rm_rf_at_bounded_fds (dfd, path, cancellable, error);
+}
+
 gboolean
 flatpak_rm_rf (GFile        *dir,
                GCancellable *cancellable,
                GError      **error)
 {
-  return glnx_shutil_rm_rf_at (AT_FDCWD,
-                               flatpak_file_get_path_cached (dir),
-                               cancellable, error);
+  return flatpak_rm_rf_at (AT_FDCWD,
+                           flatpak_file_get_path_cached (dir),
+                           cancellable, error);
+}
+
+gboolean
+flatpak_tmpdir_delete (GLnxTmpDir   *tmpf,
+                       GCancellable *cancellable,
+                       GError      **error)
+{
+  if (!(tmpf && tmpf->initialized))
+    return TRUE;
+
+  g_assert_cmpint (tmpf->fd, !=, -1);
+  glnx_close_fd (&tmpf->fd);
+  g_assert (tmpf->path);
+  g_assert_cmpint (tmpf->src_dfd, !=, -1);
+  g_autofree char *path = g_steal_pointer (&tmpf->path);
+  tmpf->initialized = FALSE;
+
+  return flatpak_rm_rf_at (tmpf->src_dfd, path, cancellable, error);
 }
 
 gboolean
@@ -1853,7 +2287,7 @@ flatpak_allocate_tmpdir (int           tmpdir_dfd,
       g_autofree char *tmpdir_name_template = g_strconcat (tmpdir_prefix, "XXXXXX", NULL);
       g_autoptr(GError) local_error = NULL;
       g_autofree char *lock_name = NULL;
-      g_auto(GLnxTmpDir) new_tmpdir = { 0, };
+      g_auto(FlatpakTmpDir) new_tmpdir = { 0, };
       /* No existing tmpdir found, create a new */
 
       if (!glnx_mkdtempat (dfd_iter.fd, tmpdir_name_template, 0755,
