@@ -107,7 +107,7 @@ if test -f "${G_TEST_BUILDDIR}/apply-extra-deeply-nested-setuid"; then
         # This filename pattern needs to be kept in sync with the
         # choice of deploy directory mkdtempat template in
         # flatpak_dir_deploy()
-        for d in "${app_dir}/${ARCH}/${BRANCH}"/.*-*/files/extra; do
+        for d in "${app_dir}/${ARCH}/${BRANCH}"/.*-*; do
             if [ -e "$d" ]; then
                 assert_not_reached "Leftover staging dir $d was not removed"
             fi
