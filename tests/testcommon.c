@@ -1,9 +1,15 @@
 #include "config.h"
 
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
 #include <locale.h>
 #include <string.h>
+#include <sys/resource.h>
+#include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
+#include <unistd.h>
 
 #include <glib.h>
 #include "flatpak.h"
@@ -1496,6 +1502,180 @@ test_progress_bytes_total (void)
   g_assert_cmpuint (flatpak_progress_get_bytes_total (progress), ==, 0);
 }
 
+static int
+count_open_fds (void)
+{
+  DIR *dir = opendir ("/proc/self/fd");
+  struct dirent *dent;
+  int count = 0;
+
+  if (dir == NULL)
+    return -1;
+
+  while ((dent = readdir (dir)) != NULL)
+    {
+      if (strcmp (dent->d_name, ".") != 0 && strcmp (dent->d_name, "..") != 0)
+        count++;
+    }
+
+  closedir (dir);
+  return count;
+}
+
+static void
+create_deep_tree (int         root_dfd,
+                  const char *name,
+                  int         depth)
+{
+  int dfd;
+  int i;
+
+  g_assert_cmpint (mkdirat (root_dfd, name, 0755), ==, 0);
+  dfd = openat (root_dfd, name, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+  g_assert_cmpint (dfd, >=, 0);
+
+  for (i = 0; i < depth; i++)
+    {
+      int next_dfd;
+      int fd;
+
+      if (i % 50 == 0)
+        {
+          fd = openat (dfd, "file", O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0644);
+          g_assert_cmpint (fd, >=, 0);
+          close (fd);
+
+          g_assert_cmpint (mkdirat (dfd, "branch", 0755), ==, 0);
+          fd = openat (dfd, "branch", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+          g_assert_cmpint (fd, >=, 0);
+          close (fd);
+        }
+
+      g_assert_cmpint (mkdirat (dfd, "d", 0755), ==, 0);
+      next_dfd = openat (dfd, "d", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+      g_assert_cmpint (next_dfd, >=, 0);
+      close (dfd);
+      dfd = next_dfd;
+    }
+
+  {
+    int leaf_fd = openat (dfd, "leaf", O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0644);
+    g_assert_cmpint (leaf_fd, >=, 0);
+    close (leaf_fd);
+  }
+
+  close (dfd);
+}
+
+static void
+test_rm_rf_deep_subprocess (void)
+{
+  g_autoptr(GError) error = NULL;
+  g_autofree char *tmpdir = NULL;
+  int tmp_dfd;
+  int fds_before;
+  int fds_after;
+  struct rlimit lim;
+
+  tmpdir = g_dir_make_tmp ("flatpak-rm-rf-deep-XXXXXX", &error);
+  g_assert_no_error (error);
+  tmp_dfd = open (tmpdir, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+  g_assert_cmpint (tmp_dfd, >=, 0);
+
+  create_deep_tree (tmp_dfd, "deep", 500);
+
+  g_assert_cmpint (getrlimit (RLIMIT_NOFILE, &lim), ==, 0);
+  fds_before = count_open_fds ();
+  g_assert_cmpint (fds_before, >=, 0);
+
+  /* Leave only ~8 spare FDs so glnx_shutil_rm_rf_at hits EMFILE */
+  lim.rlim_cur = (rlim_t) (fds_before + 8);
+  g_assert_cmpint (setrlimit (RLIMIT_NOFILE, &lim), ==, 0);
+
+  g_assert_true (flatpak_rm_rf_at (tmp_dfd, "deep", NULL, &error));
+  g_assert_no_error (error);
+  g_assert_cmpint (faccessat (tmp_dfd, "deep", F_OK, AT_SYMLINK_NOFOLLOW), ==, -1);
+  g_assert_cmpint (errno, ==, ENOENT);
+
+  fds_after = count_open_fds ();
+  g_assert_cmpint (fds_after, ==, fds_before);
+
+  close (tmp_dfd);
+  g_assert_cmpint (rmdir (tmpdir), ==, 0);
+}
+
+static void
+test_rm_rf_deep (void)
+{
+  g_autoptr(GError) error = NULL;
+  g_autofree char *tmpdir = NULL;
+  int tmp_dfd;
+  int canary_dfd;
+  int file_fd;
+  int target_dfd;
+  int fds_before;
+  int fds_after;
+
+  tmpdir = g_dir_make_tmp ("flatpak-rm-rf-XXXXXX", &error);
+  g_assert_no_error (error);
+  tmp_dfd = open (tmpdir, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+  g_assert_cmpint (tmp_dfd, >=, 0);
+
+  /* ENOENT is idempotent */
+  g_assert_true (flatpak_rm_rf_at (tmp_dfd, "does-not-exist", NULL, &error));
+  g_assert_no_error (error);
+
+  /* Direct regular file */
+  file_fd = openat (tmp_dfd, "regular", O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0644);
+  g_assert_cmpint (file_fd, >=, 0);
+  close (file_fd);
+  g_assert_true (flatpak_rm_rf_at (tmp_dfd, "regular", NULL, &error));
+  g_assert_no_error (error);
+  g_assert_cmpint (faccessat (tmp_dfd, "regular", F_OK, AT_SYMLINK_NOFOLLOW), ==, -1);
+  g_assert_cmpint (errno, ==, ENOENT);
+
+  /* Canary directory outside target */
+  g_assert_cmpint (mkdirat (tmp_dfd, "canary", 0755), ==, 0);
+  canary_dfd = openat (tmp_dfd, "canary", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+  g_assert_cmpint (canary_dfd, >=, 0);
+  file_fd = openat (canary_dfd, "keep", O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0644);
+  g_assert_cmpint (file_fd, >=, 0);
+  close (file_fd);
+
+  /* Direct symlink: unlinks link only, preserves canary */
+  g_assert_cmpint (symlinkat ("canary", tmp_dfd, "canary-link"), ==, 0);
+  g_assert_true (flatpak_rm_rf_at (tmp_dfd, "canary-link", NULL, &error));
+  g_assert_no_error (error);
+  g_assert_cmpint (faccessat (tmp_dfd, "canary-link", F_OK, AT_SYMLINK_NOFOLLOW), ==, -1);
+  g_assert_cmpint (errno, ==, ENOENT);
+  g_assert_cmpint (faccessat (canary_dfd, "keep", F_OK, AT_SYMLINK_NOFOLLOW), ==, 0);
+
+  /* Symlink inside target tree pointing to canary must not recurse */
+  g_assert_cmpint (mkdirat (tmp_dfd, "target", 0755), ==, 0);
+  target_dfd = openat (tmp_dfd, "target", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+  g_assert_cmpint (target_dfd, >=, 0);
+  g_assert_cmpint (symlinkat ("../canary", target_dfd, "escape"), ==, 0);
+  close (target_dfd);
+
+  fds_before = count_open_fds ();
+  g_assert_true (flatpak_rm_rf_at (tmp_dfd, "target", NULL, &error));
+  g_assert_no_error (error);
+  fds_after = count_open_fds ();
+  g_assert_cmpint (fds_after, ==, fds_before);
+  g_assert_cmpint (faccessat (canary_dfd, "keep", F_OK, AT_SYMLINK_NOFOLLOW), ==, 0);
+
+  close (canary_dfd);
+  g_assert_true (flatpak_rm_rf_at (tmp_dfd, "canary", NULL, &error));
+  g_assert_no_error (error);
+
+  close (tmp_dfd);
+  g_assert_cmpint (rmdir (tmpdir), ==, 0);
+
+  /* Run tight-FD deep-tree test in subprocess so RLIMIT_NOFILE stays clean */
+  g_test_trap_subprocess ("/common/rm-rf-deep/subprocess", 0, 0);
+  g_test_trap_assert_passed ();
+}
+
 int
 main (int argc, char *argv[])
 {
@@ -1531,6 +1711,8 @@ main (int argc, char *argv[])
   g_test_add_func ("/common/string-escape", test_string_escape);
   g_test_add_func ("/common/validate-path-characters", test_validate_path_characters);
   g_test_add_func ("/common/progress-bytes-total", test_progress_bytes_total);
+  g_test_add_func ("/common/rm-rf-deep", test_rm_rf_deep);
+  g_test_add_func ("/common/rm-rf-deep/subprocess", test_rm_rf_deep_subprocess);
 
   res = g_test_run ();
 

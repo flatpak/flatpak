@@ -96,13 +96,8 @@ if test -f "${G_TEST_BUILDDIR}/apply-extra-deeply-nested-setuid"; then
         find "${DEPLOY_DIR}/files/extra" -type f -perm -2000 > setgid-files
         assert_not_file_has_content setgid-files .
 
-        # `flatpak uninstall` won't necessarily be able to recover by
-        # deleting the directory that was so deeply nested, because the
-        # directory is also so deeply nested that we run out of fd limit
-        # while removing it
-        rm -fr "${DEPLOY_DIR}/files/extra"
-
         flatpak_maybe_user uninstall -y org.test.ExtraDataNoRuntime >&2
+        assert_not_has_dir "${DEPLOY_DIR}"
 
         ok "extra-data app with deeply nested setuid binary was disarmed"
     else
@@ -113,14 +108,8 @@ if test -f "${G_TEST_BUILDDIR}/apply-extra-deeply-nested-setuid"; then
         # choice of deploy directory mkdtempat template in
         # flatpak_dir_deploy()
         for d in "${app_dir}/${ARCH}/${BRANCH}"/.*-*/files/extra; do
-            assert_file_has_mode "$d" 700
-
-            # All files for which it was feasible had their permissions reset
-            if [ -e "$d/exe" ]; then
-                assert_file_has_mode "$d/exe" 755
-            fi
-            if [ -e "$d/extra-data-test" ]; then
-                assert_file_has_mode "$d/extra-data-test" 644
+            if [ -e "$d" ]; then
+                assert_not_reached "Leftover staging dir $d was not removed"
             fi
         done
 
