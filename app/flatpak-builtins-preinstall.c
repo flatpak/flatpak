@@ -76,6 +76,7 @@ flatpak_builtin_preinstall (int argc, char **argv, GCancellable *cancellable, GE
   g_autoptr(GPtrArray) dirs = NULL;
   g_autoptr(FlatpakDir) dir = NULL;
   g_autoptr(FlatpakTransaction) transaction = NULL;
+  g_autoptr(GError) lookup_error = NULL;
 
   context = g_option_context_new (_("- Install flatpaks that are part of the operating system"));
   g_option_context_set_translation_domain (context, GETTEXT_PACKAGE);
@@ -110,11 +111,18 @@ flatpak_builtin_preinstall (int argc, char **argv, GCancellable *cancellable, GE
   for (int i = 0; opt_sideload_repos != NULL && opt_sideload_repos[i] != NULL; i++)
     flatpak_transaction_add_sideload_repo (transaction, opt_sideload_repos[i]);
 
-  if (!flatpak_transaction_add_sync_preinstalled (transaction, error))
-    return FALSE;
+  /* Refs that could be looked up are added even when looking up others fails,
+   * so the transaction is run and the failure is reported afterwards. */
+  flatpak_transaction_add_sync_preinstalled (transaction, &lookup_error);
 
   if (flatpak_transaction_is_empty (transaction))
     {
+      if (lookup_error != NULL)
+        {
+          g_propagate_error (error, g_steal_pointer (&lookup_error));
+          return FALSE;
+        }
+
       g_print (_("Nothing to do.\n"));
 
       return TRUE;
@@ -125,6 +133,12 @@ flatpak_builtin_preinstall (int argc, char **argv, GCancellable *cancellable, GE
       if (g_error_matches (*error, FLATPAK_ERROR, FLATPAK_ERROR_ABORTED))
         g_clear_error (error); /* Don't report on stderr */
 
+      return FALSE;
+    }
+
+  if (lookup_error != NULL)
+    {
+      g_propagate_error (error, g_steal_pointer (&lookup_error));
       return FALSE;
     }
 

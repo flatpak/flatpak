@@ -70,6 +70,14 @@ cat << EOF > hello-3.preinstall
 [Flatpak Preinstall org.test.Hello3]
 EOF
 
+cat << EOF > hello-2.preinstall
+[Flatpak Preinstall org.test.Hello2]
+EOF
+
+cat << EOF > missing.preinstall
+[Flatpak Preinstall org.test.Missing]
+EOF
+
 # Set up the runtimes
 # org.test.Platform//master and org.test.Platform//devel
 # and the apps
@@ -281,7 +289,9 @@ ${FLATPAK} ${U} list --columns=ref > list-log
 assert_file_empty list-log
 ostree config --repo=$XDG_DATA_HOME/flatpak/repo unset --group "core" xa.preinstalled
 
-# The preinstall config wants org.test.Hello.
+# The preinstall config wants org.test.Hello//master and nothing else.
+rm -rf $FLATPAK_CONFIG_DIR/preinstall.d/*
+rm -rf $FLATPAK_DATA_DIR/preinstall.d/*
 cp hello-install.preinstall $FLATPAK_DATA_DIR/preinstall.d/
 
 # simulate broken network
@@ -291,6 +301,126 @@ ${FLATPAK} ${U} remote-modify --url="http://no.127.0.0.1:${port}/test" test2-rep
 # ensure that installation from the sideload repo works
 ${FLATPAK} ${U} -vvvv preinstall -y --sideload-repo=${SIDELOAD_REPO} >&2
 
+${FLATPAK} ${U} list --columns=ref > list-log
+assert_file_has_content list-log "^org\.test\.Hello/.*/master$"
+
 ok "sideload with network failure"
+
+# A declared ref that no remote could provide because the remotes can't be
+# read must not be silently skipped. preinstall fails so that the caller
+# knows to try again.
+cp hello-2.preinstall $FLATPAK_DATA_DIR/preinstall.d/
+
+if ${FLATPAK} ${U} preinstall -y > preinstall-log 2>&1; then
+    assert_not_reached "Should not be able to preinstall with an unreachable remote"
+fi
+assert_file_has_content     preinstall-log "^error: Failed to look up preinstall ref app/org\.test\.Hello2/${ARCH}/master in remote test-repo: "
+assert_not_file_has_content preinstall-log "Nothing to do"
+
+# Nothing changed
+${FLATPAK} ${U} list --columns=ref > list-log
+assert_file_has_content     list-log "^org\.test\.Hello/.*/master$"
+assert_not_file_has_content list-log "org\.test\.Hello2"
+
+ok "unreachable remote is an error"
+
+# A ref that can't be looked up must not keep the other refs from being
+# installed, but preinstall still fails.
+${FLATPAK} ${U} uninstall -y --all >&2
+ostree config --repo=$XDG_DATA_HOME/flatpak/repo unset --group "core" xa.preinstalled
+
+if ${FLATPAK} ${U} preinstall -y --sideload-repo=${SIDELOAD_REPO} > preinstall-log 2>&1; then
+    assert_not_reached "Should not be able to preinstall with an unreachable remote"
+fi
+assert_file_has_content preinstall-log "^error: Failed to look up preinstall ref app/org\.test\.Hello2/${ARCH}/master in remote test-repo: "
+
+${FLATPAK} ${U} list --columns=ref > list-log
+assert_file_has_content     list-log "^org\.test\.Hello/.*/master$"
+assert_not_file_has_content list-log "org\.test\.Hello2"
+
+ok "unreachable remote doesn't block other preinstalls"
+
+# --no-pull only installs from the local cache, so a ref that isn't there
+# is skipped as before.
+${FLATPAK} ${U} uninstall -y --all >&2
+ostree config --repo=$XDG_DATA_HOME/flatpak/repo unset --group "core" xa.preinstalled
+
+${FLATPAK} ${U} preinstall -y --no-pull > nothingtodo
+assert_file_has_content nothingtodo "Nothing to do"
+
+ok "no-pull keeps skipping refs that aren't cached"
+
+# A remote that can be read but doesn't have the ref is not an error.
+${FLATPAK} ${U} remote-modify --url="http://127.0.0.1:${port}/test" test-repo >&2
+${FLATPAK} ${U} remote-modify --url="http://127.0.0.1:${port}/test2" test2-repo >&2
+rm -rf $FLATPAK_DATA_DIR/preinstall.d/*
+cp missing.preinstall $FLATPAK_DATA_DIR/preinstall.d/
+
+${FLATPAK} ${U} preinstall -y > nothingtodo
+assert_file_has_content nothingtodo "Nothing to do"
+
+ok "missing ref in a readable remote is not an error"
+
+# A remote that can't be read doesn't affect a ref that another remote has.
+# org.test.Hello3 is only in the second repo.
+${FLATPAK} ${U} remote-modify --url="http://no.127.0.0.1:${port}/test" test-repo >&2
+rm -rf $FLATPAK_DATA_DIR/preinstall.d/*
+cp hello-3.preinstall $FLATPAK_DATA_DIR/preinstall.d/
+
+${FLATPAK} ${U} preinstall -y >&2
+
+${FLATPAK} ${U} list --columns=ref > list-log
+assert_file_has_content list-log "^org\.test\.Hello3/.*/master$"
+
+ok "unreachable remote doesn't affect refs in other remotes"
+
+# A remote whose filter can't be parsed can't be read either, with or
+# without --no-pull. org.test.Hello3 is only in the second repo.
+${FLATPAK} ${U} uninstall -y --all >&2
+ostree config --repo=$XDG_DATA_HOME/flatpak/repo unset --group "core" xa.preinstalled
+${FLATPAK} ${U} remote-modify --url="http://127.0.0.1:${port}/test" test-repo >&2
+${FLATPAK} ${U} remote-modify --url="http://127.0.0.1:${port}/test2" test2-repo >&2
+rm -rf $FLATPAK_DATA_DIR/preinstall.d/*
+cp hello-3.preinstall $FLATPAK_DATA_DIR/preinstall.d/
+
+echo "allow" > broken.filter
+${FLATPAK} ${U} remote-modify --filter="$(realpath broken.filter)" test2-repo >&2
+
+if ${FLATPAK} ${U} preinstall -y > preinstall-log 2>&1; then
+    assert_not_reached "Should not be able to preinstall with a filter that can't be parsed"
+fi
+assert_file_has_content preinstall-log "^error: Failed to look up preinstall ref app/org\.test\.Hello3/${ARCH}/master in remote test2-repo: Failed to parse filter "
+
+if ${FLATPAK} ${U} preinstall -y --no-pull > preinstall-log 2>&1; then
+    assert_not_reached "Should not be able to preinstall with --no-pull and a filter that can't be parsed"
+fi
+assert_file_has_content preinstall-log "^error: Failed to look up preinstall ref app/org\.test\.Hello3/${ARCH}/master in remote test2-repo: Failed to parse filter "
+
+${FLATPAK} ${U} remote-modify --no-filter test2-repo >&2
+
+ok "filter that can't be parsed is an error"
+
+# An index that points at a subsummary the remote doesn't serve can't be read
+# either. org.test.Hello//devel is only in the first repo.
+if [ "${SUMMARY_FORMAT-}" == old ]; then
+    # Without an index there is no subsummary to fetch
+    ok "# SKIP needs a summary index"
+else
+    ${FLATPAK} ${U} remote-modify --url="http://127.0.0.1:${port}/test" test-repo >&2
+    rm repos/test/summaries/*.gz
+    rm -rf $FL_CACHE_DIR/summaries/*
+    rm -rf $FLATPAK_DATA_DIR/preinstall.d/*
+    cp hello-install-devel.preinstall $FLATPAK_DATA_DIR/preinstall.d/
+
+    if ${FLATPAK} ${U} preinstall -y > preinstall-log 2>&1; then
+        assert_not_reached "Should not be able to preinstall when a subsummary is missing"
+    fi
+    assert_file_has_content preinstall-log "^error: Failed to look up preinstall ref app/org\.test\.Hello/${ARCH}/devel in remote test-repo: "
+
+    ${FLATPAK} ${U} list --columns=ref > list-log
+    assert_not_file_has_content list-log "org\.test\.Hello/.*/devel"
+
+    ok "missing subsummary is an error"
+fi
 
 done_testing
