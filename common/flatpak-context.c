@@ -3716,6 +3716,8 @@ flatpak_context_reset_permissions (FlatpakContext *context)
   g_hash_table_remove_all (context->system_bus_policy);
   g_hash_table_remove_all (context->a11y_bus_policy);
   g_hash_table_remove_all (context->generic_policy);
+  g_hash_table_remove_all (context->enumerable_usb_devices);
+  g_hash_table_remove_all (context->hidden_usb_devices);
 }
 
 void
@@ -3746,6 +3748,8 @@ flatpak_context_make_sandboxed (FlatpakContext *context)
   g_hash_table_remove_all (context->system_bus_policy);
   g_hash_table_remove_all (context->a11y_bus_policy);
   g_hash_table_remove_all (context->generic_policy);
+  g_hash_table_remove_all (context->enumerable_usb_devices);
+  g_hash_table_remove_all (context->hidden_usb_devices);
 }
 
 const char *dont_mount_in_root[] = {
