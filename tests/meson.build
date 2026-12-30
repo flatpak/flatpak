@@ -446,7 +446,7 @@ tests = {
   'repair': {},
   'extra-data': {'timeout': 90, 'wrap': ['user', 'system']},
   'extra-data-defang': {'timeout': 90, 'wrap': ['user', 'system']},
-  'preinstall': {},
+  'preinstall': {'wrap': ['user', 'user,oldsummary']},
   'pin': {},
   'run-custom': {'wrap': ['user', 'system']},
   'file-forwarding': {'wrap': ['user']},

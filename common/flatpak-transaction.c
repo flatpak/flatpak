@@ -3182,6 +3182,10 @@ flatpak_transaction_add_install_flatpakref (FlatpakTransaction *self,
  * installing and removing refs, based on /etc/preinstall.d contents and what
  * the system had preinstalled before.
  *
+ * A declared ref that no remote has, where at least one remote could not be
+ * read, is reported as a failure. The operations for the other refs are still
+ * added, so the transaction can be run before handling the failure.
+ *
  * Returns: %TRUE on success; %FALSE with @error set on failure.
  */
 gboolean
@@ -3193,6 +3197,8 @@ flatpak_transaction_add_sync_preinstalled (FlatpakTransaction *self,
   g_autoptr(GPtrArray) preinstalled_refs = NULL;
   g_auto(GStrv) remotes = NULL;
   g_autoptr(GPtrArray) configs = NULL;
+  g_autoptr(GError) lookup_error = NULL;
+  gboolean local_only = transaction_is_local_only (self, FLATPAK_TRANSACTION_OPERATION_INSTALL);
 
   remotes = flatpak_dir_list_remotes (priv->dir, NULL, error);
   if (remotes == NULL)
@@ -3231,6 +3237,10 @@ flatpak_transaction_add_sync_preinstalled (FlatpakTransaction *self,
           continue;
         }
 
+      gboolean found = FALSE;
+      g_autofree char *unreadable_remote = NULL;
+      g_autoptr(GError) unreadable_error = NULL;
+
       for (int j = 0; remotes[j] != NULL; j++)
         {
           const char *remote = remotes[j];
@@ -3255,17 +3265,34 @@ flatpak_transaction_add_sync_preinstalled (FlatpakTransaction *self,
                                                            &local_error);
           if (state == NULL)
             {
-              g_warning ("Checking if preinstall ref %s is in remote %s failed: %s",
-                         flatpak_decomposed_get_ref (config->ref),
-                         remote,
-                         local_error->message);
+              g_info ("Checking if preinstall ref %s is in remote %s failed: %s",
+                      flatpak_decomposed_get_ref (config->ref),
+                      remote,
+                      local_error->message);
+              if (unreadable_error == NULL)
+                {
+                  unreadable_remote = g_strdup (remote);
+                  unreadable_error = g_steal_pointer (&local_error);
+                }
               continue;
             }
 
           if (!flatpak_remote_state_lookup_ref (state,
                                                 flatpak_decomposed_get_ref (config->ref),
                                                 NULL, NULL, NULL, NULL, NULL, NULL))
-            continue;
+            {
+              /* The remote state is optional, so a remote whose summary could not
+               * be downloaded looks like one that doesn't have the ref. */
+              if (!local_only && unreadable_error == NULL && state->summary_fetch_error != NULL)
+                {
+                  unreadable_remote = g_strdup (remote);
+                  unreadable_error = g_error_copy (state->summary_fetch_error);
+                }
+
+              continue;
+            }
+
+          found = TRUE;
 
           g_info ("Adding preinstall of %s from remote %s",
                   flatpak_decomposed_get_ref (config->ref),
@@ -3281,6 +3308,15 @@ flatpak_transaction_add_sync_preinstalled (FlatpakTransaction *self,
                       local_error->message);
             }
         }
+
+      /* The ref is in no remote we could read, but we could not read all of
+       * them, so it may well be in one of those. Don't silently skip it. */
+      if (unreadable_error != NULL && !found && lookup_error == NULL)
+        lookup_error = g_error_new (unreadable_error->domain, unreadable_error->code,
+                                    _("Failed to look up preinstall ref %s in remote %s: %s"),
+                                    flatpak_decomposed_get_ref (config->ref),
+                                    unreadable_remote,
+                                    unreadable_error->message);
     }
 
   /* Find previously preinstalled refs that are no longer in the preinstall
@@ -3315,6 +3351,12 @@ flatpak_transaction_add_sync_preinstalled (FlatpakTransaction *self,
               g_clear_error (&local_error);
             }
         }
+    }
+
+  if (lookup_error != NULL)
+    {
+      g_propagate_error (error, g_steal_pointer (&lookup_error));
+      return FALSE;
     }
 
   return TRUE;
