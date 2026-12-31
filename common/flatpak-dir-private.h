@@ -492,6 +492,8 @@ GBytes *              flatpak_dir_get_deploy_data                           (Fla
                                                                              int                            required_version,
                                                                              GCancellable                  *cancellable,
                                                                              GError                       **error);
+gboolean              flatpak_dir_is_deploy_corrupted                       (FlatpakDir                    *self,
+                                                                             FlatpakDecomposed             *ref);
 char *                flatpak_dir_get_origin                                (FlatpakDir                    *self,
                                                                              FlatpakDecomposed             *ref,
                                                                              GCancellable                  *cancellable,
@@ -679,6 +681,9 @@ char *                flatpak_dir_read_latest                               (Fla
                                                                              char                         **out_alt_id,
                                                                              GCancellable                  *cancellable,
                                                                              GError                       **error);
+char *                flatpak_dir_read_active_commit                        (FlatpakDir                    *self,
+                                                                             FlatpakDecomposed             *ref,
+                                                                             GCancellable                  *cancellable);
 char *                flatpak_dir_read_active                               (FlatpakDir                    *self,
                                                                              FlatpakDecomposed             *ref,
                                                                              GCancellable                  *cancellable);
