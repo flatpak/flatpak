@@ -2779,10 +2779,20 @@ flatpak_transaction_add_ref (FlatpakTransaction             *self,
   if (kind == FLATPAK_TRANSACTION_OPERATION_UPDATE)
     {
       g_autoptr(GBytes) deploy_data = NULL;
+      g_autoptr(GError) local_error = NULL;
 
-      if (!dir_ref_is_installed (priv->dir, ref, &origin, &deploy_data))
+      deploy_data = flatpak_dir_get_deploy_data (priv->dir, ref, FLATPAK_DEPLOY_VERSION_ANY, NULL, &local_error);
+      if (g_error_matches (local_error, FLATPAK_ERROR, FLATPAK_ERROR_INVALID_DATA))
+        {
+          g_propagate_error (error, g_steal_pointer (&local_error));
+          return FALSE;
+        }
+
+      if (deploy_data == NULL)
         return flatpak_fail_error (error, FLATPAK_ERROR_NOT_INSTALLED,
                                    _("%s not installed"), pref);
+
+      origin = g_strdup (flatpak_deploy_data_get_origin (deploy_data));
 
       if (flatpak_dir_get_remote_disabled (priv->dir, origin))
         {
@@ -2836,8 +2846,16 @@ flatpak_transaction_add_ref (FlatpakTransaction             *self,
         }
 
       if (!dir_ref_is_installed (priv->dir, ref, &origin, NULL))
-        return flatpak_fail_error (error, FLATPAK_ERROR_NOT_INSTALLED,
-                                   _("%s not installed"), pref);
+        {
+          /* Allow getting rid of a corrupted deploy */
+          if (!flatpak_dir_is_deploy_corrupted (priv->dir, ref))
+            return flatpak_fail_error (error, FLATPAK_ERROR_NOT_INSTALLED,
+                                       _("%s not installed"), pref);
+
+          origin = flatpak_dir_get_origin (priv->dir, ref, NULL, error);
+          if (origin == NULL)
+            return FALSE;
+        }
 
       remote = origin;
     }
@@ -3545,20 +3563,11 @@ load_deployed_metadata (FlatpakTransaction *self, FlatpakDecomposed *ref, char *
   if (deploy_dir == NULL)
     return NULL;
 
-  if (out_commit || out_remote)
-    {
-      g_autoptr(GBytes) deploy_data = NULL;
-      deploy_data = flatpak_load_deploy_data (deploy_dir, ref,
-                                              flatpak_dir_get_repo (priv->dir),
-                                              FLATPAK_DEPLOY_VERSION_ANY, NULL, NULL);
-      if (deploy_data == NULL)
-        return NULL;
-
-      if (out_commit)
-        *out_commit = g_strdup (flatpak_deploy_data_get_commit (deploy_data));
-      if (out_remote)
-        *out_remote = g_strdup (flatpak_deploy_data_get_origin (deploy_data));
-    }
+  /* These also work if the deploy data is corrupted */
+  if (out_commit)
+    *out_commit = flatpak_dir_read_active_commit (priv->dir, ref, NULL);
+  if (out_remote)
+    *out_remote = flatpak_dir_get_origin (priv->dir, ref, NULL, NULL);
 
   metadata_file = g_file_get_child (deploy_dir, "metadata");
 

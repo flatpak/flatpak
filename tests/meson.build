@@ -444,6 +444,7 @@ tests = {
   'prune': {},
   'seccomp': {},
   'repair': {},
+  'corrupted-deploy': {'wrap': ['user', 'system', 'system-norevokefs']},
   'extra-data': {'timeout': 90, 'wrap': ['user', 'system']},
   'extra-data-defang': {'timeout': 90, 'wrap': ['user', 'system']},
   'preinstall': {},

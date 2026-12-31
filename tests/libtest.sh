@@ -626,6 +626,20 @@ skip_without_fuse () {
     [ -e /etc/mtab ] || skip "no /etc/mtab"
 }
 
+# Damage a file in one of the ways that are typical after a crash. The file is
+# replaced, so that hard links to it are unaffected.
+corrupt_file () {
+    local kind="$1" file="$2" size
+    size=$(stat -c %s "${file}")
+    [ "${size}" -gt 0 ] || assert_not_reached "${file} is already empty"
+    case "${kind}" in
+        (empty) : > "${file}.tmp" ;;
+        (truncated) head -c $((size / 2)) "${file}" > "${file}.tmp" ;;
+        (zeroed) head -c "${size}" /dev/zero > "${file}.tmp" ;;
+    esac
+    mv -f "${file}.tmp" "${file}"
+}
+
 skip_revokefs_without_fuse () {
     if [ "${USE_SYSTEMDIR-}" = yes ] && [ "${FLATPAK_DISABLE_REVOKEFS-}" != yes ]; then
         skip_without_fuse

@@ -1876,6 +1876,7 @@ flatpak_load_deploy_data (GFile             *deploy_dir,
 {
   g_autoptr(GFile) data_file = NULL;
   g_autoptr(GBytes) deploy_data = NULL;
+  g_autoptr(GVariant) deploy_variant = NULL;
   gchar *contents;
   gsize len;
 
@@ -1885,6 +1886,18 @@ flatpak_load_deploy_data (GFile             *deploy_dir,
     return NULL;
 
   deploy_data = g_bytes_new_take (contents, len);
+
+  /* The accessors assert that the data is well-formed, so a damaged file has
+   * to be caught here */
+  deploy_variant = g_variant_ref_sink (g_variant_new_from_bytes (FLATPAK_DEPLOY_DATA_GVARIANT_FORMAT,
+                                                                 deploy_data, FALSE));
+  if (!g_variant_is_normal_form (deploy_variant))
+    {
+      flatpak_fail_error (error, FLATPAK_ERROR_INVALID_DATA,
+                          _("Deploy data for %s is corrupted, try running flatpak repair"),
+                          flatpak_decomposed_get_ref (ref));
+      return NULL;
+    }
 
   if (flatpak_deploy_data_get_version (deploy_data) < required_version)
     return upgrade_deploy_data (deploy_data, deploy_dir, ref, repo, cancellable, error);
@@ -4582,6 +4595,57 @@ flatpak_dir_get_deploy_data (FlatpakDir        *self,
                                    error);
 }
 
+/* Whether @ref is deployed, but its deploy data is damaged */
+gboolean
+flatpak_dir_is_deploy_corrupted (FlatpakDir        *self,
+                                 FlatpakDecomposed *ref)
+{
+  g_autoptr(GBytes) deploy_data = NULL;
+  g_autoptr(GError) local_error = NULL;
+
+  deploy_data = flatpak_dir_get_deploy_data (self, ref, FLATPAK_DEPLOY_VERSION_ANY,
+                                             NULL, &local_error);
+  return g_error_matches (local_error, FLATPAK_ERROR, FLATPAK_ERROR_INVALID_DATA);
+}
+
+/* The origin is stored in the deploy data, but it is also a remote that we have
+ * a ref for. If there are several, prefer the one that has the commit that is
+ * deployed.
+ */
+static char *
+find_origin_from_refs (FlatpakDir        *self,
+                       FlatpakDecomposed *ref,
+                       GCancellable      *cancellable)
+{
+  g_autoptr(GHashTable) all_refs = NULL;
+  g_autofree char *active_commit = NULL;
+  g_autofree char *origin = NULL;
+
+  if (!ostree_repo_list_refs (self->repo, NULL, &all_refs, cancellable, NULL))
+    return NULL;
+
+  active_commit = flatpak_dir_read_active_commit (self, ref, cancellable);
+
+  GLNX_HASH_TABLE_FOREACH_KV (all_refs, const char *, refspec, const char *, checksum)
+    {
+      g_autofree char *remote = NULL;
+      g_autofree char *ref_name = NULL;
+
+      if (!ostree_parse_refspec (refspec, &remote, &ref_name, NULL) ||
+          remote == NULL ||
+          strcmp (ref_name, flatpak_decomposed_get_ref (ref)) != 0)
+        continue;
+
+      if (g_strcmp0 (active_commit, checksum) == 0)
+        return g_steal_pointer (&remote);
+
+      if (origin == NULL)
+        origin = g_steal_pointer (&remote);
+    }
+
+  return g_steal_pointer (&origin);
+}
+
 char *
 flatpak_dir_get_origin (FlatpakDir        *self,
                         FlatpakDecomposed *ref,
@@ -4589,11 +4653,23 @@ flatpak_dir_get_origin (FlatpakDir        *self,
                         GError           **error)
 {
   g_autoptr(GBytes) deploy_data = NULL;
+  g_autoptr(GError) local_error = NULL;
 
   deploy_data = flatpak_dir_get_deploy_data (self, ref, FLATPAK_DEPLOY_VERSION_ANY,
-                                             cancellable, error);
+                                             cancellable, &local_error);
   if (deploy_data == NULL)
-    return NULL;
+    {
+      if (g_error_matches (local_error, FLATPAK_ERROR, FLATPAK_ERROR_INVALID_DATA))
+        {
+          g_autofree char *origin = find_origin_from_refs (self, ref, cancellable);
+
+          if (origin != NULL)
+            return g_steal_pointer (&origin);
+        }
+
+      g_propagate_error (error, g_steal_pointer (&local_error));
+      return NULL;
+    }
 
   return g_strdup (flatpak_deploy_data_get_origin (deploy_data));
 }
@@ -8241,6 +8317,21 @@ flatpak_dir_read_active (FlatpakDir        *self,
   return g_strdup (g_file_info_get_symlink_target (file_info));
 }
 
+/* Like flatpak_dir_read_active(), but without the subpaths, which follow the
+ * commit in the name of the deploy dir. This doesn't need the deploy data. */
+char *
+flatpak_dir_read_active_commit (FlatpakDir        *self,
+                                FlatpakDecomposed *ref,
+                                GCancellable      *cancellable)
+{
+  char *active = flatpak_dir_read_active (self, ref, cancellable);
+
+  if (active != NULL)
+    active[strcspn (active, "-")] = '\0';
+
+  return active;
+}
+
 gboolean
 flatpak_dir_set_active (FlatpakDir        *self,
                         FlatpakDecomposed *ref,
@@ -10599,20 +10690,21 @@ flatpak_dir_deploy_install (FlatpakDir        *self,
   old_deploy_dir = flatpak_dir_get_if_deployed (self, ref, NULL, cancellable);
   if (old_deploy_dir != NULL)
     {
+      gboolean corrupted = flatpak_dir_is_deploy_corrupted (self, ref);
+
       old_active = flatpak_dir_read_active (self, ref, cancellable);
 
-      if (reinstall)
+      /* A corrupted deploy is not usable, so always replace it */
+      if (reinstall || corrupted)
         {
-          g_autoptr(GBytes) old_deploy = NULL;
-          const char *old_origin;
+          g_autofree char *old_origin = NULL;
 
-          old_deploy = flatpak_load_deploy_data (old_deploy_dir, ref, self->repo, FLATPAK_DEPLOY_VERSION_ANY, cancellable, error);
-          if (old_deploy == NULL)
+          old_origin = flatpak_dir_get_origin (self, ref, cancellable, corrupted ? NULL : error);
+          if (old_origin == NULL && !corrupted)
             goto out;
 
           /* If the old install was from a different remote, remove the ref */
-          old_origin = flatpak_deploy_data_get_origin (old_deploy);
-          if (strcmp (old_origin, origin) != 0)
+          if (old_origin != NULL && strcmp (old_origin, origin) != 0)
             remove_ref_from_remote = g_strdup (old_origin);
 
           g_info ("Removing old deployment for reinstall");
@@ -12288,13 +12380,12 @@ flatpak_dir_uninstall (FlatpakDir                 *self,
                        GCancellable               *cancellable,
                        GError                    **error)
 {
-  const char *repository;
+  g_autofree char *repository = NULL;
   g_autoptr(FlatpakDecomposed) current_ref = NULL;
   gboolean was_deployed;
   g_autofree char *name = NULL;
   g_autofree char *old_active = NULL;
   g_auto(GLnxLockFile) lock = { 0, };
-  g_autoptr(GBytes) deploy_data = NULL;
   gboolean keep_ref = flags & FLATPAK_HELPER_UNINSTALL_FLAGS_KEEP_REF;
   gboolean force_remove = flags & FLATPAK_HELPER_UNINSTALL_FLAGS_FORCE_REMOVE;
   gboolean update_preinstalled = flags & FLATPAK_HELPER_UNINSTALL_FLAGS_UPDATE_PREINSTALLED;
@@ -12318,14 +12409,9 @@ flatpak_dir_uninstall (FlatpakDir                 *self,
                          cancellable, error))
     return FALSE;
 
-  deploy_data = flatpak_dir_get_deploy_data (self, ref, FLATPAK_DEPLOY_VERSION_ANY,
-                                             cancellable, error);
-  if (deploy_data == NULL)
-    return FALSE;
-
   /* Note: the origin remote usually exists but it's not guaranteed (the user
    * could have run remote-delete --force) */
-  repository = flatpak_deploy_data_get_origin (deploy_data);
+  repository = flatpak_dir_get_origin (self, ref, cancellable, error);
   if (repository == NULL)
     return FALSE;
 
@@ -12356,7 +12442,7 @@ flatpak_dir_uninstall (FlatpakDir                 *self,
         }
     }
 
-  old_active = g_strdup (flatpak_deploy_data_get_commit (deploy_data));
+  old_active = flatpak_dir_read_active_commit (self, ref, cancellable);
 
   g_info ("dropping active ref");
   if (!flatpak_dir_set_active (self, ref, NULL, cancellable, error))
@@ -12929,7 +13015,7 @@ flatpak_dir_remove_undeployed_ref (FlatpakDir    *self,
   deploy_data = flatpak_dir_get_deploy_data (self, decomposed,
                                              FLATPAK_DEPLOY_VERSION_ANY,
                                              NULL, NULL);
-  if (deploy_data != NULL)
+  if (deploy_data != NULL || flatpak_dir_is_deploy_corrupted (self, decomposed))
     {
       g_set_error (error, FLATPAK_ERROR, FLATPAK_ERROR_ALREADY_INSTALLED,
                    _("%s is currently deployed, you need to uninstall it first"), ref);
@@ -15425,7 +15511,7 @@ filter_out_deployed_refs (FlatpakDir *self,
 
       deploy_data = flatpak_dir_get_deploy_data (self, ref, FLATPAK_DEPLOY_VERSION_ANY, NULL, NULL);
 
-      if (!deploy_data)
+      if (!deploy_data && !flatpak_dir_is_deploy_corrupted (self, ref))
         g_ptr_array_add (undeployed_refs, flatpak_decomposed_ref (ref));
     }
 
@@ -18539,6 +18625,10 @@ flatpak_dir_list_unused_refs (FlatpakDir            *self,
         continue;
 
       if (arch != NULL && !flatpak_decomposed_is_arch (ref, arch))
+        continue;
+
+      /* We can't tell whether something uses an extension without its deploy data */
+      if (flatpak_dir_is_deploy_corrupted (self, ref))
         continue;
 
       if (filter_flags)

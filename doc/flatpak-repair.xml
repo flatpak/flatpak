@@ -55,7 +55,7 @@
                 Prune all objects not referenced by a ref, which gets rid of any possibly invalid non-scanned objects.
             </para></listitem>
             <listitem><para>
-                Enumerate all deployed refs and re-install any that are not in the repo (or are partial for a non-subdir deploy).
+                Enumerate all deployed refs and re-install any that are not in the repo (or are partial for a non-subdir deploy), or whose deploy data is corrupted.
             </para></listitem>
         </itemizedlist>
         <para>

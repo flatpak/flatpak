@@ -456,7 +456,9 @@ handle_deploy (FlatpakSystemHelper   *object,
 
   deploy_dir = flatpak_dir_get_if_deployed (system, ref, NULL, NULL);
 
-  is_update = (deploy_dir && !reinstall);
+  /* A corrupted deploy can't be updated, only replaced. This matches
+   * dir_ref_is_installed(), which decides what is being authorized. */
+  is_update = (deploy_dir && !reinstall && !flatpak_dir_is_deploy_corrupted (system, ref));
 
   if (!is_update &&
       GPOINTER_TO_INT (g_object_get_data (G_OBJECT (invocation),
@@ -657,7 +659,7 @@ handle_deploy (FlatpakSystemHelper   *object,
 
   if (!no_deploy)
     {
-      if (deploy_dir && !reinstall)
+      if (is_update)
         {
           if (!flatpak_dir_deploy_update (system, ref, NULL,
                                           (const char **) arg_subpaths,

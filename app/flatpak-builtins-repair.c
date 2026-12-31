@@ -276,9 +276,39 @@ fsck_commit (OstreeRepo *repo,
 }
 
 static void
+transaction_add_corrupted_ref (FlatpakDir         *dir,
+                               FlatpakTransaction *transaction,
+                               FlatpakDecomposed  *ref,
+                               const char         *origin)
+{
+  g_autoptr(GError) local_error = NULL;
+  g_autofree char *active = NULL;
+  g_auto(GStrv) subpaths = NULL;
+
+  if (origin == NULL)
+    {
+      g_printerr (_("Can't reinstall %s: Its remote is not known, use flatpak install to install it again\n"),
+                  flatpak_decomposed_get_ref (ref));
+      return;
+    }
+
+  /* The subpaths are lost. For a partially installed locale extension, use
+   * what a new installation would use, otherwise install everything. */
+  active = flatpak_dir_read_active (dir, ref, NULL);
+  if (flatpak_decomposed_id_has_suffix (ref, ".Locale") &&
+      active != NULL && strchr (active, '-') != NULL)
+    subpaths = flatpak_dir_get_locale_subpaths (dir);
+
+  if (!flatpak_transaction_add_install (transaction, origin, flatpak_decomposed_get_ref (ref),
+                                        (const char **) subpaths, &local_error))
+    g_printerr (_("Error reinstalling %s: %s\n"), flatpak_decomposed_get_ref (ref), local_error->message);
+}
+
+static void
 transaction_add_local_ref (FlatpakDir         *dir,
                            FlatpakTransaction *transaction,
-                           FlatpakDecomposed  *ref)
+                           FlatpakDecomposed  *ref,
+                           GHashTable         *corrupted_refs)
 {
   g_autoptr(GBytes) deploy_data = NULL;
   g_autoptr(GError) local_error = NULL;
@@ -287,6 +317,12 @@ transaction_add_local_ref (FlatpakDir         *dir,
   g_autofree const char **subpaths = NULL;
 
   deploy_data = flatpak_dir_get_deploy_data (dir, ref, FLATPAK_DEPLOY_VERSION_ANY, NULL, &local_error);
+  if (g_error_matches (local_error, FLATPAK_ERROR, FLATPAK_ERROR_INVALID_DATA))
+    {
+      transaction_add_corrupted_ref (dir, transaction, ref, g_hash_table_lookup (corrupted_refs, ref));
+      return;
+    }
+
   if (deploy_data == NULL)
     {
       if (!g_error_matches (local_error, FLATPAK_ERROR, FLATPAK_ERROR_NOT_INSTALLED))
@@ -319,6 +355,7 @@ flatpak_builtin_repair (int argc, char **argv, GCancellable *cancellable, GError
   FlatpakDir *dir = NULL;
   g_autoptr(GHashTable) all_refs = NULL;
   g_autoptr(GHashTable) object_status_cache = NULL;
+  g_autoptr(GHashTable) corrupted_refs = NULL;
   g_autoptr(FlatpakTransaction) transaction = NULL;
   OstreeRepo *repo;
   g_autoptr(GFile) file = NULL;
@@ -352,6 +389,7 @@ flatpak_builtin_repair (int argc, char **argv, GCancellable *cancellable, GError
    * Try to repair a flatpak directory:
    *  + Delete any mirror refs which may be leaking disk space
    *    (https://github.com/flatpak/flatpak/issues/3222)
+   *  + Find deployed refs with corrupted deploy data
    *  + Scan all locally available refs
    *  + remove ref that don't correspond to a deployed ref
    *  + Verify the commits they point to and all object they reference:
@@ -364,7 +402,7 @@ flatpak_builtin_repair (int argc, char **argv, GCancellable *cancellable, GError
    *  * Remove leftover .removed contents
    *  + Enumerate all deployed refs:
    *      If they are not in the repo (or is partial for a non-subdir deploy),
-   *      re-install them (pull + deploy)
+   *      or their deploy data is corrupted, re-install them (pull + deploy)
    */
 
   if (!flatpak_dir_delete_mirror_refs (dir, opt_dry_run, cancellable, error))
@@ -372,6 +410,29 @@ flatpak_builtin_repair (int argc, char **argv, GCancellable *cancellable, GError
 
   object_status_cache = g_hash_table_new_full (ostree_hash_object_name, g_variant_equal,
                                                (GDestroyNotify) g_variant_unref, NULL);
+
+  refs = flatpak_dir_list_refs (dir, FLATPAK_KINDS_APP | FLATPAK_KINDS_RUNTIME,
+                                cancellable, error);
+  if (refs == NULL)
+    return FALSE;
+
+  /* Find refs with corrupted deploy data. Remember their origins, because we
+   * only know them as long as we have a ref in the repo. */
+  corrupted_refs = g_hash_table_new_full ((GHashFunc) flatpak_decomposed_hash,
+                                          (GEqualFunc) flatpak_decomposed_equal,
+                                          (GDestroyNotify) flatpak_decomposed_unref,
+                                          g_free);
+  for (i = 0; i < refs->len; i++)
+    {
+      FlatpakDecomposed *ref = g_ptr_array_index (refs, i);
+
+      if (!flatpak_dir_is_deploy_corrupted (dir, ref))
+        continue;
+
+      g_printerr (_("Deploy data for %s is corrupted\n"), flatpak_decomposed_get_ref (ref));
+      g_hash_table_insert (corrupted_refs, flatpak_decomposed_ref (ref),
+                           flatpak_dir_get_origin (dir, ref, cancellable, NULL));
+    }
 
   /* Validate that the commit for each ref is available */
   if (!ostree_repo_list_refs (repo, NULL, &all_refs, cancellable, error))
@@ -500,9 +561,6 @@ flatpak_builtin_repair (int argc, char **argv, GCancellable *cancellable, GError
         return FALSE;
     }
 
-  refs = flatpak_dir_list_refs (dir, FLATPAK_KINDS_APP | FLATPAK_KINDS_RUNTIME,
-                                cancellable, error);
-
   transaction = flatpak_quiet_transaction_new (dir, error);
   if (transaction == NULL)
     return FALSE;
@@ -515,7 +573,7 @@ flatpak_builtin_repair (int argc, char **argv, GCancellable *cancellable, GError
   for (i = 0; i < refs->len; i++)
     {
       FlatpakDecomposed *ref = g_ptr_array_index (refs, i);
-      transaction_add_local_ref (dir, transaction, ref);
+      transaction_add_local_ref (dir, transaction, ref, corrupted_refs);
     }
 
   if (!flatpak_transaction_is_empty (transaction))

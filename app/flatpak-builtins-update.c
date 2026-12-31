@@ -208,7 +208,8 @@ flatpak_builtin_update (int           argc,
                                                   (const char **) opt_subpaths, opt_commit, error))
                 continue;
 
-              if (g_error_matches (*error, FLATPAK_ERROR, FLATPAK_ERROR_REMOTE_NOT_FOUND))
+              if (g_error_matches (*error, FLATPAK_ERROR, FLATPAK_ERROR_REMOTE_NOT_FOUND) ||
+                  (n_prefs == 0 && flatpak_dir_is_deploy_corrupted (dir, ref)))
                 {
                   g_printerr (_("Unable to update %s: %s\n"), flatpak_decomposed_get_ref (ref), (*error)->message);
                   g_clear_error (error);
