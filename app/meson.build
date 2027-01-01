@@ -34,7 +34,7 @@ flatpak_permission_gdbus = gnome.gdbus_codegen(
 
 libflatpak_app = static_library(
   'libflatpak-app',
-  sources : sources + [parse_datetime[0]],
+  sources : sources + [parse_datetime[0], flatpak_permission_gdbus[1]],
   dependencies : base_deps + [
     appstream_dep,
     json_glib_dep,
@@ -51,6 +51,7 @@ libflatpak_app = static_library(
   install : false,
 )
 libflatpak_app_dep = declare_dependency(
+  sources : [flatpak_permission_gdbus[1]],
   dependencies : [
     base_deps,
     appstream_dep,
